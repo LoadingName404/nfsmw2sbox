@@ -271,17 +271,49 @@ public sealed class MWMixer : Component, IMixHost
 		SetCtl( eMM_PLAYERCAR, SFXCTL_HYBRIDMOTOR, 1, EngineSound.HybridMixOut1 );
 	}
 
-	/// <summary>SFXCTL_Tunnel m_AEMSDryVol / m_AEMSWetVol: valores medidos en el juego en la calle (fuera de túneles).</summary>
-	[Property, Group( "Reverb" )] public int AEMSDryVol { get; set; } = 32767;
-	[Property, Group( "Reverb" )] public int AEMSWetVol { get; set; } = 11612;
+	/// <summary>
+	/// eREVERBFX activo (SFXCTL_Tunnel::UpdateCityVerb). En el juego sale de la zona de reverb del circuito bajo el auto
+	/// (ReverbAccessor + ReverbZoneCrossMap); sin zona válida usa 9 = RVRB_CITYOPEN, que es lo que da manejando por la
+	/// ciudad (verificado con tools/mw_live.py: seco 32767, húmedo 11612/11613).
+	/// </summary>
+	[Property, Group( "Reverb" )] public int ReverbType { get; set; } = 9;
+	/// <summary>m_ReverbOffset (centésimas de dB, dato 2 de la zona). 0 fuera de zonas.</summary>
+	[Property, Group( "Reverb" )] public int ReverbOffset { get; set; } = 0;
 
-	// -------- SFXCTL_Tunnel::UpdateMixerOutputs
+	sealed class ReverbModule { public int GinsuWet { get; set; } public int GinsuDry { get; set; } public int AemsWet { get; set; } public int AemsDry { get; set; } }
+	sealed class ReverbFile { public List<ReverbModule> Modules { get; set; } }
+	List<ReverbModule> _reverb;
+	bool _reverbToggle;
+
+	/// <summary>Volúmenes AEMS seco/húmedo de SFXCTL_Tunnel (entradas 5 y 6), para depurar.</summary>
+	public int AEMSDryVol { get; private set; }
+	public int AEMSWetVol { get; private set; }
+
+	/// <summary>
+	/// SFXCTL_Tunnel::UpdateReflectionParams (PC 004beb40) en estado estable: g_REVERBFXMODULES (data/sound/reverbfx.json)
+	/// → GetFloatFromHundredthsdB → ·32767. PC suma 1 al húmedo AEMS en cuadros alternos (bandera +0xD4).
+	/// APROXIMACIÓN: sin zonas no hay cambios de tipo, así que no se portan las rampas de fundido entre tipos (ReflRamp).
+	/// </summary>
+	void UpdateReverb()
+	{
+		_reverb ??= FileSystem.Mounted.ReadJson<ReverbFile>( "data/sound/reverbfx.json" )?.Modules ?? new();
+		if ( _reverb.Count == 0 ) return;
+		var m = _reverb[Math.Clamp( ReverbType, 0, _reverb.Count - 1 )];
+		int wetDb = Math.Clamp( m.AemsWet + ReverbOffset, -10000, 0 );
+		AEMSDryVol = (int)(NFSMixShape.GetFloatFromHundredthsdB( m.AemsDry ) * 32767.0f);
+		int wet = (int)(NFSMixShape.GetFloatFromHundredthsdB( wetDb ) * 32767.0f);
+		if ( _reverbToggle ) wet = Math.Clamp( wet + 1, 0, 0x7FFF );
+		_reverbToggle = !_reverbToggle;
+		AEMSWetVol = wet;
+	}
+
+	// -------- SFXCTL_Tunnel::UpdateMixerOutputs (PC 004b5690)
 	void UpdateTunnelMixerOutputs()
 	{
-		// APROXIMACIÓN: sin túneles, oclusión ni zonas de reverberación (TrackPath / g_REVERBFXMODULES no portados):
-		// entradas 0..4 = 0. Los volúmenes AEMS seco (5) y húmedo (6) son los MEDIDOS en el juego real manejando por la
-		// ciudad fuera de túneles (tools/mw_live.py: 32767 y ~11612; cambian en túneles y garajes).
+		UpdateReverb();
+		// APROXIMACIÓN: sin túneles ni oclusión (TrackPath y WCollisionMgr no portados): entradas 0..4 = 0.
 		for ( int i = 0; i <= 4; i++ ) SetCtl( eMM_PLAYERCAR, SFXCTL_TUNNEL, i, 0 );
+		// el juego solo las escribe para el auto del jugador (contexto 0)
 		SetCtl( eMM_PLAYERCAR, SFXCTL_TUNNEL, 5, AEMSDryVol );
 		SetCtl( eMM_PLAYERCAR, SFXCTL_TUNNEL, 6, AEMSWetVol );
 	}
@@ -416,19 +448,47 @@ public sealed class MWMixer : Component, IMixHost
 	}
 
 	/// <summary>
-	/// SFXCTL_3DObjPos::SetCameraAngle: ángulo (bAngle, 0..65535) entre la dirección de referencia y el objeto.
-	/// APROXIMACIÓN: s&box es dextrógiro con Z arriba; si el mundo de MW tuviera la otra orientación el signo (izq./der.)
-	/// quedaría espejado. Solo afecta al cuadrante del azimut (en el mapa del jugador los 4 cuadrantes son iguales).
+	/// SFXCTL_3DObjPos::SetCameraAngle (PC 004b5d70): ángulo = 0x4000 − bASin(dot), y ~ángulo si el producto cruz es
+	/// negativo. Las posiciones son del mundo de render de MW (X, Y en el piso, Z arriba), que tiene los mismos ejes que
+	/// s&box (ver MWSpace.Dir), así que el signo izquierda/derecha es el del juego.
 	/// </summary>
 	static int CameraAngle( Vector3 obj, Vector3 refPos, Vector2 refDir )
 	{
 		var v = new Vector2( obj.x - refPos.x, obj.y - refPos.y );
 		float l = v.Length;
-		var n = l > 0f ? v / l : Vector2.Zero;
-		float dot = Math.Clamp( n.x * refDir.x + n.y * refDir.y, -1f, 1f );
-		int angle = (int)(MathF.Acos( dot ) / MathF.PI * 32768.0f) & 0xFFFF;
-		if ( -n.y * refDir.x + n.x * refDir.y < 0.0f ) angle = ~angle & 0xFFFF;
+		var n = l > 0f ? v / l : Vector2.Zero; // bNormalize
+		int angle = (0x4000 - BASin( n.x * refDir.x + n.y * refDir.y )) & 0xFFFF;
+		if ( n.x * refDir.y - n.y * refDir.x < 0.0f ) angle = (-1 - angle) & 0xFFFF;
 		return angle;
+	}
+
+	sealed class BASinFile { public List<float[]> Table { get; set; } }
+	static float[][] _bASinTable;
+
+	/// <summary>bASin (bWare/bMath, PC 0045dd10): tabla bASinTable del exe (data/sound/basin_table.json).</summary>
+	static int BASin( float x )
+	{
+		_bASinTable ??= FileSystem.Mounted.ReadJson<BASinFile>( "data/sound/basin_table.json" )?.Table?.ToArray() ?? Array.Empty<float[]>();
+		bool negative = false;
+		if ( x < 0.0f ) { x = -x; negative = true; }
+		if ( x >= 1.0f ) return negative ? 0xC000 : 0x4000;
+		if ( _bASinTable.Length == 0 ) return 0;
+
+		int fix_x = (int)(x * 65536.0f);
+		int table_number = 0, table_size = 0x8000, table_top = 0x8000;
+		while ( fix_x >= table_top && table_number < 11 )
+		{
+			table_size >>= 1;
+			table_number++;
+			table_top += table_size;
+		}
+		int table_bottom = table_top - table_size;
+		int table_index = (fix_x - table_bottom) >> (11 - table_number);
+		int table_spacing = Math.Min( table_number * 16 + table_index, _bASinTable.Length - 1 );
+		float table_x = (table_bottom + table_index * (table_size >> 4)) * 1.52587890625e-05f;
+		float remainder_x = x - table_x;
+		int a = ((int)_bASinTable[table_spacing][0] - (int)(remainder_x * _bASinTable[table_spacing][1] * -65536.0f)) & 0xFFFF;
+		return negative ? (0x10000 - a) & 0xFFFF : a;
 	}
 
 	static int SmoothI( int curr, int target, int deltaUp, int deltaDown )

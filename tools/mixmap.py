@@ -21,6 +21,8 @@ El .dyn es el mismo mapa con un nombre de 32 bytes detrás de cada estructura (l
 del juego está dañado: tiene un 0x0D insertado antes de cada 0x0A (se copió en modo texto, CRLF); se quitan antes de leerlo.
 Sus nombres solo se usan para el volcado legible; si un registro no coincide con el .mxb, el nombre queda vacío.
 
+También exporta g_REVERBFXMODULES de speed.exe (reverbfx.json), que usa SFXCTL_Tunnel para los volúmenes seco/húmedo.
+
 Uso: python -I tools/mixmap.py <assets_sbox>
 Salida: <assets_sbox>/data/sound/mixmap_<mapa>.json (mapoutput = circuito/libre, mapoutputdrg = drag,
         mapoutput2cr / mapoutput2dr = pantalla dividida).
@@ -278,12 +280,52 @@ def parse(name):
     }, mismatches
 
 
+REVERB_NAMES = ["CARSHOW_SML", "CARSHOW_BASS", "CARSHOW_BASS_2", "GARAGE", "GARAGE_SML", "SIMPLE_TUNNEL",
+                "SIMPLE_TUNNEL_SML", "HILLS_CLOSE", "HILLS", "CITYOPEN", "CITYDENSE", "ALLEY"]
+
+
+def export_reverb(out_dir):
+    """g_REVERBFXMODULES[12] (stREVERB_PARAMS: GinsuWet, GinsuDry, AemsWet, AemsDry, FadeOut, FadeIn; centésimas de dB
+    y ms) y ReverbZoneCrossMap, leídos de speed.exe (SFXCTL_Tunnel::UpdateReflectionParams / UpdateCityVerb)."""
+    sys.path.insert(0, HERE)
+    import read_pc_consts as rpc
+    exe = os.path.join(HERE, "..", "nfsmw original compiled", "speed.exe")
+    data, secs = rpc.load_pe(exe)
+    syms = {e["name"]: int(e["addr"], 16) for e in json.load(open(os.path.join(
+        HERE, "..", "nfsmw-main", "config", "SPEED_EXE_1_3", "symbols.json")))["names"]}
+    va = syms["?g_REVERBFXMODULES@@3PAUstREVERB_PARAMS@@A"]
+    off = rpc.va_to_off(secs, va)
+    mods = []
+    for i in range(12):
+        v = struct.unpack_from("<6i", data, off + 24 * i)
+        mods.append(dict(zip(["Name", "GinsuWet", "GinsuDry", "AemsWet", "AemsDry", "FadeOut", "FadeIn"],
+                             [REVERB_NAMES[i]] + list(v))))
+    off = rpc.va_to_off(secs, syms["?ReverbZoneCrossMap@@3PAW4eREVERBFX@@A"])
+    cross = list(struct.unpack_from("<12i", data, off))
+    path = os.path.join(out_dir, "reverbfx.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"Source": "speed.exe g_REVERBFXMODULES @ 0x%X" % va, "Modules": mods, "ReverbZoneCrossMap": cross},
+                  f, indent=1)
+    print("reverb: %d tipos -> %s" % (len(mods), os.path.relpath(path)))
+
+    # bASinTable[209] (bWare bMath: {bAngle Angle; float Slope}, 8 bytes): la usa bASin en SFXCTL_3DObjPos::SetCameraAngle
+    va = syms["?bASinTable@@3PAUASinTableEntry@@A"]
+    off = rpc.va_to_off(secs, va)
+    tab = [[struct.unpack_from("<H", data, off + 8 * i)[0], struct.unpack_from("<f", data, off + 8 * i + 4)[0]]
+           for i in range(209)]
+    path = os.path.join(out_dir, "basin_table.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"Source": "speed.exe bASinTable @ 0x%X ([Angle, Slope])" % va, "Table": tab}, f)
+    print("bASinTable: %d entradas -> %s" % (len(tab), os.path.relpath(path)))
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(1)
     out_dir = os.path.join(sys.argv[1], "data", "sound")
     os.makedirs(out_dir, exist_ok=True)
+    export_reverb(out_dir)
     for name in MAPS:
         data, bad = parse(name)
         path = os.path.join(out_dir, "mixmap_%s.json" % name.lower())

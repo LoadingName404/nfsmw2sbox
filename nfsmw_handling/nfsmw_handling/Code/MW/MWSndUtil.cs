@@ -193,44 +193,11 @@ public static class MixShape
 {
 	public enum Table { DwnEqPwr = 0, UpEqPwr = 1, DwnEqPwrSq = 2, UpEqPwrSq = 3, DwnLinear = 8 }
 
-	/// <summary>
-	/// g_nArrayCosTable[513]. Coincide entrada por entrada con la tabla del decomp (verificado):
-	/// (int)(32767·cos(i·π/1022)) para i &lt; 512, y 0 en la última.
-	/// </summary>
-	public static readonly int[] CosTable = BuildCos();
+	/// <summary>g_nArrayCosTable[513] (la del ejecutable de PC, en NFSMixShape).</summary>
+	public static int[] CosTable => NFSMixShape.g_nArrayCosTable;
 
-	static int[] BuildCos()
-	{
-		var t = new int[513];
-		for ( int i = 0; i < 512; i++ ) t[i] = (int)(32767.0 * Math.Cos( i * Math.PI / 1022.0 ));
-		t[512] = 0;
-		return t;
-	}
-
-	public static int GetCurveOutput( Table table, int q15 )
-	{
-		switch ( table )
-		{
-			case Table.DwnLinear: return 0x7FFF - q15;
-			case Table.DwnEqPwr:
-				{
-					int nrem = ((q15 & 0x1F) << 9) | 0x3FF;
-					int idx = q15 >> 6;
-					int main = CosTable[idx];
-					int diff = ((CosTable[idx + 1] - main) * nrem) >> 15;
-					if ( main != 0 ) main += diff;
-					return main;
-				}
-			case Table.DwnEqPwrSq:
-				{
-					int o = GetCurveOutput( Table.DwnEqPwr, q15 );
-					return (o * o) >> 15;
-				}
-			case Table.UpEqPwr: return GetCurveOutput( Table.DwnEqPwr, 0x7FFF - q15 );
-			case Table.UpEqPwrSq: return GetCurveOutput( Table.DwnEqPwrSq, 0x7FFF - q15 );
-			default: return 0;
-		}
-	}
+	/// <summary>NFSMixShape::GetCurveOutput (salida Q15); la implementación es la de PC en <see cref="NFSMixShape"/>.</summary>
+	public static int GetCurveOutput( Table table, int q15 ) => NFSMixShape.GetCurveOutput( (int)table, q15, false );
 }
 
 public static class SndMath

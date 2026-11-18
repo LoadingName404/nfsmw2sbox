@@ -15,6 +15,14 @@ Completar el sonido del auto del jugador como en NFS:MW, por prioridad:
    (`AEMSMix_*`, `AEMSVol`, `DECEL_AEMS*`, ya en `Assets/data/sound/engine_bmwm3gtre46.json`).
 5. **Chirrido real** (`CARSFX_Skids.cpp`): reemplazar la lógica aproximada de `MWSkidSound.cs`.
 
+## Código de PC (Ghidra)
+Busca en `re/speed_decomp/index.tsv` o con Grep en `re/speed_decomp/`; una función puntual: `python -I tools/ghidra/ghidra_decomp.py func "<regex>"`. Los campos salen como offsets (`this + 0x..`): tradúcelos con los comentarios `// offset` de los `.h` del decomp.
+- `CARSFX_Shifting::*`, `CARSFX_Turbo::*` (incluye `PlayBlowoff`, `ResetSpool`), `CARSFX_Nitrous::*`, `CARSFX_Skids::*`,
+  `CARSFX_SparkChatter::*`, `SFXCTL_*`: comparar con el decomp, que puede estar incompleto o NonMatching.
+- **Capa AEMS:** el lado del juego que llama a los módulos (`Csis::*`, `Csis::CacheHandles*_AEMS*`, funciones con
+  `AEMS` en el nombre) está en PC. El código de los módulos vive dentro de cada `.abk`, no en `speed.exe`: si hace
+  falta, se puede cargar un `.abk` en Ghidra como binario x86 (base y punto de entrada según `tools/abk.py`).
+
 ## Estado actual
 - Motor GINSU completo: `Ginsu.cs`, `MWEngineSound.cs`. La saturación ya se corrigió: el audio pasa por
   `SincResampler` (`MWResampler.cs`), que entrega 48 kHz con pitch 1 a s&box, y `MWAudio.Configure` deja la voz en 2D.
@@ -52,4 +60,7 @@ No reescribir `Ginsu.cs` ni `MWResampler.cs` salvo bugs.
   freno, turbo, nitro, chirrido, rodadura, viento). Compila y corre en el editor; falta que el usuario lo escuche.
   Aproximaciones en BITACORA "Dudas abiertas" 5. `UseMixer` en MWEngineSound lo apaga para comparar.
   Validado contra el juego real con `tools/mw_live.py` + `MWMixReplay` (2026-11-18): maestros del auto ≈0,6 dB de error medio.
+  Verificado contra el código de PC (Ghidra): corregida la interpolación de GetCurveOutput (`& 0x1E`), reverb y bASin
+  desde tablas del exe. Pendiente: los módulos AEMS (código x86 dentro de cada .abk: FX_WIND, FX_SKID, FX_NITROUS,
+  CAR_TRANNY, FX_TURBO_01, CAR_WHINE, CAR_SWTN, FX_SHIFTING_01) no están en speed.exe; hay que extraerlos y decompilarlos aparte.
 - WAV de prueba: `previews/sonido/` (`tools/sound_previews.py`).

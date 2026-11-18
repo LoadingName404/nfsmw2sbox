@@ -131,7 +131,7 @@ public static class MWMixReplay
 
 			hasMixer = fr.TryGetProperty( "mixer", out curMixer ) && curMixer.ValueKind == JsonValueKind.Object;
 			map.ProcessMixMap( dt, hasMixer ? curMixer.GetProperty( "cam" ).GetInt32() : 0 );
-			if ( fi == 0 ) continue; // primer cuadro: estado previo vacío
+			if ( fi < 2 ) continue; // primeras lecturas: el estado previo del port arranca vacío
 
 			if ( hasMixer )
 			{

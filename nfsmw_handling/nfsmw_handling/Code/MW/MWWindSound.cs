@@ -24,7 +24,11 @@ public sealed class MWWindSound : MWCarSfx
 	const float gfWindNoiseMaxVelocity = 40f;
 	const int gnWindNoiseMinSepAngle = 1280;
 	const float gfMinWindRadiusScale = 1.01f;
-	/// <summary>APROXIMACIÓN: EAXCar::m_fSphereRadius no se asigna en el decomp; solo limita el radio a más de ~39 m/s.</summary>
+	/// <summary>
+	/// EAXCar::m_fSphereRadius (+0xA0 en PC). APROXIMACIÓN: en PC nadie lo escribe (ni el constructor de EAXCar ni
+	/// EAXTunerCar::ProcessSoundSphere, que está vacía): vale lo que tenga la memoria reservada; tools/mw_live.py lo lee.
+	/// Solo limita el radio cuando la velocidad pasa de ~39 m/s.
+	/// </summary>
 	const float SphereRadius = 0f;
 
 	protected override int SfxObj => MWMixer.eCARSFX_WINDNZ;

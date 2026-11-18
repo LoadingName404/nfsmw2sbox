@@ -190,6 +190,12 @@ def snapshot(p):
                 e["out"] = halves(blk)
             if key == "sfxobj" and num == 9:
                 e["VelocityWeightedVolume"] = p.ints(o + 0x100, 1)[0]
+                # EAXCar::m_fSphereRadius (+0xA0 en PC; nadie lo escribe, se lee tal cual) y radio actual (+0xFC)
+                car = p.u32(o + 0x18)
+                if car:
+                    import struct as _st
+                    e["SphereRadius"] = _st.unpack("<f", p.read(car + 0xA0, 4))[0]
+                e["WindRadius"] = __import__("struct").unpack("<f", p.read(o + 0xFC, 4))[0]
             snap[key][num] = e
     phys = snap["sfxctl"].get(0, {}).get("in")
     snap["mph"] = round(phys[3] / 234.05, 1) if phys else None  # entrada 3 = mph * 234,05 (hasta 140 mph)

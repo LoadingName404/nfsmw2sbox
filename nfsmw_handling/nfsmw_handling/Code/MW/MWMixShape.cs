@@ -120,7 +120,7 @@ public static class NFSMixShape
 
 			case SHAPE_DWN_EQPWR:
 				{
-					int nrem = ((nQ15Ratio & 0x1F) << 9) | 0x3FF;
+					int nrem = ((nQ15Ratio & 0x1E) << 9) | 0x3FF; // PC (004e42a0): & 0x1E (el decomp de GameCube usa & 0x1F)
 					int nindex = nQ15Ratio >> 6;
 					int nMain = g_nArrayCosTable[nindex];
 					int nDiff = g_nArrayCosTable[nindex + 1] - nMain;
@@ -156,7 +156,7 @@ public static class NFSMixShape
 					int nindex = 0x1FF - (nQ15Ratio >> 6);
 					int nout = 0x7FFF - g_nArrayCosTable[nindex];
 					int nDiff = g_nArrayCosTable[nindex] - g_nArrayCosTable[nindex + 1];
-					int nrem = ((nQ15Ratio & 0x1F) << 9) | 0x3FF;
+					int nrem = ((nQ15Ratio & 0x1E) << 9) | 0x3FF; // PC (004e42a0): & 0x1E (el decomp de GameCube usa & 0x1F)
 					int nScaledDiff = (nDiff * nrem) >> 15;
 					int nQOut = nout + nScaledDiff;
 					if ( bdBOut )
