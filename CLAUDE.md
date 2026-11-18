@@ -1,0 +1,15 @@
+# NFSMW → s&box
+
+Port personal del manejo (y del modelo, efectos y sonido) de **Need for Speed: Most Wanted PC 1.3** a **s&box**,
+traduciendo el decomp comunitario con los datos reales del juego. Responde siempre en español.
+
+- Estado técnico completo: [BITACORA.md](BITACORA.md). Plan por fases: [PLAN.md](PLAN.md).
+- Trabajo repartido en un chat por tarea: [tareas/README.md](tareas/README.md). Si el usuario te asigna una tarea,
+  lee su `.md`.
+- **Código de PC decompilado** (Ghidra, con los nombres de `symbols.json`): `re/speed_decomp/`, un `.c` por función
+  (`<dirección>_<nombre>.c`) e índice `re/speed_decomp/index.tsv`. Úsalo cuando el decomp de `nfsmw-main` no tenga
+  una función, esté NonMatching o difiera de PC. Para una función puntual o regenerar: [tools/ghidra/README.md](tools/ghidra/README.md).
+- Git local (sin remoto): haz commits pequeños por tarea solo si el usuario lo pide; no reescribas historia.
+  `nfsmw-main/` y `nfsmw original compiled/` no se versionan ni se modifican.
+
+@tareas/00_COMUN.md

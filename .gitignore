@@ -1,0 +1,13 @@
+# Referencias externas (no se versionan; ver CLAUDE.md)
+/nfsmw original compiled/
+/nfsmw-main/
+
+# Ghidra: proyecto y volcado regenerables (tools/ghidra/README.md)
+/re/ghidra_project/
+/re/speed_decomp/
+/re/*.log
+
+# Python
+__pycache__/
+*.pyc
+re/decomp_tmp/

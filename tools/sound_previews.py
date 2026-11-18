@@ -1,0 +1,155 @@
+"""
+WAV de prueba de los sonidos del auto (tarea 02) para comparar de oído con el juego.
+
+Escribe en previews/sonido/:
+  cambio_subida.wav / cambio_bajada.wav / freno_piso.wav   muestras 1/0/2 del banco de cambios del auto
+  sweetener_soltar.wav / sweetener_enganchar.wav            SWTN muestras 0 y 1 (por encima de 7000 RPM de sonido)
+  whine_reversa_{lenta,rapida}.wav                          CAR_WHINE con el pitch supuesto
+  nitro_secuencia.wav                                       arranque + loop 2 s + cola (Nitrous_00)
+  rodadura_{30,60,100}mph.wav                               loop de asfalto con el pitch de RoadNoiseSpeedToPitch
+  viento_capa{0..4}.wav                                     los 5 loops de WIND_00
+  chirrido_muestra{0..4}.wav                                los 5 loops de SKID_BIG_MB (3 s)
+  caja_muestra{0,1}_{60,120,200}kph.wav                     silbido de la caja (CAR_TRANNY) a pitch = |v|·15/600
+  turbo_<banco>_{silbido,blowoff1,blowoff2,blowoff3}.wav    turbo de prueba (el M3 GTR no tiene turbo)
+Además banco_<nombre>_NN.wav con cada muestra cruda para que se puedan oír todas.
+
+Uso: python -I tools/sound_previews.py <auto> [turbosfx_de_prueba]
+"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import abk  # noqa: E402
+import vlt_extract as v  # noqa: E402
+import make_sound as ms  # noqa: E402
+
+OUT = os.path.join(HERE, "..", "previews", "sonido")
+
+
+def decode(bank):
+    res = []
+    for p in abk.patches(ms.find_sound(bank)):
+        pcm = abk.decode_xa_v2(p["buf"], p["data"], p["samples"])
+        res.append(dict(pcm=pcm, rate=p["rate"], loop=p["loop"]))
+    return res
+
+
+def resample(pcm, pitch, out_len=None):
+    """Interpolación lineal (solo para escuchar)."""
+    out = []
+    pos = 0.0
+    n = len(pcm)
+    while pos < n - 1 and (out_len is None or len(out) < out_len):
+        i = int(pos)
+        f = pos - i
+        out.append(int(pcm[i] * (1 - f) + pcm[i + 1] * f))
+        pos += pitch
+    return out
+
+
+def looped(s, seconds):
+    pcm = s["pcm"]
+    ls, le = s["loop"]
+    ls = 0 if ls is None else ls
+    le = len(pcm) - 1 if le is None else le
+    need = int(seconds * s["rate"])
+    out = list(pcm[:le + 1])
+    while len(out) < need:
+        out += pcm[ls:le + 1]
+    return out[:need]
+
+
+def write(name, rate, pcm, gain=1.0):
+    pcm = [max(-32768, min(32767, int(x * gain))) for x in pcm]
+    abk.write_wav(os.path.join(OUT, name), rate, pcm)
+    print("escrito", name, "%.2f s" % (len(pcm) / rate))
+
+
+def mix(a, b):
+    n = max(len(a), len(b))
+    return [(a[i] if i < len(a) else 0) + (b[i] if i < len(b) else 0) for i in range(n)]
+
+
+def main():
+    car = sys.argv[1] if len(sys.argv) > 1 else "bmwm3gtre46"
+    test_turbo = sys.argv[2] if len(sys.argv) > 2 else "turbo_sml1_00"
+    os.makedirs(OUT, exist_ok=True)
+    names = v.Names()
+    vault = v.Vault(os.path.join(ms.GAME, "GLOBAL", "attributes.bin"), names)
+    pv = vault.resolved(v.hash32("pvehicle"), v.hash32(car))
+    ea = vault.resolved(v.hash32("engineaudio"), v.hash32(pv["engineaudio"][0]["collection"]))
+    cls, coll, _ = ms.pick_upgrade(pv["ShiftSND"], 4 - pv.get("transmission_upgrades", 0))
+    sp = vault.resolved(cls, coll)
+    aud = vault.resolved(v.hash32("audiosystem"), v.hash32("mostwanted"))
+
+    # cambios (FX_SHIFTING_01: 0 = bajada, 1 = subida, 2 = freno)
+    gear = decode(sp["BankName"])
+    for i, s in enumerate(gear):
+        write("banco_%s_%02d.wav" % (sp["BankName"][:-4].lower(), i), s["rate"], s["pcm"])
+    up_vol, down_vol = sp["Up_Vol_Shift"] / 32767, sp["Down_Vol_Shift"] / 32767
+    write("cambio_subida.wav", gear[1]["rate"], gear[1]["pcm"], up_vol)
+    write("cambio_bajada.wav", gear[0]["rate"], gear[0]["pcm"], down_vol)
+    write("freno_piso.wav", gear[2]["rate"], gear[2]["pcm"])
+
+    sweet = ea.get("SweetBank") or []
+    if sweet:
+        sw = decode(sweet[0])
+        for i, s in enumerate(sw):
+            write("banco_%s_%02d.wav" % (sweet[0][:-4].lower(), i), s["rate"], s["pcm"])
+        g = ea.get("Vol_ShiftSweets", 25000) / 32767
+        write("sweetener_soltar.wav", sw[0]["rate"], sw[0]["pcm"], g)
+        write("sweetener_enganchar.wav", sw[1]["rate"], sw[1]["pcm"], g)
+    if len(sweet) > 1:
+        wh = decode(sweet[1])[0]
+        write("whine_reversa_lenta.wav", wh["rate"], resample(looped(wh, 3), 0.8))
+        write("whine_reversa_rapida.wav", wh["rate"], resample(looped(wh, 3), 1.4))
+
+    # chirrido: SKID_BIG_MB (AEMS_SkidBanks[0]); 3 = lateral y 0 = longitudinal en MWSkidSound
+    for i, s in enumerate(decode(aud["AEMS_SkidBanks"][0])):
+        write("chirrido_muestra%d.wav" % i, s["rate"], looped(s, 3))
+
+    # silbido de la caja (CAR_TRANNY): Magnitude = m/s · 15; pitch supuesto = Magnitude / 600
+    tb_name = next((b for b in aud.get("AEMS_MiscBanks", []) if b.upper().startswith("CAR_TRANNY")), None)
+    if tb_name:
+        for i, s in enumerate(decode(tb_name)):
+            for kph in (60, 120, 200):
+                pitch = kph / 3.6 * 15 / 600
+                write("caja_muestra%d_%dkph.wav" % (i, kph), s["rate"], resample(looped(s, 3 * pitch + 0.1), pitch, int(3 * s["rate"])))
+
+    # nitro: arranque (1) + loop (0) + cola (2)
+    nos = decode(aud["AEMS_NOSBanks"][0])
+    for bank in aud["AEMS_NOSBanks"]:
+        for i, s in enumerate(decode(bank)):
+            write("banco_%s_%02d.wav" % (bank[:-4].lower(), i), s["rate"], s["pcm"])
+    seq = mix(nos[1]["pcm"], looped(nos[0], 2.0)) + nos[2]["pcm"]
+    write("nitro_secuencia.wav", nos[0]["rate"], seq, 0.8)
+
+    # rodadura: loop de asfalto (Aud_Roadnoise_LOOP = 5), pitch = RoadNoiseSpeedToPitch / 4096
+    rn = decode(aud["AEMS_RNBanks"])
+    for i, s in enumerate(rn):
+        write("banco_roadnoise_%02d.wav" % i, s["rate"], s["pcm"])
+    for mph in (30, 60, 100):
+        pitch = (1500 + 3000 * min(mph, 100) / 100) / 4096
+        graph = [(0, 0), (60, 28000), (100, 32500), (150, 24500), (175, 18000)]
+        vol = next(y0 + (y1 - y0) * (mph - x0) / (x1 - x0) for (x0, y0), (x1, y1) in zip(graph, graph[1:]) if x0 <= mph <= x1)
+        write("rodadura_%dmph.wav" % mph, rn[5]["rate"], resample(looped(rn[5], 4), pitch), vol / 32767)
+
+    for bank in aud["AEMS_WNBanks"]:
+        for i, s in enumerate(decode(bank)):
+            write("viento_capa%d.wav" % i, s["rate"], looped(s, 3))
+
+    # turbo de prueba
+    tp = vault.resolved(v.hash32("turbosfx"), v.hash32(test_turbo))
+    tb = decode(tp["BankName"])
+    base = "turbo_" + test_turbo
+    write(base + "_silbido.wav", tb[0]["rate"], looped(tb[0], 3), tp["Vol_Spool"] / 32767)
+    for i in (1, 2, 3):
+        vol = tp["Vol_Blowoff1"] if i == 1 else tp["Vol_Blowoff2"]
+        write("%s_blowoff%d.wav" % (base, i), tb[i]["rate"], tb[i]["pcm"], vol / 32767)
+    for i, s in enumerate(tb):
+        write("banco_%s_%02d.wav" % (tp["BankName"][:-4].lower(), i), s["rate"], s["pcm"])
+
+
+if __name__ == "__main__":
+    main()
