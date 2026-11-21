@@ -88,7 +88,12 @@ def read(path):
                 size = base or _level0_size(w, ht, fcc)
                 t = Texture(name, hh, w, ht, fcc, blob[:size])
                 if fcc == "P8":
+                    # +0x34 es el offset de la paleta en el bloque de datos del TPK (absoluto); en el blob
+                    # comprimido la paleta va detrás de los píxeles: offset relativo = paleta − imagen.
                     po, ps = _palette(blob, ti)
+                    img_off, = struct.unpack_from("<I", blob, ti + 0x30)
+                    if po + ps > len(blob) - 156:
+                        po -= img_off
                     t.palette = blob[po:po + ps]
                 out.append(t)
             continue

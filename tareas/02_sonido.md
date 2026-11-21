@@ -1,6 +1,6 @@
 # Tarea 02: sonido del auto (lo que falta)
 
-Lee primero `tareas/00_COMUN.md` y `BITACORA.md` (sección de sonido y la herramienta `tools/abk.py`).
+Lee primero `tareas/00_COMUN.md` (sobre todo "Escribir .csx") y `BITACORA.md` (sección de sonido y la herramienta `tools/abk.py`).
 
 ## Objetivo
 Completar el sonido del auto del jugador como en NFS:MW, por prioridad:
@@ -14,6 +14,22 @@ Completar el sonido del auto del jugador como en NFS:MW, por prioridad:
    (AEMS ModuleBank). Investigar si se puede aproximar con los parámetros de `SFXCTL_HybridMotor`
    (`AEMSMix_*`, `AEMSVol`, `DECEL_AEMS*`, ya en `Assets/data/sound/engine_bmwm3gtre46.json`).
 5. **Chirrido real** (`CARSFX_Skids.cpp`): reemplazar la lógica aproximada de `MWSkidSound.cs`.
+
+## En el addon (.csx) — leer primero
+Se trabaja en `nfsmw_handling_addon/nfsmw___bmw_m3_gtr/` (código `Assets/code/*.csx`, reglas en `00_COMUN.md` → "Escribir .csx"). Lo que diga abajo de `Code/MW/*.cs` describe la versión anterior en C# compilado (`nfsmw_handling/`), que queda como referencia.
+- **`SoundStream` no existe en `.csx`**: todo el sonido de esta tarea (GINSU, `MWResampler`, mezclador, `MWCarSfx` y
+  sus voces) **no se puede portar**; vive solo en `nfsmw_handling` como referencia.
+- En el addon suena `Assets/code/MWCarSound.csx` (2026-11-20): port a `.csx` de todo el sonido de `nfsmw_handling`
+  (controladores SFXCTL, mezcla dual GINSU, CARSFX y el mezclador dinámico). Lo único distinto: GINSU se toca con
+  bucles cortos precalculados cada 3 % de RPM (`tools/make_engine_loops.py`, aceleración y desaceleración) fundidos de
+  a dos con `SoundHandle.Pitch` ≤ ±1,5 % (ver BITACORA). `MWSimpleSound.csx` se borró.
+- Solo hay `Sound.PlayFile( SoundFile.Load( ruta ) )` y `SoundHandle` (Volume, Pitch, Position, SpacialBlend,
+  DistanceAttenuation, Stop). Un WAV hace bucle si su `.meta` tiene `"loop": true` (conviene `"compress": false`);
+  `make_engine_loops.py` lo escribe. El bloque `smpl` del WAV no basta.
+- Pendientes que sí caben en `.csx`: la grabación de desaceleración (`gin_tvr_cerbera_dcl.gin`) sin acelerador; más
+  bucles o más largos; los one-shots del juego con `Sound.PlayFile` (golpe de cambio, sweeteners, nitro, turbo); las
+  curvas del mezclador como funciones de volumen (los datos de `mixmap_*.json` sirven). Muestras nuevas: WAV en
+  `mw_addon/`, y agregarlas al prefab con `make_addon_data.py`.
 
 ## Código de PC (Ghidra)
 Busca en `re/speed_decomp/index.tsv` o con Grep en `re/speed_decomp/`; una función puntual: `python -I tools/ghidra/ghidra_decomp.py func "<regex>"`. Los campos salen como offsets (`this + 0x..`): tradúcelos con los comentarios `// offset` de los `.h` del decomp.
@@ -63,4 +79,8 @@ No reescribir `Ginsu.cs` ni `MWResampler.cs` salvo bugs.
   Verificado contra el código de PC (Ghidra): corregida la interpolación de GetCurveOutput (`& 0x1E`), reverb y bASin
   desde tablas del exe. Pendiente: los módulos AEMS (código x86 dentro de cada .abk: FX_WIND, FX_SKID, FX_NITROUS,
   CAR_TRANNY, FX_TURBO_01, CAR_WHINE, CAR_SWTN, FX_SHIFTING_01) no están en speed.exe; hay que extraerlos y decompilarlos aparte.
+- [x] Addon .csx (2026-11-20) — `MWCarSound` + `MWSfxCtl`/`MWSndUtil`/`MWMixShape`/`MWMixMap`/`MWMixer`/`MWCarSfx` (.csx);
+  probado en Play por script (valores de controladores, mezclador, cambios, nitro, derrape). Falta que el usuario lo
+  escuche manejando y lo compare con el juego; WAV del motor del addon en `previews/sonido/addon_motor_*.wav`.
+  Pendiente de red: en clientes que no son el host el motor no se simula (tarea 15), así que su sonido queda quieto.
 - WAV de prueba: `previews/sonido/` (`tools/sound_previews.py`).

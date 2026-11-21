@@ -1,0 +1,33 @@
+{
+  "guid": "4f407cb7-e8f6-4288-acb1-52a835fb146b",
+  "WorkshopId": 3842223665,
+  "publish": {
+    "Enabled": true,
+    "ProjectConfig": {
+      "Title": "Nfsmw Bmw M 3 Gtr",
+      "Type": "map",
+      "Org": "azx",
+      "Ident": "nfsmw_bmw_m3_gtr",
+      "Schema": 0,
+      "IncludeSourceFiles": false,
+      "Resources": null,
+      "PublishUsedAssetsOnly": false,
+      "PackageReferences": null,
+      "EditorReferences": null,
+      "Mounts": null,
+      "IsStandaloneOnly": false,
+      "AI": {
+        "EnableMcpCommunication": true
+      },
+      "Metadata": {
+        "SingleAssetSource": "nfsmw_bmw_m3_gtr.scene",
+        "ParentPackage": "facepunch.sandbox",
+        "WorkshopTags": [
+          "Racing",
+          "Small"
+        ]
+      }
+    },
+    "HammerAutoPackageReferences": null
+  }
+}

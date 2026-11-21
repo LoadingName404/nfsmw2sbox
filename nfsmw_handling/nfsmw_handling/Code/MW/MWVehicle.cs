@@ -43,6 +43,12 @@ public sealed class MWVehicle : Component, Component.ICollisionListener, IGround
 	/// </summary>
 	public InputControls? OverrideControls { get; set; }
 
+	/// <summary>
+	/// Lee teclado/mando de este cliente. En el addon de Sandbox (tarea 15) va apagado: los controles llegan del
+	/// asiento por <see cref="OverrideControls"/> y, sin conductor, el auto queda con freno de mano.
+	/// </summary>
+	[Property] public bool ReadLocalInput { get; set; } = true;
+
 	/// <summary>Velocidad en km/h (para HUD).</summary>
 	public float SpeedKph => Context is null ? 0f : U.MPS2KPH( Context.Speed );
 
@@ -68,7 +74,7 @@ public sealed class MWVehicle : Component, Component.ICollisionListener, IGround
 		Suspension.Transmission = Engine;
 
 		SetupRigidbody();
-		Suspension.Reset();
+		if ( !IsProxy ) SetVehicleOnGround();
 	}
 
 	void SetupRigidbody()
@@ -105,9 +111,15 @@ public sealed class MWVehicle : Component, Component.ICollisionListener, IGround
 	protected override void OnFixedUpdate()
 	{
 		if ( Spec is null || !_rb.IsValid() ) return;
+		// en red simula solo quien tiene la autoridad del objeto (en Sandbox, el host); los demás reciben la pose
+		if ( IsProxy ) return;
 
 		float dT = Time.Delta;
 		_simTime += dT;
+
+		// s&box duerme el cuerpo al quedar quieto y congela la pose (la suspensión no llega al equilibrio y el auto
+		// queda inclinado como frenó). La simulación de MW corre siempre: se mantiene despierto (tarea 14).
+		if ( _rb.Sleeping ) _rb.Sleeping = false;
 
 		ReadBodyFromSbox();
 		Body.HasHadCollision = _hadCollision;
@@ -143,16 +155,21 @@ public sealed class MWVehicle : Component, Component.ICollisionListener, IGround
 	{
 		var c = new InputControls();
 
-		float gas = Input.Down( "Forward" ) ? 1f : 0f;
-		float brake = Input.Down( "Backward" ) ? 1f : 0f;
-		float steer = (Input.Down( "Right" ) ? 1f : 0f) - (Input.Down( "Left" ) ? 1f : 0f);
+		float gas = 0f, brake = 0f, steer = 0f;
+		if ( ReadLocalInput )
+		{
+			gas = Input.Down( "Forward" ) ? 1f : 0f;
+			brake = Input.Down( "Backward" ) ? 1f : 0f;
+			steer = (Input.Down( "Right" ) ? 1f : 0f) - (Input.Down( "Left" ) ? 1f : 0f);
 
-		// mando: stick izquierdo (AnalogMove.y es izquierda en s&box)
-		var analog = Input.AnalogMove;
-		if ( MathF.Abs( analog.y ) > MathF.Abs( steer ) ) steer = -analog.y;
+			// mando: stick izquierdo (AnalogMove.y es izquierda en s&box)
+			var analog = Input.AnalogMove;
+			if ( MathF.Abs( analog.y ) > MathF.Abs( steer ) ) steer = -analog.y;
 
-		c.HandBrake = Input.Down( "Jump" ) ? 1f : 0f;
-		c.Nos = Input.Down( "Run" );
+			c.HandBrake = Input.Down( "Jump" ) ? 1f : 0f;
+			c.Nos = Input.Down( "Run" );
+		}
+		else c.HandBrake = 1f; // sin conductor: estacionado
 
 		if ( OverrideControls is InputControls o )
 		{
@@ -163,9 +180,12 @@ public sealed class MWVehicle : Component, Component.ICollisionListener, IGround
 			c.Nos = o.Nos;
 		}
 
-		if ( Input.Pressed( "Reload" ) ) ResetVehicle();
-		if ( Input.Pressed( "SlotNext" ) ) Shift( +1 );
-		if ( Input.Pressed( "SlotPrev" ) ) Shift( -1 );
+		if ( ReadLocalInput )
+		{
+			if ( Input.Pressed( "Reload" ) ) ResetVehicle();
+			if ( Input.Pressed( "SlotNext" ) ) Shift( +1 );
+			if ( Input.Pressed( "SlotPrev" ) ) Shift( -1 );
+		}
 
 		// InputPlayer::DoAutoReverse
 		if ( Engine.CurrentGear != Gear.Reverse )
@@ -204,7 +224,7 @@ public sealed class MWVehicle : Component, Component.ICollisionListener, IGround
 		return c;
 	}
 
-	void Shift( int dir )
+	public void Shift( int dir )
 	{
 		int desired = Math.Clamp( Engine.CurrentGear + dir, Gear.Neutral, Engine.TopGear );
 		if ( Engine.CurrentGear == Gear.Reverse || desired == Engine.CurrentGear ) return;
@@ -216,11 +236,45 @@ public sealed class MWVehicle : Component, Component.ICollisionListener, IGround
 	{
 		var fwd = WorldRotation.Forward.WithZ( 0 ).Normal;
 		WorldRotation = Rotation.LookAt( fwd, Vector3.Up );
-		WorldPosition += Vector3.Up * 40f;
+		Engine.Reset();
+		SetVehicleOnGround();
+	}
+
+	/// <summary>
+	/// PVehicle::SetVehicleOnGround (PC @ 00685810): posa el auto sobre el suelo con cada rueda a su compresión
+	/// estática (altura de manejo − Chassis::GuessCompression(peso)), sin velocidad, y reinicia la suspensión.
+	/// Importa porque SuspensionRacer::DoSleep anula la velocidad a menos de 0,5 m/s con freno: si el auto cae, queda
+	/// congelado en el punto más bajo del primer rebote (tarea 14).
+	/// APROXIMACIÓN: el juego busca la cara del mundo bajo cada rueda y orienta el auto con ellas; aquí se nivela
+	/// (solo guiñada) y se usa la altura media de un rayo vertical por rueda.
+	/// </summary>
+	public void SetVehicleOnGround()
+	{
+		var fwd = WorldRotation.Forward.WithZ( 0 ).Normal;
+		WorldRotation = Rotation.LookAt( fwd, Vector3.Up );
 		_rb.Velocity = Vector3.Zero;
 		_rb.AngularVelocity = Vector3.Zero;
 		ReadBodyFromSbox();
-		Engine.Reset();
+		Body.LinearVel = V3.Zero;
+		Body.AngularVel = V3.Zero;
+
+		float sum = 0f;
+		int hits = 0;
+		for ( int i = 0; i < 4; i++ )
+		{
+			var p = MWSpace.ToSbox( Body.Matrix.RotateTranslate( Suspension.Tires[i].LocalArm ) );
+			var tr = Scene.Trace.Ray( p + Vector3.Up * (2f * MWSpace.MetersToInches), p - Vector3.Up * (5f * MWSpace.MetersToInches) )
+				.IgnoreGameObjectHierarchy( GameObject )
+				.Run();
+			if ( !tr.Hit ) continue;
+			float c = Suspension.GuessCompression( i, Spec.Gravity * Spec.Mass );
+			float bottom = tr.HitPosition.z + (Suspension.GetRideHeight( i ) - c) * MWSpace.MetersToInches;
+			sum += bottom - p.z;
+			hits++;
+		}
+		if ( hits > 0 ) WorldPosition += Vector3.Up * (sum / hits);
+
+		ReadBodyFromSbox();
 		Suspension.Reset();
 	}
 
@@ -244,7 +298,9 @@ public sealed class MWVehicle : Component, Component.ICollisionListener, IGround
 		}
 
 		normal = MWSpace.Dir( tr.Normal );
-		w = (tr.HitPosition.z - p.z) * MWSpace.InchesToMeters;
+		// WWorldPos::Update: w = (FacePoint(0) − pos)·normal = distancia al plano del triángulo, no la vertical
+		// (tarea 14). Como el punto golpeado está en el plano y difiere de p solo en z: w = Δz · normal.z.
+		w = (tr.HitPosition.z - p.z) * tr.Normal.z * MWSpace.InchesToMeters;
 		return true;
 	}
 

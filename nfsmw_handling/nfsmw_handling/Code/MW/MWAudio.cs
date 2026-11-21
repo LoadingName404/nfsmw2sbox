@@ -8,10 +8,11 @@ public static class MWAudio
 	/// </summary>
 	public static void Configure( SoundHandle h, bool spatial )
 	{
-		if ( h is null || spatial ) return;
-		h.SpacialBlend = 0f;
-		h.DistanceAttenuation = false;
-		h.OcclusionEnabled = false;
-		h.AirAbsorption = false;
+		if ( h is null ) return;
+		// se llama cada cuadro: en Sandbox (tarea 15) el auto suena 2D para quien lo maneja y 3D para los demás
+		h.SpacialBlend = spatial ? 1f : 0f;
+		h.DistanceAttenuation = spatial;
+		h.OcclusionEnabled = spatial;
+		h.AirAbsorption = spatial;
 	}
 }

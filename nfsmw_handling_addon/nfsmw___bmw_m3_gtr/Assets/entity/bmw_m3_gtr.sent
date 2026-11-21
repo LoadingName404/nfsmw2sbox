@@ -1,0 +1,10 @@
+{
+  "Prefab": "entity/nfsmw_bmw_m3_gtr.prefab",
+  "Title": "BMW M3 GTR (NFS Most Wanted)",
+  "Description": "BMW M3 GTR con el manejo, sonido y efectos de Need for Speed: Most Wanted. Súbete con la tecla de usar.",
+  "Category": "Vehicle",
+  "IncludeCode": true,
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

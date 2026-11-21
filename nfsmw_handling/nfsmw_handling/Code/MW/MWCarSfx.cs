@@ -76,7 +76,7 @@ public abstract class MWCarSfx : Component
 		}
 
 		var pos = WorldPosition;
-		foreach ( var v in _voices ) v.Update( pos );
+		foreach ( var v in _voices ) { v.Spatial = Spatial; v.Update( pos ); }
 	}
 
 	protected override void OnDestroy()

@@ -365,8 +365,8 @@ public sealed class MWEngineSound : Component
 		if ( v.Handle is null || !v.Handle.IsValid() )
 		{
 			v.Handle = v.Stream.Play( volume, 1f );
-			MWAudio.Configure( v.Handle, Spatial );
 		}
+		MWAudio.Configure( v.Handle, Spatial );
 		v.Handle.Volume = volume;
 		v.Handle.Position = WorldPosition;
 	}

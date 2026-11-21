@@ -8,12 +8,17 @@ toca la física, `PLAN.md`.
 Port del manejo de **Need for Speed: Most Wanted (PC 1.3)** a **s&box**, traduciendo el decomp comunitario
 C++ → C# con los mismos nombres y estructura, y usando los datos reales del juego. Proyecto personal.
 
+El destino es el **modo Sandbox de Facepunch**: el BMW M3 GTR es una entidad (`.sent`, categoría Vehicle) que se
+aparece desde el menú, se maneja con el manejo de MW y está publicada como `azx.bmw_m3_gtr` (oculta, solo para la
+organización del usuario). Funciona en el juego real (2026-11-20).
+
 | Ruta | Qué es |
 |---|---|
 | `nfsmw-main/` | Decomp (referencia). **No se modifica.** Código en `src/Speed/Indep/Src/`. |
 | `nfsmw original compiled/` | Copia limpia del juego. Fuente de todos los datos. **No se modifica.** |
 | `tools/` | Extractores en Python (ver tabla en BITACORA). |
-| `nfsmw_handling/nfsmw_handling/` | Proyecto s&box. Código en `Code/MW/`, datos en `Assets/`. |
+| **`nfsmw_handling_addon/nfsmw___bmw_m3_gtr/`** | **Proyecto principal**: addon de Sandbox. Código en `Assets/code/*.csx`, entidad en `Assets/entity/`. |
+| `nfsmw_handling/nfsmw_handling/` | Versión anterior en C# compilado (juego de pruebas). Queda como **referencia** (tiene el sonido completo GINSU + mezclador, que no cabe en `.csx`) y como **origen de los datos** que generan las herramientas. Ya no es donde se desarrolla. |
 | `tareas/` | Estas instrucciones. |
 
 ## Reglas
@@ -21,19 +26,84 @@ C++ → C# con los mismos nombres y estructura, y usando los datos reales del ju
 1. **Responde siempre en español.**
 2. **Portar, no inventar.** Busca primero la función del juego en el decomp y tradúcela. Si algo no está en el
    decomp (código NonMatching, lógica AEMS compilada en x86, constantes protegidas), dilo claramente, marca la
-   aproximación en el código con un comentario `APROXIMACIÓN:` y anótala en BITACORA.
+   aproximación en el código con un comentario `APROXIMACIÓN:` y anótala en BITACORA. Lo mismo cuando una regla de
+   `.csx` obliga a hacerlo distinto que el juego.
 3. **Datos fuera del código.** Los valores del juego salen de `attributes.bin` u otros archivos mediante una
-   herramienta en `tools/`, nunca escritos a mano en C#. Si haces una herramienta nueva, agrégala a la tabla de
-   BITACORA y a la lista "Regenerar".
+   herramienta en `tools/`, nunca escritos a mano en el código. Si haces una herramienta nueva, agrégala a la tabla
+   de BITACORA y a la lista "Regenerar".
 4. **Python:** ejecutar con `python -I`. No hay numpy ni PIL; usa la biblioteca estándar (hay `tpk.write_png`).
 5. **Ejes:** la simulación corre en ejes MW (X derecha, Y arriba, Z adelante, metros). s&box: X adelante,
-   Y izquierda, Z arriba, pulgadas. Conversión en `MWSpace.cs` (`ToSbox`, `MetersToInches`).
-6. **Componentes:** cada sistema nuevo va en su propio componente/archivo en `Code/MW/` (prefijo `MW`). Evita
-   editar archivos de otras tareas; si necesitas un dato de otro sistema, agrega una propiedad pública de solo
-   lectura y anótalo.
-7. **Multijugador:** s&box es multijugador. No hagas cosas que afecten a todos (cámara lenta global, pausar el
-   tiempo). Lo visual y el sonido son locales a quien maneja salvo que se diga otra cosa.
-8. **No crear repositorios, no publicar nada, no instalar paquetes** sin preguntar.
+   Y izquierda, Z arriba, pulgadas. Conversión en `Assets/code/MWSpace.csx` (`ToSbox`, `ToMW`, `DirToSbox`,
+   `DirToMW`, `MetersToInches`). Ojo: en `.csx` los vectores MW también son `Vector3`, así que el compilador no te
+   avisa si mezclas un vector MW con uno de s&box; nombra bien las variables.
+6. **Componentes:** cada sistema nuevo va en su propio componente/archivo en `Assets/code/` (prefijo `MW`,
+   extensión `.csx`). Evita editar archivos de otras tareas; si necesitas un dato de otro sistema, agrega una
+   propiedad pública de solo lectura y anótalo. Un componente nuevo hay que agregarlo al prefab
+   (`Assets/entity/nfsmw_bmw_m3_gtr.prefab`) y correr `tools/make_addon_data.py` para que se publique.
+7. **Multijugador:** Sandbox es multijugador. No hagas cosas que afecten a todos (cámara lenta global, pausar el
+   tiempo). Lo visual y el sonido son locales a quien maneja salvo que se diga otra cosa. Simula solo quien tiene la
+   autoridad del objeto (el host): `if ( IsProxy ) return;`.
+8. **No crear repositorios, no publicar nada, no instalar paquetes** sin preguntar. Publicar lo hace el usuario.
+
+## Escribir `.csx` (Breen)
+
+Los addons de s&box **no pueden llevar C# compilado**: solo scripts `.csx`, un C# recortado que corre un intérprete
+del motor (`Breen.dll`). Todo lo de abajo está probado (tarea 15). Si algo nuevo no compila o falla al ejecutarse,
+anótalo aquí.
+
+**No existe en `.csx`:** `namespace`; `struct` (usar clases; cuidado: una clase se comparte por referencia, copia con
+un método `Copy()` si el original copiaba por valor); sobrecarga de operadores; `out`/`ref`/`in` (ni al llamar al
+motor: nada de `TryGetValue`/`TryParse`; usar `ContainsKey` + indexador o devolver arreglos/objetos); tuplas;
+métodos genéricos propios; `interface` propias; clases anidadas (sacarlas al nivel superior; los `enum` anidados sí
+valen si son `public`); `const` local; campos `static` que no sean `readonly`; campos `readonly` de instancia;
+`internal`; propiedades `{ get; }` o `static` (usar `{ get; private set; }` o métodos); parámetros opcionales (hacer
+sobrecargas); `params`; `event`; `using (...)`; `lock`; `goto`; `switch` con patrones (`or`, `<`, `when`: solo
+constantes); patrones de propiedad (`is { X: 1 }`); `^1` y `..`; indexadores; constructores `static`;
+`this(...)`/`base(args)`; clases `abstract`; implementaciones explícitas de interfaz (`void IFoo.Bar()` → método
+público); `unchecked`; `T[] x = { ... }` (usar `new T[] { ... }`); `typeof`.
+
+**Falla al ejecutarse aunque el análisis pase:** `new( ... )` sin tipo (siempre `new Tipo( ... )`); dentro de un
+Component, `new GameObject(...)` o un inicializador `new GameObject[4]` chocan con la propiedad `GameObject` (usar
+`new Sandbox.GameObject(...)` y crear arreglos en `OnAwake`); comparar enums con `<`/`>` (castear a `int`); constantes
+`int` a campos `short` (usar `int`); `new Color32( 255, ... )` con enteros (pasar `(byte)`); herencia entre clases de
+script con tipos de script en las firmas (`Tire : Wheel` falló: se unieron); `Mesh.CreateVertexBuffer` /
+`CreateIndexBuffer` solo aceptan `List`, no arreglos. Una propiedad con el mismo nombre que una clase del motor la
+tapa (en `MWHudMulti`, `Texture.Create(...)` con una propiedad `Texture` resolvió a la propiedad: renombrarla). Valores
+iniciales no literales en propiedades (`[Sync] int X { get; set; } = Gear.Neutral;` → "Script class metadata requires
+literal arguments"). `static readonly string` en una clase estática tiró `TypeInitializationException` al recargar
+(usar `const`). `switch` sobre `e.Name` con `var e` de un `foreach` falló ("statically known ... value"): declarar el
+tipo (`MWHudElement e`) o pasar a una variable `string`.
+
+**APIs del motor que no están:** `SoundStream` y `Span` (no se puede generar audio: solo `Sound.PlayFile`);
+`Collision`/`ICollisionListener` (no hay datos de choque); `ICameraModifier` (en Sandbox se reemplaza con
+`Local.IPlayerEvents.OnCameraPostSetup( CameraComponent )`, que sí se puede implementar: ver `MWChaseCamera`); `SceneWorld`/`SceneLineObject`;
+`ResourceLibrary`; `System.IO.Path`, `BinaryReader`, `MemoryStream`, `BitConverter`, `Stream.Read` (no se leen
+binarios: pasar los datos a JSON); `System.Text`; `System.Diagnostics` (sin `Stopwatch`); `LinkedList`. Los enums
+anidados de tipos que no están (p. ej. `SceneLineObject.FaceMode` de `LineRenderer`) tampoco se pueden nombrar.
+`HudPainter` (`CameraComponent.Hud`): ni nombrar el tipo ni usarlo en línea. `System.Globalization` (`CultureInfo`):
+para pasar números a CSS usar `ToString( "0.###" ).Replace( ",", "." )` (Windows en español pone coma).
+
+**Sí funciona:** clases, `enum`, herencia con `virtual`/`override` entre componentes, lambdas y `Func`/`Action`,
+LINQ, `List`/`Dictionary`, `Vector3`/`Rotation`/`BBox`/`Color`, `Model.Builder`/`Mesh`, `ModelRenderer`,
+`LineRenderer`, `ParticleEffect`, `Sound.PlayFile`/`SoundHandle`, `Scene.Trace`, `Rigidbody`, `BaseChair`,
+`[Property]`, `[Sync]`, `[Rpc]`, `IsProxy`, `Input`, `DebugOverlay`, `FileSystem.Mounted.ReadJson<T>`/`ReadAllText`,
+`Json.Deserialize<T>`, `ScriptResource.Source`, y los tipos del juego Sandbox (`IPlayerControllable`, `ClientInput`,
+`Player`) porque el addon tiene `ParentPackage: facepunch.sandbox`. UI por código (tarea 08, `MWHud`): heredar de
+`PanelComponent` (con un `ScreenPanel` en el mismo objeto), crear `Sandbox.UI.Image`/`Label` con `new`, `p.Parent =
+Panel`, estilos con `Style.Set( "prop", "valor" )` (`transform: rotate(..deg)`, `background-tint`, `display: none`),
+`Panel.Box.Rect` / `Panel.ScaleToScreen` para el tamaño de pantalla en unidades de estilo. `Texture.Load( ruta )` +
+`Texture.GetPixels( 0 )` (Color32[]) para leer los píxeles de un PNG; textura dinámica con
+`Texture.Create( w, h, ImageFormat.RGBA8888 ).WithDynamicUsage().Finish()` y `Update( Bitmap )` (`new Bitmap( w, h,
+false )` + `SetPixels( Color[] )`), ver `MWHudMulti`.
+
+**Rendimiento:** unas 4-5 veces más lento que C# compilado, y cada llamada (un `OnUpdate`, un `OnFixedUpdate`) tiene
+un tope de **10 000 000 instrucciones** (`ScriptSystem.InstructionLimit`; al pasarlo lanza "Instruction limit
+exceeded" y corta el método). Un bucle simple cuesta ~50 instrucciones por vuelta. Reparte el trabajo pesado.
+
+**Datos:** al publicar solo viajan las dependencias del prefab, y los `.json` no son assets. Por eso
+`tools/make_addon_data.py` guarda cada JSON dentro de un `.csx` que es solo un comentario (`mw_addon/data/`), y cada
+componente tiene una propiedad `ScriptResource` (p. ej. `MWVehicle.CarData`) que lee con `MWData.Text( res, ruta )`
+(si la propiedad está vacía lee la ruta: sirve para pruebas).
 
 ## Código de PC (Ghidra)
 
@@ -45,6 +115,14 @@ Cuando el decomp de `nfsmw-main` no tiene una función, está marcada NonMatchin
 - Detalles y cómo regenerar: `tools/ghidra/README.md`. Si `re/speed_decomp/` no existe, pídele al usuario que lo
   regenere (`build`, tarda) en vez de hacerlo tú en medio de otra tarea.
 
+## Datos del addon (regenerar)
+
+Las herramientas de datos siguen escribiendo en `nfsmw_handling/nfsmw_handling/Assets/`. Para llevarlos al addon:
+`python -I tools/sync_addon.py` (copia `data/`, `mw/`, `materials/`) → `tools/make_mwm_json.py` (modelo a JSON) →
+`tools/make_engine_loops.py` (bucles de sonido) → `tools/make_addon_data.py` (empaqueta los JSON y rellena el
+prefab). `make_addon_data.py` hay que correrlo también cuando agregas un `.csx`, un material, una textura o un sonido
+que el código carga por ruta (si no, no se publica).
+
 ## Git
 
 El proyecto tiene Git local (sin remoto). Revisa `git status`/`git diff` para ver lo que cambió. Haz commit solo
@@ -54,22 +132,43 @@ reescribir historia.
 ## Operar el editor de s&box
 
 - CLI: `"C:/Program Files (x86)/Steam/steamapps/common/sbox/bin/managed/sbox-cli.exe"`, ejecutar **desde
-  `nfsmw_handling/nfsmw_handling/`**. Instrucciones del motor: `sbox-cli --skill sbox-cli`.
-- Llamadas útiles: `editor_status`, `compile_status`, `play_start`, `play_stop`, `camera_screenshot`,
-  `read_console '{"minimumLevel":"Warn"}'`, `run_csharp '{"path":"..."}'` (cuerpo de método async; puede usar
-  `await Task.Delay`).
-- Tras editar C#: esperar a que `editor_status` diga `IsCompiling: false` y revisar `LastCompileErrors`.
-- APIs sin documentar: reflexión vía `run_csharp`, o `Sandbox.Engine.xml` junto al CLI. **s&box no es Unity.**
-- Escena por script: `Editor.SceneEditorSession.Active.HasUnsavedChanges = true` antes de `save_scene`.
-- Para probar manejando por script: `MWVehicle.OverrideControls = new MWHandling.InputControls { Gas = 1f, ... }`
-  y luego `null`. Ejemplo de maniobra + captura: acelerar 3 s, girar con freno de mano, frenar, `camera_screenshot`.
-- **Hay un solo editor abierto y lo comparten todos los chats.** Antes de `play_start`/`play_stop` o de guardar la
-  escena, mira `editor_status`; si otro chat está jugando, no lo interrumpas: avisa al usuario.
+  `nfsmw_handling_addon/nfsmw___bmw_m3_gtr/`** (el editor debe tener abierto el addon; `--list` dice cuál está
+  abierto). Instrucciones del motor: `sbox-cli --skill sbox-cli`.
+- Llamadas útiles: `editor_status`, `play_start`, `play_stop`, `camera_screenshot`,
+  `read_console '{"minimumLevel":"Warn"}'`, `run_csharp '{"path":"..."}'` (cuerpo de método async en C# normal;
+  puede usar `await Task.Delay`). `run_csharp` corre en el contexto del juego cuando está en Play.
+- **Los `.csx` se recargan solos** al guardar. Los errores aparecen en la consola como
+  `Warn: code/archivo.csx: code/archivo.csx(línea,col): mensaje` (solo el primero de cada archivo). Para comprobar
+  sintaxis sin recargar: `Game.Scripting.Analyze( texto, null ).Diagnostics`. **No uses `Game.Scripting.LoadFiles`**:
+  publica copias con otro nombre que chocan con las del editor y deja tipos "fantasma" (hubo que recargar todo).
+- Los componentes de script no se pueden llamar por reflexión (`Script methods must execute through Breen`), pero sí
+  leer y escribir sus campos y propiedades.
+- **Probar en Play** (la escena de prueba es Sandbox con un piso chico; para manejar lejos crea un piso:
+  `BoxCollider` estático grande): aparecer el auto con
+  `GameObject.GetPrefab("entity/nfsmw_bmw_m3_gtr.prefab").Clone(transform)` + `NetworkSpawn()`, sentar al jugador con
+  `go.Components.Get<BaseChair>().Sit( jugador )`. Para manejar por script: desactivar el componente `MWSandboxCar`
+  (si no, cada paso pone los controles reales del asiento) y poner `MWVehicle.OverrideControls` por reflexión con
+  una instancia de `InputControls` (`TypeLibrary.GetType("InputControls")`). Buscar el auto por el componente
+  `MWVehicle`, no por nombre.
+- **Prefab en caché:** si cambias el `.prefab` y en Play sigue saliendo la versión vieja, vuelve a guardar el archivo
+  (o recompílalo: `Editor.AssetSystem.FindByPath(...).Compile(true)`) fuera de Play. Ojo: el paquete publicado
+  `azx.bmw_m3_gtr` instalado en la caché de s&box tapa los archivos locales que tengan la misma ruta (por eso el
+  prefab local se llama `nfsmw_bmw_m3_gtr.prefab`).
+- `camera_screenshot` captura la cámara principal de la escena (`Scene.Camera`).
+- **Hay un solo editor abierto y lo comparten todos los chats.** Antes de `play_start`/`play_stop`, mira
+  `editor_status`; si otro chat está jugando, no lo interrumpas: avisa al usuario.
+
+## Publicar (solo el usuario)
+
+Publicar el `.sent` desde el editor **no sube los `.csx`** (solo sube dependencias compiladas). Se publica con
+`tools/sbox/publish_sent_with_scripts.cs` (`run_csharp` con el addon abierto): por defecto es prueba en seco y lista
+los archivos; con `Publicar = true` sube el paquete con todos los `.csx` y las texturas que se cargan por ruta.
+Nunca lo pongas en `true` sin que el usuario lo pida.
 
 ## Quién prueba qué
 
-El usuario tiene su propio mapa de circuito y es quien maneja de verdad. Tú pruebas lo que puedas por script
-(capturas, valores en consola, compilación) y al final le dices **exactamente qué probar** y qué comparar con el
+El usuario es quien maneja de verdad, en el juego (Sandbox, Entities → Vehicle) o en el editor. Tú pruebas lo que
+puedas por script (capturas, valores en consola) y al final le dices **exactamente qué probar** y qué comparar con el
 juego original.
 
 ## Al terminar

@@ -1,0 +1,32 @@
+{
+  "guid": "abbf09b2-47d7-4b4f-b90c-76aa4d975cae",
+  "WorkshopId": 3842223665,
+  "publish": {
+    "Enabled": false,
+    "ProjectConfig": {
+      "Title": "NFSMW - BMW M3 GTR",
+      "Type": "map",
+      "Org": "azx",
+      "Ident": "nfsmw_bmwm3gtr",
+      "Schema": 0,
+      "IncludeSourceFiles": false,
+      "Resources": null,
+      "PublishUsedAssetsOnly": false,
+      "PackageReferences": [],
+      "EditorReferences": null,
+      "Mounts": null,
+      "IsStandaloneOnly": false,
+      "AI": {
+        "EnableMcpCommunication": true
+      },
+      "Metadata": {
+        "SingleAssetSource": "nfsmw_bmwm3gtr.scene",
+        "WorkshopTags": [
+          "Racing",
+          "Small"
+        ]
+      }
+    },
+    "HammerAutoPackageReferences": null
+  }
+}

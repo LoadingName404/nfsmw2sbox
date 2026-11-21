@@ -1,9 +1,29 @@
 # Tarea 01: marcas de neumático
 
-Lee primero `tareas/00_COMUN.md` y `BITACORA.md`.
+Lee primero `tareas/00_COMUN.md` (sobre todo "Escribir .csx") y `BITACORA.md`.
 
 ## Objetivo
 Que las marcas de neumático se vean como en NFS:MW: tamaño, opacidad, transición y desaparición.
+
+## En el addon (.csx) — leer primero
+Se trabaja en `nfsmw_handling_addon/nfsmw___bmw_m3_gtr/` (código `Assets/code/*.csx`, reglas en `00_COMUN.md` → "Escribir .csx"). Lo que diga abajo de `Code/MW/*.cs` describe la versión anterior en C# compilado (`nfsmw_handling/`), que queda como referencia.
+- Las marcas ya no son `SceneLineObject` (no existe en `.csx`): `SkidSet.Rebuild` en `Assets/code/MWTireEffects.csx`
+  arma una **malla plana** por tramo con `Model.Builder` (dos vértices por punto: centro ± medio ancho; v = índice del
+  punto) y material `mw_addon/skid_road.vmat` (complex translúcido con `skid_road_rot.png`).
+- APROXIMACIÓN: la intensidad va como alfa del color de vértice **y** como `Tint` del tramo (promedio), porque no se
+  verificó si el shader usa el color de vértice. Verificar con una captura y quitar lo que sobre.
+- `LineRenderer` existe en `.csx`, pero su `Face` (enum de `SceneLineObject`) no se puede nombrar: no sirve para
+  marcas planas. El ancho ahora lo controlas tú en la malla (`p.Side` = medio ancho en pulgadas).
+- Las texturas que se cargan por ruta no se publican solas: si agregas texturas, corre `tools/make_addon_data.py` y
+  revisa `tools/sbox/publish_sent_with_scripts.cs`.
+
+## Código de PC (Ghidra)
+Busca en `re/speed_decomp/index.tsv` o con Grep en `re/speed_decomp/`; una función puntual: `python -I tools/ghidra/ghidra_decomp.py func "<regex>"`. Los campos salen como offsets (`this + 0x..`): tradúcelos con los comentarios `// offset` de los `.h` del decomp.
+- Todo Skids.cpp existe en PC con nombre: `SkidSet::AddSegment`, `SkidSet::Render`, `SkidSegment::GetEndPoints`,
+  `SkidMaker::MakeSkid`, `CreateNewSkidSet`, `InitSkids`, y `TireState::DoSkids` (CarRenderConn).
+- Úsalo para cerrar dos dudas sin adivinar: cómo convierte PC la intensidad a byte en `SkidSegment`/`AddSegment`
+  (¿se limita o da la vuelta?) y si `SkidSet::Render` escala el alfa o el color (convención ×2) antes de dibujar.
+- `RenderSkids` (atenuación por distancia) y los UV del `ePoly` (constructor `ePoly::ePoly`) también se pueden leer ahí.
 
 ## Estado actual (2026-11-17)
 - `Code/MW/MWTireEffects.cs`: `DoSkids` (port de `TireState::DoSkids`, World/CarRenderConn.cpp ~l.275) y las clases

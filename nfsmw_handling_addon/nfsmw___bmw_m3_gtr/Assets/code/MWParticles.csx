@@ -1,0 +1,234 @@
+using System;
+using System.Collections.Generic;
+
+
+/// <summary>
+/// Simulación de partículas del EmitterSystem de MW (Ecstasy/EmitterSystem.cpp) dibujada con un ParticleEffect de s&box.
+/// La física de cada partícula (arrastre, gravedad, curvas de color/tamaño/rotación) se calcula aquí;
+/// el ParticleEffect solo dibuja.
+/// </summary>
+public sealed class MWParticleRenderer
+{
+
+	EmitterFx _def;
+	ParticleEffect _effect;
+	List<MWParticleLive> _live = new List<MWParticleLive>();
+	float[] _keys = new float[4];
+	Random _rng = new Random();
+
+	public GameObject GameObject { get; private set; }
+
+	public MWParticleRenderer( Scene scene, string name, EmitterFx def, bool additive )
+	{
+		_def = def;
+		for ( int i = 0; i < 4; i++ ) _keys[i] = def.KeyPositions[i] / 3f;
+
+		GameObject = scene.CreateObject();
+		GameObject.Name = "fx_" + name;
+		GameObject.Flags |= GameObjectFlags.NotSaved;
+
+		_effect = GameObject.Components.Create<ParticleEffect>();
+		_effect.MaxParticles = 1024;
+		_effect.Lifetime = 1000f;
+		_effect.ApplyColor = false;
+		_effect.ApplyAlpha = false;
+		_effect.ApplyShape = false;
+		_effect.ApplyRotation = false;
+		_effect.Damping = 0f;
+		_effect.StartVelocity = 0f;
+		_effect.LocalSpace = 0f;
+
+		var sprite = GameObject.Components.Create<ParticleSpriteRenderer>();
+		sprite.Sprite = Sprite.FromTexture( Texture.Load( def.Sprite ) );
+		sprite.Additive = additive;
+		sprite.Lighting = false;
+		sprite.Shadows = false;
+		sprite.DepthFeather = 8f;
+		sprite.Scale = 1f;
+	}
+
+	float R( float range ) => (float)_rng.NextDouble() * range;
+
+	/// <summary>Emitter::SpawnParticles para una posición/orientación dadas. Devuelve el resto acumulado.</summary>
+	public float Spawn( float dt, float intensity, float accumulation, Vector3 groundPosInches, Rotation orient, Vector3 inheritVelMps )
+	{
+		var d = _def;
+		float num = intensity * d.NumParticles;
+		float numVar = d.NumParticlesVariance * num;
+		float life = d.Life;
+		float lifeVar = d.LifeVariance * life;
+		float inherit = d.MotionInherit;
+		float inheritVar = d.MotionInheritVariance * inherit;
+
+		float fnum = (num - numVar) * dt;
+		life -= lifeVar;
+		inherit -= inheritVar;
+
+		int now = (int)fnum;
+		if ( now == 0 )
+		{
+			accumulation += fnum;
+			if ( accumulation > 1f )
+			{
+				now = 1;
+				accumulation -= 1f;
+			}
+		}
+
+		var fwd = orient.Forward;
+		var left = orient.Left;
+		var up = orient.Up;
+		var origin = groundPosInches * MWSpace.InchesToMeters;
+		float angleRange = d.InitialAngleRange;
+
+		for ( int i = 0; i < now; i++ )
+		{
+			if ( _live.Count >= 1024 ) break;
+
+			var vs = d.VelocityStart;
+			var vd = d.VelocityDelta;
+			float vz = vs[2] - vd[2] + 2f * R( vd[2] );
+			float vy = vs[1] - vd[1] + 2f * R( vd[1] );
+			float vx = vs[0] - vd[0] + 2f * R( vd[0] );
+			var vel = up * vz + left * vy + fwd * vx;
+
+			var acs = d.AccelStart;
+			var acd = d.AccelDelta;
+			var acc = new Vector3( acs[0] - acd[0] + 2f * R( acd[0] ), acs[1] - acd[1] + 2f * R( acd[1] ), acs[2] - acd[2] + 2f * R( acd[2] ) );
+
+			var vc = d.VolumeCenter;
+			var ve = d.VolumeExtent;
+			var lp = new Vector3( vc[0] + R( ve[0] ) - ve[0] * 0.5f, vc[1] + R( ve[1] ) - ve[1] * 0.5f, vc[2] + R( ve[2] ) - ve[2] * 0.5f );
+			var pos = origin + fwd * lp.x + left * lp.y + up * lp.z;
+
+			if ( inherit != 0f && d.MotionLive == 0 )
+				vel += inheritVelMps * Math.Clamp( inherit + R( inheritVar ), 0f, 1f );
+
+			var live = new MWParticleLive
+			{
+				Pos = pos,
+				Vel = vel,
+				Acc = acc,
+				Life = MathF.Min( life + R( lifeVar ), 60f ),
+				Angle0 = -angleRange * 0.5f + R( angleRange ),
+				RotSign = d.RandomRotationDirection != 0 && _rng.Next( 2 ) == 1 ? -1f : 1f,
+				RotOffset = Math.Clamp( R( d.RotationVariance ), 0f, 1f ),
+			};
+			live.P = _effect.Emit( pos * MWSpace.MetersToInches, 0f );
+			if ( live.P is null ) break;
+			_live.Add( live );
+			Apply( live );
+		}
+		return accumulation;
+	}
+
+	/// <summary>Curva cúbica que pasa por las 4 claves (equivale a hermite_basis del juego).</summary>
+	float Curve( float t, float a, float b, float c, float e )
+	{
+		var k = _keys;
+		float v = 0f;
+		float[] vals = new float[] { a, b, c, e };
+		for ( int i = 0; i < 4; i++ )
+		{
+			float l = 1f;
+			for ( int j = 0; j < 4; j++ )
+			{
+				if ( i == j ) continue;
+				float den = k[i] - k[j];
+				if ( MathF.Abs( den ) < 1e-6f ) continue;
+				l *= (t - k[j]) / den;
+			}
+			v += vals[i] * l;
+		}
+		return v;
+	}
+
+	/// <returns>false si la partícula debe morir por alfa.</returns>
+	bool Apply( MWParticleLive l )
+	{
+		var d = _def;
+		float t = 1f - l.Life / d.Life;
+
+		float half = Curve( t, d.Size[0] * 0.5f, d.Size[1] * 0.5f, d.Size[2] * 0.5f, d.Size[3] * 0.5f );
+		float rel = Curve( t, d.RelativeAngle[0], d.RelativeAngle[1], d.RelativeAngle[2], d.RelativeAngle[3] );
+		float angle = l.Angle0 + l.RotSign * (rel + l.RotOffset * rel);
+
+		float r = Curve( t, d.Color1[0], d.Color2[0], d.Color3[0], d.Color4[0] );
+		float g = Curve( t, d.Color1[1], d.Color2[1], d.Color3[1], d.Color4[1] );
+		float b = Curve( t, d.Color1[2], d.Color2[2], d.Color3[2], d.Color4[2] );
+		float a = Math.Clamp( Curve( t, d.Color1[3], d.Color2[3], d.Color3[3], d.Color4[3] ), 0f, 255f );
+
+		// Los colores de partículas siguen la convención de PS2: 0x80 = 1.0 (por eso alfas de ~30/255 en los datos).
+		r *= 2f; g *= 2f; b *= 2f;
+		float a2 = Math.Clamp( a * 2f, 0f, 255f );
+
+		var p = l.P;
+		p.Position = l.Pos * MWSpace.MetersToInches;
+		p.Velocity = Vector3.Zero;
+		p.Size = Vector3.One * MathF.Max( half * 2f, 0f ) * MWSpace.MetersToInches;
+		p.Angles = new Angles( 0, 0, angle );
+		p.Color = new Color( Math.Clamp( r, 0f, 255f ) / 255f, Math.Clamp( g, 0f, 255f ) / 255f, Math.Clamp( b, 0f, 255f ) / 255f, 1f );
+		p.Alpha = a2 / 255f;
+
+		return d.NoKillAtAlpha != 0 || a > d.AlphaToKillAt;
+	}
+
+	/// <summary>Bucle de actualización de partículas del EmitterSystem.</summary>
+	public void Update( float dt )
+	{
+		var d = _def;
+		for ( int i = _live.Count - 1; i >= 0; i-- )
+		{
+			var l = _live[i];
+			bool alive = l.Life > dt;
+			if ( alive )
+			{
+				if ( d.Drag > 0f )
+				{
+					float drag = MathF.Max( -1f, -dt * d.Drag * l.Vel.Length );
+					l.Vel += l.Vel * drag;
+				}
+				if ( d.Gravity != 0f ) l.Vel = l.Vel.WithZ( l.Vel.z - d.Gravity * dt );
+				else l.Vel += l.Acc * dt;
+
+				l.Pos += l.Vel * dt;
+				l.Life -= dt;
+				alive = Apply( l );
+			}
+
+			if ( !alive )
+			{
+				_effect.Terminate( l.P );
+				_live.RemoveAt( i );
+			}
+		}
+	}
+}
+
+/// <summary>Instancia de un emisor (Emitter): rango de intensidad y acumulador propios.</summary>
+public sealed class MWEmitterInstance
+{
+	public MWParticleRenderer Renderer;
+	public float MinIntensity;
+	public float MaxIntensity = 999999f;
+	public float Accumulation;
+
+	public void Spawn( float dt, float intensity, Vector3 groundPos, Rotation orient, Vector3 inheritVel )
+	{
+		if ( intensity <= 0f || intensity > MaxIntensity || intensity < MinIntensity ) return;
+		Accumulation = Renderer.Spawn( dt, intensity, Accumulation, groundPos, orient, inheritVel );
+	}
+}
+
+public sealed class MWParticleLive
+{
+	public Particle P;
+	public Vector3 Pos;   // metros, mundo s&box
+	public Vector3 Vel;
+	public Vector3 Acc;
+	public float Life;
+	public float Angle0;  // grados
+	public float RotSign;
+	public float RotOffset;
+}
+

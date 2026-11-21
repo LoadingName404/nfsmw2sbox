@@ -31,6 +31,13 @@ public sealed class MWCarModel : Component
 
 	ModelInfo _info;
 	GameObject _root;
+	GameObject _body; // pivote de la carrocería (tarea 14: lo mueve MWBodyMotion; las ruedas no son hijas)
+	MWBodyMotion _motion;
+	readonly Vector3[] _wheelPos = new Vector3[4]; // centro de cada rueda en ejes del modelo (m)
+	readonly float[] _wheelRadius = new float[4];  // radio de render (ecar.TireOffsets.w, mín. 0,1)
+
+	/// <summary>Carrocería (todo menos las ruedas): la gira/levanta MWBodyMotion (CarRenderConn::UpdateRenderMatrix).</summary>
+	public GameObject BodyPivot => _body;
 	ModelRenderer _brakeLights;
 	Material _brakeOn;
 	readonly GameObject[] _wheels = new GameObject[4];
@@ -43,6 +50,7 @@ public sealed class MWCarModel : Component
 	protected override void OnAwake()
 	{
 		Vehicle ??= Components.Get<MWVehicle>();
+		_motion = Components.Get<MWBodyMotion>();
 		_info = FileSystem.Mounted.ReadJson<ModelInfo>( ModelFile );
 		if ( _info is null ) { Log.Warning( $"MWCarModel: no se pudo leer {ModelFile}" ); return; }
 
@@ -67,8 +75,9 @@ public sealed class MWCarModel : Component
 		_root.Flags |= GameObjectFlags.NotSaved;
 		_root.LocalPosition = _modelOffset;
 
-		AddPart( _root, "Body", parts, "body" );
-		_brakeLights = AddPart( _root, "BrakeLights", parts, "brakelights" );
+		_body = new GameObject( _root, true, "BodyPivot" );
+		AddPart( _body, "Body", parts, "body" );
+		_brakeLights = AddPart( _body, "BrakeLights", parts, "brakelights" );
 		if ( !string.IsNullOrEmpty( _info.BrakeLightOn ) ) _brakeOn = Material.Load( _info.BrakeLightOn );
 
 		string[] names = { "WheelFL", "WheelFR", "WheelRL", "WheelRR" };
@@ -122,7 +131,10 @@ public sealed class MWCarModel : Component
 					var nrm = new Vector3( br.ReadSingle(), br.ReadSingle(), br.ReadSingle() );
 					var uv = new Vector2( br.ReadSingle(), br.ReadSingle() );
 					uint c = br.ReadUInt32();
-					verts[i] = new Vertex( pos, nrm, Vector3.Zero, new Vector4( uv.x, uv.y, 0, 0 ) )
+					// tangente cualquiera perpendicular a la normal (el .mwm no trae): con (0,0,0) el sombreado da NaN y
+					// la malla sale negra en algunas escenas (tarea 15, dentro de Sandbox)
+					var tan = Vector3.Cross( nrm, MathF.Abs( nrm.z ) < 0.9f ? Vector3.Up : Vector3.Forward ).Normal;
+					verts[i] = new Vertex( pos, nrm, tan, new Vector4( uv.x, uv.y, 0, 0 ) )
 					{
 						Color = new Color32( (byte)(c & 255), (byte)((c >> 8) & 255), (byte)((c >> 16) & 255), (byte)(c >> 24) )
 					};
@@ -145,7 +157,10 @@ public sealed class MWCarModel : Component
 	protected override void OnUpdate()
 	{
 		if ( _root is null || Vehicle?.Suspension is null ) return;
+		// orden de CarRenderConn::Update: UpdateTires (salto de ruedas) -> ... -> UpdateRenderMatrix
+		_motion?.BeginFrame( Time.Delta );
 		UpdateWheels( Time.Delta );
+		_motion?.EndFrame( Time.Delta, _body, i => _wheelPos[i], i => _wheelRadius[i] );
 
 		if ( _brakeLights is not null )
 			_brakeLights.MaterialOverride = Vehicle.Engine.Controls.Brake > 0f ? _brakeOn : null;
@@ -161,17 +176,26 @@ public sealed class MWCarModel : Component
 			if ( w is null ) continue;
 			var off = _info.TireOffsets[RenderIndex[i]];
 
-			float z = off[3];
+			float renderRadius = MathF.Max( off[3], 0.1f ); // Tweak_MinRenderTireRadius
+			float z = off[2] + renderRadius;
 			if ( susp is not null )
 			{
 				var tire = susp.Tires[i];
-				// DrawCar.cpp: compresión visual = compresión - altura de manejo + radio
-				z = tire.Compression - susp.GetRideHeight( i ) + tire.Radius;
+				// DrawCar.cpp: compresión del paquete = compresión - altura de manejo + radio físico;
+				// UpdateTires (PC @ 00746750): + (radio de render - radio físico) + TireOffsets.z (+ salto de rueda)
+				float compression = tire.Compression - susp.GetRideHeight( i ) + tire.Radius;
+				compression += renderRadius - tire.Radius;
+				compression += _motion?.GetTireHopCompression( i ) ?? 0f;
+				z = off[2] + compression;
+				// giro: dW = velocidad de la rueda / radio de render · dT, limitado a 17° por cuadro
 				float speed = susp.GetWheelAngularVelocity( i ) * tire.Radius;
-				_roll[i] = (_roll[i] + speed / MathF.Max( off[3], 0.1f ) * dt) % MathF.Tau;
+				float dW = Math.Clamp( speed / renderRadius * dt, -17f.DegreeToRadian(), 17f.DegreeToRadian() );
+				_roll[i] = (_roll[i] + dW) % MathF.Tau;
 			}
 
-			w.LocalPosition = new Vector3( off[0], off[1], z ) * MWSpace.MetersToInches;
+			_wheelPos[i] = new Vector3( off[0], off[1], z );
+			_wheelRadius[i] = renderRadius;
+			w.LocalPosition = _wheelPos[i] * MWSpace.MetersToInches;
 			float steer = susp is not null && i < 2 ? -susp.GetWheelSteerDegrees( i ) : 0f;
 			w.LocalRotation = Rotation.FromYaw( steer ) * Rotation.FromPitch( _roll[i].RadianToDegree() );
 		}

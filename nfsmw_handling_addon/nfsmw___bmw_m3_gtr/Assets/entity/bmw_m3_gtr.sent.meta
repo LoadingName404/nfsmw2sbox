@@ -1,0 +1,29 @@
+{
+  "guid": "2de64005-b4ab-49f2-a711-3fb9e4fff312",
+  "publish": {
+    "Enabled": true,
+    "ProjectConfig": {
+      "Title": "NFSMW - BMW M3 GTR",
+      "Type": "sent",
+      "Org": "azx",
+      "OrgTitle": null,
+      "Ident": "bmw_m3_gtr",
+      "Schema": 0,
+      "IncludeSourceFiles": false,
+      "Resources": "code/*.csx\nmw_addon/*\ndata/cars/*\ndata/fx/*\ndata/camera/*\ndata/render/*\nmw/cars/*\nmw/textures/*",
+      "PublishUsedAssetsOnly": false,
+      "PackageReferences": null,
+      "EditorReferences": null,
+      "Mounts": null,
+      "IsStandaloneOnly": false,
+      "AI": {
+        "EnableMcpCommunication": true
+      },
+      "Metadata": {
+        "SingleAssetSource": "entity/bmw_m3_gtr.sent",
+        "ParentPackage": "facepunch.sandbox"
+      }
+    },
+    "HammerAutoPackageReferences": null
+  }
+}

@@ -9,6 +9,9 @@ Ghidra sin interfaz para speed.exe (NFS:MW PC 1.3).
   python -I tools/ghidra/ghidra_decomp.py func <regex>
       Decompila las funciones cuyo nombre completo coincida (p. ej. "SuspensionRacer::Tire::Compute") en
       re/decomp_tmp/ y las imprime. Usa el proyecto ya analizado; no lo modifica.
+  python -I tools/ghidra/ghidra_decomp.py disasm <regex>
+      Desensamblado de las funciones cuyo nombre o dirección (p. ej. "0047d3c0") coincida (varios separados por ~), en
+      re/decomp_tmp/disasm.txt (útil cuando el decompilador pierde el `this` de una llamada).
 
 Rutas: GHIDRA_HOME y JAVA_HOME (variables de entorno) o los valores por defecto de abajo (Ghidra 12.1.4 y JDK 25
 portables del usuario). El proyecto de Ghidra también se puede abrir con la interfaz (ghidraRun.bat →
@@ -75,6 +78,15 @@ def main():
                 path = os.path.join(tmp, line.split("\t")[3])
                 print("=" * 100)
                 print(open(path, encoding="utf-8").read())
+        return rc
+    if mode == "disasm" and len(sys.argv) > 2:
+        out = os.path.join(RE, "decomp_tmp", "disasm.txt")
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        rc = headless(["-process", "speed.exe", "-noanalysis", "-readOnly",
+                       "-postScript", "DumpDisasm.java",
+                       os.path.join(short(os.path.dirname(out)), "disasm.txt"), sys.argv[2]], "disasm.log")
+        if rc == 0 and os.path.exists(out):
+            print(open(out, encoding="utf-8").read())
         return rc
     print(__doc__)
     return 1

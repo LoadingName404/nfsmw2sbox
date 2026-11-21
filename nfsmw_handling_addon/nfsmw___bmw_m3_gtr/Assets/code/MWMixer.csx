@@ -1,0 +1,500 @@
+using System;
+using System.Collections.Generic;
+
+/// <summary>
+/// Mezclador dinámico de NFS:MW para un auto (NFSMixMaster + los callbacks de EAXSound + los SFXCTL que solo alimentan
+/// al mezclador). Port de nfsmw_handling/Code/MW/MWMixer.cs a .csx (tarea 02): allá era un componente; aquí es una clase
+/// que crea y corre <see cref="MWCarSound"/> en su paso fijo:
+///   1. CARSFX/SFXCTL UpdateParams + UpdateMixerOutputs (SetDMIX_Input),
+///   2. NFSMixMaster::ProcessMixMap — <see cref="Process"/>,
+///   3. CARSFX ProcessUpdate (GetDMixOutput).
+/// Estados del mapa: eMM_MAIN y eMM_PLAYERCAR con 1 instancia; el resto con 0. APROXIMACIÓN: cada cliente mezcla cada
+/// auto como si fuera el suyo (el juego mezcla los de otros con eMM_AIRACECAR).
+/// </summary>
+public sealed class MWMixer
+{
+	// eMAINMAPSTATES
+	const int eMM_MAIN = 0;
+	const int eMM_PLAYERCAR = 2;
+	// eSFXOBJ_PLAYER_TYPES / DEFINE_CREATABLE(0x20xx0, SFXCTL_*)
+	public const int eCARSFX_SINGLE_GINSU = 1;
+	public const int eCARSFX_DUAL_GINSU = 2;
+	public const int eCARSFX_SHIFTS = 3;
+	public const int eCARSFX_TURBOS = 4;
+	public const int eCARSFX_NITRO = 5;
+	public const int eCARSFX_SKIDS = 7;
+	public const int eCARSFX_ROADNZ = 8;
+	public const int eCARSFX_WINDNZ = 9;
+	const int SFXCTL_PHYSICS = 0;
+	const int SFXCTL_WHEEL = 1;
+	const int SFXCTL_SHIFTING = 2;
+	const int SFXCTL_ENGINE = 4;
+	const int SFXCTL_HYBRIDMOTOR = 5;
+	const int SFXCTL_TUNNEL = 6;
+	const int SFXCTL_3DCARPOS = 7;
+	const int SFXCTL_3DREARPOS = 8;
+	const int SFXCTL_3DRIGHTWHEELPOS = 0xB;
+	const int SFXCTL_3DLEFTWHEELPOS = 0xC;
+	const int SFXCTL_3DLEFTWINDPOS = 0xD;
+	const int SFXCTL_3DRIGHTWINDPOS = 0xE;
+	const int SFXCTL_MASTERVOL = 0;
+	const int SFXCTL_GAMESTATE = 1;
+
+	MWCarSound _car;
+	Dictionary<int, MixSndObj> _objs = new Dictionary<int, MixSndObj>();
+	NFSMixMap _map;
+	public NFSMixMap Map => _map;
+	public bool IsReady => _map != null && _map.IsMapReady;
+
+	/// <summary>EAXCar::GetPOV (POVTypes): 0 paragolpes, 1 capó, 2 afuera cerca... (lo escribe MWCarSound desde MWChaseCamera).</summary>
+	public int POV = 2;
+
+	// opciones de audio del juego (AudioSettings::Default, FEDatabase.cpp), 0..1
+	public float MasterVol = 1.0f;
+	public float SpeechVol = 1.0f;
+	public float FEMusicVol = 0.8f;
+	public float IGMusicVol = 0.8f;
+	public float SoundEffectsVol = 1.0f;
+	public float CarVol = 1.0f;
+
+	static int Key( int type, int state, int num ) => type | (state << 16) | (num << 4);
+	static int KeyOf( int sfxid ) => sfxid & -520093712; // 0xE0FFFFF0
+
+	public MWMixer( MWCarSound car, int[] words, List<ReverbModule> reverb, float[][] basin )
+	{
+		_car = car;
+		_reverb = reverb != null ? reverb : new List<ReverbModule>();
+		_bASinTable = basin;
+
+		// objetos que existen en el port (EAXSound::GetSndBase_Object); los demás reciben g_DMIX_DummyInputBlock
+		AddObj( Key( 0x60000000, eMM_MAIN, SFXCTL_MASTERVOL ) );
+		AddObj( Key( 0x60000000, eMM_MAIN, SFXCTL_GAMESTATE ) );
+		var sfx = new int[] { car.GinsuSfxObj, eCARSFX_SHIFTS, eCARSFX_TURBOS, eCARSFX_NITRO, eCARSFX_SKIDS, eCARSFX_ROADNZ, eCARSFX_WINDNZ };
+		foreach ( int o in sfx ) AddObj( Key( 0x40000000, eMM_PLAYERCAR, o ) );
+		var ctls = new int[] { SFXCTL_PHYSICS, SFXCTL_WHEEL, SFXCTL_SHIFTING, SFXCTL_ENGINE, SFXCTL_HYBRIDMOTOR, SFXCTL_TUNNEL,
+			SFXCTL_3DCARPOS, SFXCTL_3DREARPOS, SFXCTL_3DRIGHTWHEELPOS, SFXCTL_3DLEFTWHEELPOS, SFXCTL_3DLEFTWINDPOS, SFXCTL_3DRIGHTWINDPOS };
+		foreach ( int c in ctls ) AddObj( Key( 0x60000000, eMM_PLAYERCAR, c ) );
+
+		_map = new NFSMixMap( words, this );
+		_map.InitMixMap();
+
+		// EAXSound::MixMapReadyCallback -> SafeConnectOrphanObjects: los objetos sin bloque reciben los ficticios.
+		NFSMixMap.g_DMIX_DummyInputBlock[15] = 1;
+		foreach ( var o in _objs.Values )
+		{
+			if ( o.OutPutBlock == null ) o.OutPutBlock = new int[16];
+			if ( o.InputBlock == null ) { o.InputBlock = new int[16]; o.InputBlock[15] = 1; }
+		}
+		foreach ( int c in new int[] { SFXCTL_3DCARPOS, SFXCTL_3DREARPOS, SFXCTL_3DRIGHTWHEELPOS, SFXCTL_3DLEFTWHEELPOS, SFXCTL_3DLEFTWINDPOS, SFXCTL_3DRIGHTWINDPOS } )
+			_pos3d[c] = new MixPos3D { Ctl = c };
+	}
+
+	void AddObj( int key ) { _objs[key] = new MixSndObj(); }
+
+	MixSndObj Find( int key ) => _objs.ContainsKey( key ) ? _objs[key] : null;
+
+	// ---------------------------------------------------------------- callbacks de EAXSound (IMixHost en la versión .cs)
+
+	/// <summary>EAXSound::GetPointerCallback.</summary>
+	public int[] GetPointerCallback( int nid )
+	{
+		var o = Find( KeyOf( nid ) );
+		return o != null ? o.OutPutBlock : NFSMixMap.g_DMIX_DummyInputBlock;
+	}
+
+	/// <summary>EAXSound::SetSFXOutCallback.</summary>
+	public void SetSFXOutCallback( int nid, int[] ptr )
+	{
+		var o = Find( KeyOf( nid ) );
+		if ( o != null ) o.OutPutBlock = ptr;
+		for ( int n = 0; n < 15; n++ ) ptr[n] = 0;
+	}
+
+	/// <summary>EAXSound::SetSFXInputCallback.</summary>
+	public bool SetSFXInputCallback( int nid, int[] ptr )
+	{
+		var o = Find( KeyOf( nid ) );
+		if ( o == null ) return false;
+		o.InputBlock = ptr; // SndBase::SetInputsPtr
+		ptr[15] = 1;
+		return true; // el auto siempre está conectado
+	}
+
+	/// <summary>EAXSound::GetStateRefCount.</summary>
+	public int GetStateRefCount( int nstate ) => nstate == eMM_MAIN || nstate == eMM_PLAYERCAR ? 1 : 0;
+
+	// ---------------------------------------------------------------- API para los sonidos (SndBase)
+
+	MixSndObj Obj( int type, int state, int num ) => Find( Key( type, state, num ) );
+
+	/// <summary>SndBase::SetDMIX_Input de un SFXOBJ del auto.</summary>
+	public void SetDMIX_Input( int sfxObj, int index, int value )
+	{
+		var o = Obj( 0x40000000, eMM_PLAYERCAR, sfxObj );
+		if ( o != null && o.OutPutBlock != null ) o.OutPutBlock[index] = value;
+	}
+
+	public int GetDMIX_InputValue( int sfxObj, int index )
+	{
+		var o = Obj( 0x40000000, eMM_PLAYERCAR, sfxObj );
+		return o != null && o.OutPutBlock != null ? o.OutPutBlock[index] : 0;
+	}
+
+	/// <summary>SndBase::GetDMixOutput de un SFXOBJ del auto. type: NFSMixMap.DMX_VOL/PITCH/FREQ/AZIM/DEPTH.</summary>
+	public int GetDMixOutput( int sfxObj, int idx, int type )
+	{
+		var o = Obj( 0x40000000, eMM_PLAYERCAR, sfxObj );
+		return BlockOutput( o != null ? o.InputBlock : null, idx, type );
+	}
+
+	static int BlockOutput( int[] block, int idx, int type )
+	{
+		if ( block == null ) return 0;
+		int shift = (idx & 1) << 4;
+		int outv = block[idx >> 1];
+		if ( type == NFSMixMap.DMX_PITCH ) return NFSMixShape.GetIntPitchMultFromCents( (outv >> shift) & 0xFFFF );
+		if ( type == NFSMixMap.DMX_AZIM ) return (outv >> shift) & 0xFFFF; // AudioSettings::AudioMode = 1 en PC
+		if ( type == NFSMixMap.DMX_VOL || type == NFSMixMap.DMX_FREQ || type == NFSMixMap.DMX_DEPTH ) return (outv >> shift) & 0x7FFF;
+		return 0;
+	}
+
+	void SetCtl( int state, int ctl, int index, int value )
+	{
+		var o = Obj( 0x60000000, state, ctl );
+		if ( o != null && o.OutPutBlock != null ) o.OutPutBlock[index] = value;
+	}
+
+	int GetCtl( int state, int ctl, int index )
+	{
+		var o = Obj( 0x60000000, state, ctl );
+		return o != null && o.OutPutBlock != null ? o.OutPutBlock[index] : 0;
+	}
+
+	// ---------------------------------------------------------------- paso del mezclador
+
+	/// <summary>Estado de cámara del mezclador (SndCamera::GetCurCamState).</summary>
+	public int CamState => POV == 0 ? NFSMixMap.DMIX_NFS_BUMPER_CAM : (POV == 1 ? NFSMixMap.DMIX_NFS_INCAR_CAM : NFSMixMap.DMIX_DEFAULT_CAM);
+
+	/// <summary>Posiciones (metros) de las fuentes de viento: CARSFX_WindNoise::UpdateParams las fija.</summary>
+	public bool HasWindPos;
+	public Vector3 WindLeftPos;
+	public Vector3 WindRightPos;
+
+	public void Process( float t )
+	{
+		if ( !IsReady ) return;
+		UpdateCamera( t );
+		UpdateMasterVol();
+		UpdatePhysicsMixerOutputs();
+		UpdateShiftingMixerOutputs();
+		UpdateEngineMixerOutputs();
+		UpdateHybridMixerOutputs();
+		UpdateTunnelMixerOutputs();
+		Update3DPositions( t );
+		_map.ProcessMixMap( t, CamState );
+	}
+
+	// -------- SFXCTL_MasterVol (eMM_MAIN #0)
+	void UpdateMasterVol()
+	{
+		int nvolindex = (int)(MasterVol * 32767.0f);
+		int nmastervol = NFSMixShape.GetCurveOutput( NFSMixShape.SHAPE_UP_EQPWR, nvolindex, false );
+		float fvol = nmastervol / 32767.0f;
+		SetCtl( eMM_MAIN, SFXCTL_MASTERVOL, 0, (int)((1.0f - MasterVol * FEMusicVol * fvol) * 32767.0f) );
+		SetCtl( eMM_MAIN, SFXCTL_MASTERVOL, 1, (int)((1.0f - MasterVol * IGMusicVol * fvol) * 32767.0f) );
+		SetCtl( eMM_MAIN, SFXCTL_MASTERVOL, 2, (int)((1.0f - MasterVol * SpeechVol * fvol) * 32767.0f) );
+		SetCtl( eMM_MAIN, SFXCTL_MASTERVOL, 3, (int)((1.0f - MasterVol * SoundEffectsVol * fvol) * 32767.0f) );
+		SetCtl( eMM_MAIN, SFXCTL_MASTERVOL, 4, (int)((1.0f - MasterVol * CarVol * fvol) * 32767.0f) );
+		SetCtl( eMM_MAIN, SFXCTL_MASTERVOL, 5, (int)((1.0f - MasterVol * CarVol * fvol) * 32767.0f) );
+		// 6 pausa, 7 película, 8 pursuit breaker, 9 cámara de salto: nada de eso existe en el port
+		SetCtl( eMM_MAIN, SFXCTL_MASTERVOL, 6, 0 );
+		SetCtl( eMM_MAIN, SFXCTL_MASTERVOL, 7, 0 );
+		SetCtl( eMM_MAIN, SFXCTL_MASTERVOL, 8, 0 );
+		SetCtl( eMM_MAIN, SFXCTL_MASTERVOL, 9, CamState == NFSMixMap.DMIX_NFS_JUMP_CAM ? 0x7FFF : 0 );
+		// APROXIMACIÓN: RadarDetector::mStaticRange = 0; SFXCTL_GameState: g_ActiveSFXStates = 0
+		SetCtl( eMM_MAIN, SFXCTL_MASTERVOL, 10, 0 );
+	}
+
+	// -------- SFXCTL_Physics::UpdateMixerOutputs
+	void UpdatePhysicsMixerOutputs()
+	{
+		float mph = MathF.Abs( _car.SpeedMph );
+		float physRpm = _car.PhysicsCtl.PhysRPM;
+		SetCtl( eMM_PLAYERCAR, SFXCTL_PHYSICS, 0, Math.Clamp( (int)(mph * 1092.2334f), 0, 0x7FFF ) );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_PHYSICS, 1, Math.Clamp( (int)(mph * 546.1167f), 0, 0x7FFF ) );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_PHYSICS, 2, Math.Clamp( (int)(mph * 327.66998f), 0, 0x7FFF ) );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_PHYSICS, 3, Math.Clamp( (int)(mph * 234.05f), 0, 0x7FFF ) );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_PHYSICS, 4, Math.Clamp( (int)((10000.0f - physRpm) * 3.6407778f), 0, 0x7FFF ) );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_PHYSICS, 10, _car.PhysicsCtl.IsAccelerating ? 0x7FFF : 0 );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_PHYSICS, 5, (int)(_car.WheelsOnGround() * 32767.0f) );
+
+		int target = 0;
+		if ( POV == 1 ) target = 4000;
+		else if ( POV >= 2 && POV <= 6 ) target = 0x7FFF;
+		SetCtl( eMM_PLAYERCAR, SFXCTL_PHYSICS, 6, SndMath.SmoothI( GetCtl( eMM_PLAYERCAR, SFXCTL_PHYSICS, 6 ), target, 0x3FFF, 0x3FFF ) );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_PHYSICS, 8, 0 );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_PHYSICS, 7, 0 );
+	}
+
+	// -------- SFXCTL_Shifting::UpdateMixerOutputs
+	void UpdateShiftingMixerOutputs()
+	{
+		var sh = _car.ShiftingCtl;
+		SetCtl( eMM_PLAYERCAR, SFXCTL_SHIFTING, 0, sh.State == ShiftStage.UpDisengage ? 0x7FFF : 0 );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_SHIFTING, 1, sh.StageChanged == ShiftStage.UpEngaging ? 0x7FFF : 0 );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_SHIFTING, 2, sh.IsDownShifting ? 0x7FFF : 0 );
+	}
+
+	// -------- SFXCTL_Engine: 0 = nivel de motor (UGL), 1 = compresión, 2 = Master_Vol de engineaudio
+	void UpdateEngineMixerOutputs()
+	{
+		int ugl = _car.EngineUpgradeLevel;
+		SetCtl( eMM_PLAYERCAR, SFXCTL_ENGINE, 0, ugl == 1 ? 10922 : (ugl == 2 ? 21844 : (ugl == 3 ? 0x7FFF : 0)) );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_ENGINE, 1, _car.CompressionStarted ? 0x7FFF : 0 );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_ENGINE, 2, (int)_car.Data.P( "Master_Vol", 32767f ) );
+	}
+
+	// -------- SFXCTL_HybridMotor::UpdateMixerOutputs (lo calcula MWCarSound)
+	void UpdateHybridMixerOutputs()
+	{
+		SetCtl( eMM_PLAYERCAR, SFXCTL_HYBRIDMOTOR, 0, _car.HybridMixOut0 );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_HYBRIDMOTOR, 1, _car.HybridMixOut1 );
+	}
+
+	/// <summary>eREVERBFX activo (SFXCTL_Tunnel::UpdateCityVerb): sin zona de reverb el juego usa 9 = RVRB_CITYOPEN.</summary>
+	public int ReverbType = 9;
+	/// <summary>m_ReverbOffset (centésimas de dB). 0 fuera de zonas.</summary>
+	public int ReverbOffset = 0;
+
+	List<ReverbModule> _reverb;
+	bool _reverbToggle;
+
+	public int AEMSDryVol { get; private set; }
+	public int AEMSWetVol { get; private set; }
+
+	/// <summary>
+	/// SFXCTL_Tunnel::UpdateReflectionParams (PC 004beb40) en estado estable: g_REVERBFXMODULES → seco/húmedo AEMS.
+	/// PC suma 1 al húmedo en cuadros alternos. APROXIMACIÓN: sin zonas no hay rampas de fundido entre tipos.
+	/// </summary>
+	void UpdateReverb()
+	{
+		if ( _reverb.Count == 0 ) return;
+		var m = _reverb[Math.Clamp( ReverbType, 0, _reverb.Count - 1 )];
+		int wetDb = Math.Clamp( m.AemsWet + ReverbOffset, -10000, 0 );
+		AEMSDryVol = (int)(NFSMixShape.GetFloatFromHundredthsdB( m.AemsDry ) * 32767.0f);
+		int wet = (int)(NFSMixShape.GetFloatFromHundredthsdB( wetDb ) * 32767.0f);
+		if ( _reverbToggle ) wet = Math.Clamp( wet + 1, 0, 0x7FFF );
+		_reverbToggle = !_reverbToggle;
+		AEMSWetVol = wet;
+	}
+
+	// -------- SFXCTL_Tunnel::UpdateMixerOutputs (PC 004b5690)
+	void UpdateTunnelMixerOutputs()
+	{
+		UpdateReverb();
+		// APROXIMACIÓN: sin túneles ni oclusión: entradas 0..4 = 0.
+		for ( int i = 0; i <= 4; i++ ) SetCtl( eMM_PLAYERCAR, SFXCTL_TUNNEL, i, 0 );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_TUNNEL, 5, AEMSDryVol );
+		SetCtl( eMM_PLAYERCAR, SFXCTL_TUNNEL, 6, AEMSWetVol );
+	}
+
+	// ---------------------------------------------------------------- SFXCTL_3DObjPos y derivados
+
+	Dictionary<int, MixPos3D> _pos3d = new Dictionary<int, MixPos3D>();
+	Vector3 _carPos;
+	Vector3 _carFwd;
+	Vector3 _carLeft;
+	Vector3 _carVel;
+	Vector3 _camPos;
+	Vector3 _camVel;
+	Vector3 _camDir;
+	Vector3 _prevCar;
+	Vector3 _prevCam;
+	bool _hasPrevCar;
+	bool _hasPrevCam;
+
+	/// <summary>SndCamera::UpdateCameras (posiciones en metros; s&box tiene Z arriba como el mundo de MW).</summary>
+	void UpdateCamera( float t )
+	{
+		_carPos = _car.WorldPosition * MWSpace.InchesToMeters;
+		_carFwd = _car.WorldRotation.Forward;
+		_carLeft = _car.WorldRotation.Left;
+		_carVel = _hasPrevCar && t > 0f ? (_carPos - _prevCar) / t : Vector3.Zero;
+		_prevCar = _carPos;
+		_hasPrevCar = true;
+
+		var cam = _car.Scene.Camera;
+		if ( cam == null ) { _camPos = _carPos; _camDir = _carFwd; return; }
+		_camPos = cam.WorldPosition * MWSpace.InchesToMeters;
+		_camDir = cam.WorldRotation.Forward;
+		_camVel = _hasPrevCam && t > 0f ? (_camPos - _prevCam) / t : Vector3.Zero;
+		_prevCam = _camPos;
+		_hasPrevCam = true;
+	}
+
+	void Update3DPositions( float t )
+	{
+		// SFXCTL_Engine::UpdateParams: posición del motor = auto + adelante·0,2 (2,0 con la cámara del capó)
+		var p = _pos3d[SFXCTL_3DCARPOS];
+		p.SetPos( _carPos + _carFwd * (POV != 1 ? 0.2f : 2.0f) );
+		p.HasVel = true;
+		p.Vel = _carVel;
+		p.HasDir = true;
+
+		// SFXCTL_3DRearPos::UpdateParams: escape, 2 m atrás (más cerca si la cámara está detrás)
+		float offset = 2.0f;
+		if ( POV != 0 && POV != 1 ) offset = MathF.Min( offset, Dist2D( _carPos, _camPos ) - 1.0f );
+		p = _pos3d[SFXCTL_3DREARPOS];
+		p.SetPos( _carPos - _carFwd * offset );
+		p.HasDir = true;
+
+		// SFXCTL_Wheel::GenerateWheelPosition (gfTireOffsetDist = 5, gfTireFwdOffsetDist = 3)
+		_pos3d[SFXCTL_3DLEFTWHEELPOS].SetPos( _carPos + _carLeft * 5.0f + _carFwd * 3.0f );
+		_pos3d[SFXCTL_3DRIGHTWHEELPOS].SetPos( _carPos - _carLeft * 5.0f + _carFwd * 3.0f );
+
+		// CARSFX_WindNoise
+		_pos3d[SFXCTL_3DLEFTWINDPOS].HasPos = HasWindPos;
+		_pos3d[SFXCTL_3DLEFTWINDPOS].Pos = WindLeftPos;
+		_pos3d[SFXCTL_3DRIGHTWINDPOS].HasPos = HasWindPos;
+		_pos3d[SFXCTL_3DRIGHTWINDPOS].Pos = WindRightPos;
+
+		foreach ( var c in _pos3d.Values ) UpdateParams3D( c );
+	}
+
+	static float Dist2D( Vector3 a, Vector3 b ) => MathF.Sqrt( (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) );
+
+	/// <summary>SFXCTL_3DObjPos::UpdateParams + GenerateSinglePlayerMix + UpdateDoppler.</summary>
+	void UpdateParams3D( MixPos3D c )
+	{
+		int ctl = c.Ctl;
+		if ( !c.HasPos )
+		{
+			SetCtl( eMM_PLAYERCAR, ctl, NFSMixMap.DMX_AZIM, 0 );
+			SetCtl( eMM_PLAYERCAR, ctl, NFSMixMap.DMX_PITCH, -1 );
+			SetCtl( eMM_PLAYERCAR, ctl, NFSMixMap.DMX_FREQ, 0 );
+			SetCtl( eMM_PLAYERCAR, ctl, NFSMixMap.DMX_VOL, -1 );
+			SetCtl( eMM_PLAYERCAR, ctl, 15, GetCtl( eMM_PLAYERCAR, ctl, 15 ) & ~1 );
+			return;
+		}
+		var obj = c.Pos;
+		SetCtl( eMM_PLAYERCAR, ctl, 15, GetCtl( eMM_PLAYERCAR, ctl, 15 ) | 1 );
+		SetCtl( eMM_PLAYERCAR, ctl, 11, 0 ); // m_PlayerRef
+
+		// GenerateSinglePlayerMix (SINGLE_PLAYER)
+		var camDir2 = Norm2( _camDir );
+		SetCtl( eMM_PLAYERCAR, ctl, 3, CameraAngle( obj, _camPos, camDir2 ) );
+		SetCtl( eMM_PLAYERCAR, ctl, 1, (int)(Dist2D( obj, _camPos ) * 100.0f) );
+		var carDir2 = Norm2( _carFwd );
+		SetCtl( eMM_PLAYERCAR, ctl, 2, CameraAngle( obj, _carPos, carDir2 ) );
+		SetCtl( eMM_PLAYERCAR, ctl, 0, (int)(Dist2D( obj, _carPos ) * 100.0f) );
+		if ( !c.HasDir )
+		{
+			SetCtl( eMM_PLAYERCAR, ctl, 5, 0 );
+			SetCtl( eMM_PLAYERCAR, ctl, 6, 0 );
+			SetCtl( eMM_PLAYERCAR, ctl, 10, 0 );
+		}
+
+		// UpdateDoppler
+		if ( !c.HasVel ) return;
+		var velToCar = c.Vel - _carVel;
+		var velToCam = c.Vel - _camVel;
+		c.DistCar1 = c.DistCar0;
+		c.DistCam1 = c.DistCam0;
+		c.DistCar0 = _carPos.Distance( obj );
+		c.DistCam0 = _camPos.Distance( obj );
+		c.VelCar1 = c.VelCar0;
+		c.VelCar0 = velToCar.Length;
+		c.VelCam1 = c.VelCam0;
+		c.VelCam0 = velToCam.Length;
+		if ( c.DistCar1 > c.DistCar0 ) c.VelCar0 = -c.VelCar0;
+		if ( c.DistCam1 > c.DistCam0 ) c.VelCam0 = -c.VelCam0;
+		if ( (c.VelCar1 < 0f && 0f < c.VelCar0) || (0f < c.VelCar1 && c.VelCar0 < 0f) )
+			SetCtl( eMM_PLAYERCAR, ctl, 15, GetCtl( eMM_PLAYERCAR, ctl, 15 ) | -2147483648 );
+		if ( (c.VelCam1 < 0f && 0f < c.VelCam0) || (0f < c.VelCam1 && c.VelCam0 < 0f) )
+			SetCtl( eMM_PLAYERCAR, ctl, 15, GetCtl( eMM_PLAYERCAR, ctl, 15 ) | 0x40000000 );
+		SetCtl( eMM_PLAYERCAR, ctl, 13, (int)(c.VelCar0 * 100.0f) );
+		SetCtl( eMM_PLAYERCAR, ctl, 14, (int)(c.VelCam0 * 100.0f) );
+	}
+
+	static Vector2 Norm2( Vector3 v )
+	{
+		var d = new Vector2( v.x, v.y );
+		float l = d.Length;
+		return l > 0f ? d / l : Vector2.Zero;
+	}
+
+	/// <summary>SFXCTL_3DObjPos::SetCameraAngle (PC 004b5d70): ángulo = 0x4000 − bASin(dot), y ~ángulo si el cruz es negativo.</summary>
+	int CameraAngle( Vector3 obj, Vector3 refPos, Vector2 refDir )
+	{
+		var v = new Vector2( obj.x - refPos.x, obj.y - refPos.y );
+		float l = v.Length;
+		var n = l > 0f ? v / l : Vector2.Zero; // bNormalize
+		int angle = (0x4000 - BASin( n.x * refDir.x + n.y * refDir.y )) & 0xFFFF;
+		if ( n.x * refDir.y - n.y * refDir.x < 0.0f ) angle = (-1 - angle) & 0xFFFF;
+		return angle;
+	}
+
+	float[][] _bASinTable;
+
+	/// <summary>bASin (bWare/bMath, PC 0045dd10): tabla bASinTable del exe (basin_table.json).</summary>
+	int BASin( float x )
+	{
+		bool negative = false;
+		if ( x < 0.0f ) { x = -x; negative = true; }
+		if ( x >= 1.0f ) return negative ? 0xC000 : 0x4000;
+		if ( _bASinTable == null || _bASinTable.Length == 0 ) return 0;
+
+		int fix_x = (int)(x * 65536.0f);
+		int table_number = 0, table_size = 0x8000, table_top = 0x8000;
+		while ( fix_x >= table_top && table_number < 11 )
+		{
+			table_size >>= 1;
+			table_number++;
+			table_top += table_size;
+		}
+		int table_bottom = table_top - table_size;
+		int table_index = (fix_x - table_bottom) >> (11 - table_number);
+		int table_spacing = Math.Min( table_number * 16 + table_index, _bASinTable.Length - 1 );
+		float table_x = (table_bottom + table_index * (table_size >> 4)) * 1.52587890625e-05f;
+		float remainder_x = x - table_x;
+		int a = ((int)_bASinTable[table_spacing][0] - (int)(remainder_x * _bASinTable[table_spacing][1] * -65536.0f)) & 0xFFFF;
+		return negative ? (0x10000 - a) & 0xFFFF : a;
+	}
+}
+
+/// <summary>Un objeto SndBase: su bloque de entradas al mezclador (m_pOutPutBlock) y de salidas (m_pInputBlock).</summary>
+public sealed class MixSndObj
+{
+	public int[] OutPutBlock;
+	public int[] InputBlock;
+}
+
+/// <summary>Estado de un SFXCTL_3DObjPos (posición en metros, velocidad, historia del Doppler).</summary>
+public sealed class MixPos3D
+{
+	public int Ctl;
+	public bool HasPos;
+	public Vector3 Pos;
+	public bool HasVel;
+	public Vector3 Vel;
+	public bool HasDir;
+	public float DistCar0;
+	public float DistCar1;
+	public float DistCam0;
+	public float DistCam1;
+	public float VelCar0;
+	public float VelCar1;
+	public float VelCam0;
+	public float VelCam1;
+
+	public void SetPos( Vector3 p ) { Pos = p; HasPos = true; }
+}
+
+/// <summary>g_REVERBFXMODULES (reverbfx.json, exportado del exe).</summary>
+public sealed class ReverbModule
+{
+	public int GinsuWet { get; set; }
+	public int GinsuDry { get; set; }
+	public int AemsWet { get; set; }
+	public int AemsDry { get; set; }
+}

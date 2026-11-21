@@ -170,6 +170,27 @@ public static class PhysicsInfo
 	}
 
 	/// <summary>
+	/// Physics::Info::MaxInductedPower (PC @ 0066bfa0): potencia máxima (hp) con inducción a full, evaluada en cada
+	/// punto de la curva TORQUE (rpm = IDLE + i·(MAX_RPM − IDLE)/(n − 1)); hp = (1 + boost)·torque·rpm/5252.
+	/// (Agregado por la tarea 14: lo usa DrawPerformanceCar para la animación del motor.)
+	/// </summary>
+	public static float MaxInductedPower( EngineSpec engine, InductionSpec induction )
+	{
+		int n = engine.Torque?.Length ?? 0;
+		if ( n < 2 ) return 0f;
+		float rpm = engine.Idle;
+		float step = (engine.MaxRpm - engine.Idle) / (n - 1);
+		float best = 0f;
+		for ( int i = 0; i < n; i++ )
+		{
+			float hp = (InductionBoost( engine, induction, rpm, 1f, out _ ) + 1f) * engine.Torque[i] * rpm * 0.00019040366f;
+			if ( best < hp ) best = hp;
+			rpm += step;
+		}
+		return best;
+	}
+
+	/// <summary>
 	/// Torque máximo (ft-lb) y RPM a la que ocurre, con inducción a full (MaxInductedTorque).
 	/// TODO: la versión del juego no está decompilada; se aproxima barriendo la curva cada 50 rpm.
 	/// </summary>

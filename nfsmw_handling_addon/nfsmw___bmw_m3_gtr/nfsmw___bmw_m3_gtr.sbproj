@@ -1,0 +1,22 @@
+{
+  "Title": "NFSMW - BMW M3 GTR",
+  "Type": "addon",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "nfsmw___bmw_m3_gtr",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "StartupScene": "scenes/testing_scene.scene",
+    "ParentPackage": "facepunch.sandbox"
+  }
+}

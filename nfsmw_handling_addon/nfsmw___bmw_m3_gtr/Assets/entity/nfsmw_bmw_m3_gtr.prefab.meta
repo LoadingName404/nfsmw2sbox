@@ -1,0 +1,29 @@
+{
+  "guid": "6fa1dc5d-bc7e-41fc-ada4-9ef1f9d53bf3",
+  "publish": {
+    "Enabled": false,
+    "ProjectConfig": {
+      "Title": "Nfsmw Bmw M 3 Gtr",
+      "Type": "prefab",
+      "Org": "local",
+      "OrgTitle": null,
+      "Ident": "nfsmw_bmw_m3_gtr",
+      "Schema": 0,
+      "IncludeSourceFiles": false,
+      "Resources": null,
+      "PublishUsedAssetsOnly": false,
+      "PackageReferences": null,
+      "EditorReferences": null,
+      "Mounts": null,
+      "IsStandaloneOnly": false,
+      "AI": {
+        "EnableMcpCommunication": true
+      },
+      "Metadata": {
+        "SingleAssetSource": "entity/nfsmw_bmw_m3_gtr.prefab",
+        "ParentPackage": "facepunch.sandbox"
+      }
+    },
+    "HammerAutoPackageReferences": null
+  }
+}

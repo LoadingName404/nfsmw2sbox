@@ -149,8 +149,8 @@ public sealed class PcmVoice : IDisposable
 		if ( _handle is null || !_handle.IsValid() )
 		{
 			_handle = _stream.Play( Volume, 1f );
-			MWAudio.Configure( _handle, Spatial );
 		}
+		MWAudio.Configure( _handle, Spatial );
 		_handle.Volume = Math.Max( Volume, 0f );
 		_handle.Position = position;
 	}

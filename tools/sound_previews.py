@@ -11,6 +11,9 @@ Escribe en previews/sonido/:
   chirrido_muestra{0..4}.wav                                los 5 loops de SKID_BIG_MB (3 s)
   caja_muestra{0,1}_{60,120,200}kph.wav                     silbido de la caja (CAR_TRANNY) a pitch = |v|·15/600
   turbo_<banco>_{silbido,blowoff1,blowoff2,blowoff3}.wav    turbo de prueba (el M3 GTR no tiene turbo)
+  addon_motor_{acel,desacel,crucero}.wav                    motor del addon (.csx): bucles GINSU de make_engine_loops.py
+                                                            fundidos como GinsuLoopBank (comparar con
+                                                            previews/gin_tvr_cerbera_accel_raw.wav, la grabación sin tocar)
 Además banco_<nombre>_NN.wav con cada muestra cruda para que se puedan oír todas.
 
 Uso: python -I tools/sound_previews.py <auto> [turbosfx_de_prueba]
@@ -71,10 +74,83 @@ def mix(a, b):
     return [(a[i] if i < len(a) else 0) + (b[i] if i < len(b) else 0) for i in range(n)]
 
 
+ADDON = os.path.join(HERE, "..", "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets")
+
+
+def addon_engine(car):
+    """Simula GinsuLoopBank (MWCarSfx.csx): los dos bucles más cercanos, igual potencia, pitch = rpm / rpm del bucle."""
+    import json
+    import math
+    path = os.path.join(ADDON, "mw_addon", "sound", "sound_%s.json" % car)
+    if not os.path.exists(path):
+        print("sin", path, "(correr tools/make_engine_loops.py)")
+        return
+    with open(path, encoding="utf-8") as f:
+        ginsu = json.load(f)["Ginsu"]
+    rate = 48000
+    cache = {}
+
+    def pcm(fn):
+        if fn not in cache:
+            cache[fn] = ms_read_wav(os.path.join(ADDON, fn))
+        return cache[fn]
+
+    def render(loops, rpm_at, seconds):
+        n = int(seconds * rate)
+        out = [0.0] * n
+        pos = {}
+        for j in range(n):
+            rpm = rpm_at(j / rate)
+            lo = 0
+            for i, l in enumerate(loops):
+                if l["Rpm"] <= rpm:
+                    lo = i
+            hi = min(lo + 1, len(loops) - 1)
+            x = 0.0
+            if rpm <= loops[0]["Rpm"]:
+                lo = hi = 0
+            elif hi != lo:
+                x = min(max((rpm - loops[lo]["Rpm"]) / (loops[hi]["Rpm"] - loops[lo]["Rpm"]), 0.0), 1.0)
+            play = min(rpm, loops[-1]["Rpm"])
+            for i, w in ((lo, math.cos(x * math.pi / 2) if hi != lo else 1.0), (hi, math.sin(x * math.pi / 2) if hi != lo else 0.0)):
+                if w <= 0.001:
+                    pos.pop(i, None)
+                    continue
+                data = pcm(loops[i]["File"])
+                p = pos.get(i, 0.0)
+                k = int(p)
+                f = p - k
+                out[j] += w * (data[k % len(data)] * (1 - f) + data[(k + 1) % len(data)] * f)
+                pos[i] = (p + play / loops[i]["Rpm"]) % len(data)
+        return out
+
+    acc, dec = ginsu["Accel"], ginsu.get("Decel")
+    lo_a, hi_a = acc["MinRpm"], acc["MaxRpm"]
+    write("addon_motor_acel.wav", rate, render(acc["Loops"], lambda t: lo_a + (hi_a - lo_a) * t / 6.5, 6.5), 0.8)
+    write("addon_motor_crucero.wav", rate, render(acc["Loops"], lambda t: 4000 + 40 * math.sin(t * 3), 3.0), 0.8)
+    if dec:
+        lo_d, hi_d = dec["MinRpm"], dec["MaxRpm"]
+        write("addon_motor_desacel.wav", rate, render(dec["Loops"], lambda t: hi_d - (hi_d - lo_d) * t / 2.7, 2.7), 0.8)
+
+
+def ms_read_wav(path):
+    import struct
+    with open(path, "rb") as f:
+        b = f.read()
+    p, data = 12, b""
+    while p + 8 <= len(b):
+        cid, size = b[p:p + 4], struct.unpack_from("<I", b, p + 4)[0]
+        if cid == b"data":
+            data = b[p + 8:p + 8 + size]
+        p += 8 + size + (size & 1)
+    return [v[0] for v in struct.iter_unpack("<h", data)]
+
+
 def main():
     car = sys.argv[1] if len(sys.argv) > 1 else "bmwm3gtre46"
     test_turbo = sys.argv[2] if len(sys.argv) > 2 else "turbo_sml1_00"
     os.makedirs(OUT, exist_ok=True)
+    addon_engine(car)
     names = v.Names()
     vault = v.Vault(os.path.join(ms.GAME, "GLOBAL", "attributes.bin"), names)
     pv = vault.resolved(v.hash32("pvehicle"), v.hash32(car))

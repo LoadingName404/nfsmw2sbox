@@ -1,31 +1,600 @@
 using System;
+using MWHandling;
 
-/// <summary>Cámara de persecución simple detrás de un <see cref="MWVehicle"/>. No intenta copiar la cámara del juego.</summary>
+/// <summary>
+/// Cámara de manejo de NFS:MW: port de <c>CubicCameraMover</c> (PC 1.3, Ghidra; el decomp de nfsmw-main no la tiene)
+/// con el ancla que llena <c>CDActionDrive::Update</c> / <c>CameraAnchor::Update</c>.
+///
+/// Funciones de PC traducidas: Update__16CubicCameraMoverf @ 0047d3c0, FUN_0047cf00 (posición deseada),
+/// FUN_0046b1f0 (dirección de referencia suavizada), FUN_0046b410 (marco de referencia), FUN_0047ce80 (lag según
+/// velocidad), CameraAccelCurve @ 0047cdd0, FUN_00478b70 (promedio de 5 cuadros), GetPov__12CameraAnchori @ 004713c0,
+/// SetPovType @ 0046b050, OutsidePOV @ 0046afa0, RenderCarPOV @ 0046afd0, PlayerSettings::ScrollDriveCam @ 005a3850,
+/// FUN_0047bec0 (TerrainVelocityNoise), FUN_00467420/00467350/00467290 (ruido de cámara), FUN_004673c0 (escala por FOV),
+/// tCubic1D/3D (MWCubic.cs). Datos: data/camera/camera_&lt;auto&gt;.json (tools/make_camera.py).
+///
+/// Ejes: la cámara del juego trabaja en el espacio de render de MW (X adelante, Y izquierda, Z arriba, metros), que es
+/// el de s&box salvo la unidad; acá todo va en metros y se convierte a pulgadas al final.
+/// Multijugador: solo actúa para el auto local (no proxy); el cambio de cámara y la vibración son locales.
+/// </summary>
 [Title( "MW Chase Camera" )]
 [Category( "NFSMW" )]
 [Icon( "videocam" )]
 public sealed class MWChaseCamera : Component
 {
 	[Property] public MWVehicle Target { get; set; }
-	[Property] public float Distance { get; set; } = 260f;
-	[Property] public float Height { get; set; } = 80f;
-	[Property] public float LookAhead { get; set; } = 60f;
-	[Property] public float Smoothing { get; set; } = 8f;
+	[Property] public string CameraFile { get; set; } = "data/camera/camera_bmwm3gtre46.json";
+
+	/// <summary>POVTypes: 0 paragolpes, 1 capó, 2 cerca, 3 lejos, 4 súper lejos, 5 drift, 6 persecución.
+	/// Por defecto PSC_DEFAULT = 2 (cerca), como el juego.</summary>
+	[Property, Range( 0, 6 )] public int PovType { get; set; } = 2;
+
+	/// <summary>Acción de cambio de cámara (ScrollDriveCam +1: pasa a la siguiente cámara SELECTABLE).</summary>
+	[Property] public string ChangeCameraAction { get; set; } = "View";
+	/// <summary>Acción de mirar atrás (CubicCameraMover +0xA1: invierte X/Y del ojo y la mira).</summary>
+	[Property] public string LookBackAction { get; set; } = "Duck";
+
+	/// <summary>Superficie para CAMERA_NOISE (simsurface). APROXIMACIÓN: hasta que haya superficies (tarea 04) se usa
+	/// siempre esta; en asfalto el juego no tiene CAMERA_NOISE (= 0), así que no hay ruido de terreno.</summary>
+	[Property] public string Surface { get; set; } = "asphalt";
+
+	/// <summary>El FOV del juego es horizontal para 4:3. Si está activo se conserva el FOV vertical de 4:3 en
+	/// pantallas anchas (Hor+, como los parches de pantalla ancha); si no, se usa el FOV horizontal tal cual.</summary>
+	[Property] public bool HorPlusFov { get; set; } = true;
+
+	/// <summary>APROXIMACIÓN de FUN_00470fe0 / FUN_0047c6f0 (colisión de la cámara con el mundo): trazas de s&box.</summary>
+	[Property] public bool WorldClearance { get; set; } = true;
+
+	/// <summary>Ruido de cámara (FUN_0047bec0 + FUN_00467420).</summary>
+	[Property] public bool CameraNoise { get; set; } = true;
+
+	/// <summary>Apagada no calcula nada (en Sandbox solo corre para quien maneja el auto, tarea 15).</summary>
+	[Property] public bool RunCamera { get; set; } = true;
+
+	// ---- solo lectura para otros sistemas (HUD, sonido) ----
+	public int CurrentPov => _povUsed;
+	public bool IsOutsidePov => IsOutside( _povUsed );
+	public bool IsLookingBack => _lookBack;
+	public float FovDegrees { get; private set; }
+
+	MWCameraData _data;
+	Rigidbody _rb;
+
+	// ---- CubicCameraMover ----
+	Cubic1D _fov;           // +0x84
+	Cubic3D _eye;           // +0x88
+	Cubic3D _look;          // +0x8C
+	Cubic3D _dir;           // +0x90 dirección de referencia (afuera)
+	Cubic3D _up;            // +0x94
+	int _povUsed = -1;      // +0x9C
+	bool _snap = true;      // +0xA2
+	bool _lookBack;         // +0xA1
+	float _lastGrounded;    // +0xA8 (WorldTimer cuando toca el suelo)
+	float _insideCarTime;   // +0xAC (cámara dentro de otro auto: no portado)
+	float _gearTime;        // +0xB0
+	float _accelDisable;    // +0xB4
+	float _impactH, _impactV, _impactHTime, _impactVTime; // +0xD0/+0xD4/+0xD8/+0xDC
+	readonly Vector3[] _accelRing = new Vector3[5];        // +0xE0 (FUN_0046f360(5))
+	int _ringCount, _ringIdx;
+	Vector3 _ringSum, _accelAvg;
+
+	// ---- CameraAnchor ----
+	Vector3 _vel;           // +0x00 (m/s)
+	float _speed;           // +0x10
+	float _topSpeed;        // +0x14
+	Vector3 _pos;           // +0x20 (m)
+	Vector3 _accel;         // +0x40
+	Vector3 _carFwd, _carLeft, _carUp; // +0x50 (bMatrix4 filas)
+	float _collision;       // +0xAC
+	float _drift;           // +0xB0
+	bool _nos, _brake, _overRev, _onGround, _gearChanged; // +0xBC, BD, BF, C0, C2
+	float _zoom = 1f;       // +0xC4
+	int _lastGear = int.MinValue;
+	bool _anchorInit;
+
+	float _now;             // WorldTimer en segundos
+	string _ownTag;
+
+	struct Frame
+	{
+		public Vector3 X, Y, Z, P;
+		public Vector3 ToWorld( Vector3 l ) => P + X * l.x + Y * l.y + Z * l.z;
+		// eInvertTransformationMatrix: se usa la traspuesta (el marco de afuera no es exactamente ortonormal, ver
+		// BuildFrame; la diferencia es mínima)
+		public Vector3 InvDir( Vector3 w ) => new( Vector3.Dot( w, X ), Vector3.Dot( w, Y ), Vector3.Dot( w, Z ) );
+	}
+
+	static bool IsOutside( int pov ) => pov == 2 || pov == 3 || pov == 4 || pov == 6 || pov == 5;
+
+	// bAngle (0..65535 = 0..360°)
+	static int DegToBAngle( float deg ) => ((int)(deg * 65536f) / 360) & 0xFFFF;
+	static float BAngleToRad( float b ) => b * (MathF.PI * 2f / 65536f);
+	static float BSin( float b ) => MathF.Sin( BAngleToRad( b ) );
+	static float BCos( float b ) => MathF.Cos( BAngleToRad( b ) );
 
 	protected override void OnUpdate()
 	{
-		if ( !Target.IsValid() ) return;
+		if ( !RunCamera || !Target.IsValid() || Target.IsProxy ) return;
+		if ( _data is null )
+		{
+			_data = MWCameraData.Load( CameraFile );
+			if ( _data is null ) { Log.Warning( $"MWChaseCamera: no se pudo leer {CameraFile}" ); return; }
+		}
+		_rb ??= Target.Components.Get<Rigidbody>();
 
-		var car = Target.WorldTransform;
-		var fwd = car.Rotation.Forward.WithZ( 0 );
-		if ( fwd.Length < 0.01f ) fwd = Vector3.Forward;
-		fwd = fwd.Normal;
+		if ( !string.IsNullOrEmpty( ChangeCameraAction ) && Input.Pressed( ChangeCameraAction ) ) ScrollDriveCam( +1 );
+		_lookBack = !string.IsNullOrEmpty( LookBackAction ) && Input.Down( LookBackAction );
 
-		var desired = car.Position - fwd * Distance + Vector3.Up * Height;
-		float t = 1f - MathF.Exp( -Smoothing * Time.Delta );
-		WorldPosition = Vector3.Lerp( WorldPosition, desired, t );
+		float dT = Time.Delta;
+		if ( dT <= 0f ) return;
+		_now += dT;
 
-		var lookAt = car.Position + fwd * LookAhead + Vector3.Up * 30f;
-		WorldRotation = Rotation.LookAt( lookAt - WorldPosition, Vector3.Up );
+		UpdateAnchor( dT );
+		if ( _fov is null ) CreateCubics();
+		SetPovType( PovType );
+		UpdateMover( dT );
+		ApplyCarVisibility();
+
+		// el mezclador de sonido cambia la mezcla según la cámara (EAXCar::UpdatePov)
+		var mixer = Target.Components.Get<MWMixer>();
+		if ( mixer.IsValid() ) mixer.POV = _povUsed;
+	}
+
+	/// <summary>PlayerSettings::ScrollDriveCam: siguiente/anterior cámara con SELECTABLE, dando la vuelta.</summary>
+	public void ScrollDriveCam( int dir )
+	{
+		int cam = PovType;
+		for ( int n = 0; n < 7; n++ )
+		{
+			cam += dir;
+			if ( cam >= 7 ) cam = 0;
+			if ( cam < 0 ) cam = 6;
+			if ( _data.POV[cam].Selectable ) break;
+		}
+		PovType = cam;
+	}
+
+	/// <summary>SetPovType__16CubicCameraMoveri: pedir snap si se pasa de/hacia una cámara de adentro.</summary>
+	void SetPovType( int pov )
+	{
+		if ( pov == _povUsed ) return;
+		bool wasOutside = IsOutside( _povUsed );
+		if ( !(IsOutside( pov ) && wasOutside) ) _snap = true;
+		_povUsed = pov;
+	}
+
+	void CreateCubics()
+	{
+		// __ct__16CubicCameraMover @ 00481bd0: flags 1 en todos; los tiempos se pisan en cada Update.
+		_fov = new Cubic1D( 1, 0f );
+		_eye = new Cubic3D( 1, 0f );
+		_look = new Cubic3D( 1, 0f );
+		_dir = new Cubic3D( 1, 0f );
+		_up = new Cubic3D( 1, 0f );
+		_gearTime = _now - 2f;        // WorldTimer - 8000
+		_insideCarTime = _now - 1.6f; // WorldTimer - 0x1900
+		_lastGrounded = _now - 1.5f;  // WorldTimer - 6000
+		_snap = true;
+	}
+
+	// ------------------------------------------------------------------ ancla
+
+	/// <summary>CDActionDrive::Update (lo que aplica a un auto del jugador) + CameraAnchor::Update.</summary>
+	void UpdateAnchor( float dT )
+	{
+		var tf = Target.WorldTransform;
+		var rot = tf.Rotation;
+		_carFwd = rot.Forward;
+		_carLeft = rot.Left;
+		_carUp = rot.Up;
+
+		// Posición del ancla = matriz de render del auto (WorldConn). APROXIMACIÓN (deducida): el origen del modelo,
+		// que MWCarModel pone en el fondo de la caja de la física. Con el centro de la caja, la cámara de capó
+		// (HEIGHT 1,25 m) quedaría 60 cm por encima del techo.
+		var pos = tf.Position * MWSpace.InchesToMeters - _carUp * Target.HalfExtentsMeters.y;
+
+		var vel = _rb.IsValid() ? _rb.Velocity * MWSpace.InchesToMeters : Vector3.Zero;
+		float prevSpeed = _speed;
+		float dist = _anchorInit ? (pos - _pos).Length : 0f;
+		_pos = pos;
+		_vel = vel;
+		_speed = vel.Length;
+		if ( _anchorInit && dist * (1f / dT) < 300f )
+			_accel = _carFwd * ((_speed - prevSpeed) * (1f / dT));
+		else
+			_accel = Vector3.Zero;
+		_anchorInit = true;
+
+		var eng = Target.Engine;
+		var susp = Target.Suspension;
+		_topSpeed = eng?.GetMaxSpeedometer() ?? 0f;  // ITransmission::GetMaxSpeedometer (AquireCar)
+		_nos = eng?.IsNOSEngaged ?? false;           // IEngine +0x20
+		_overRev = eng is not null && eng.RPM > eng.Redline - 500f;
+		var c = eng?.Controls ?? default;
+		_brake = c.Brake > 0f || c.HandBrake > 0f;   // IInput::GetControls fBrake / fHandBrake
+		_onGround = susp is not null && susp.NumWheelsOnGround > 0;
+
+		// deriva: Ramp(|slip|·360, 0, 90) · Ramp(velocidad, 10, 20), solo con ruedas en el suelo
+		_drift = 0f;
+		if ( _onGround )
+		{
+			float fwd = Vector3.Dot( vel, _carFwd );
+			float lat = -Vector3.Dot( vel, _carLeft ); // MW: X derecha
+			float slipDeg = MathF.Abs( U.Atan2a( lat, MathF.Abs( fwd ) ) ) * 360f;
+			_drift = U.Ramp( slipDeg, 0f, 90f ) * U.Ramp( _speed, 10f, 20f );
+		}
+
+		int gear = eng?.CurrentGear ?? 0;
+		_gearChanged = _lastGear != int.MinValue && gear != _lastGear;
+		_lastGear = gear;
+
+		// APROXIMACIÓN: los temporizadores de choque de CDActionDrive (+0x58/+0x5C/+0x60, vienen del listener de
+		// Sim::Collision) no están portados: sin sacudón por choques hasta la tarea de colisiones.
+		_collision = 0f;
+		_zoom = 1f; // 1 − max(momento cinemático, speedbreaker)·0,4
+	}
+
+	// ------------------------------------------------------------------ mover
+
+	void UpdateMover( float dT )
+	{
+		var pov = _data.POV[_povUsed];
+		bool outside = IsOutside( _povUsed );
+
+		if ( _accelDisable > 0f ) _accelDisable -= dT;
+
+		float ratio = U.Clamp( _speed * _data.TweakSpeedScale, 0f, 1f );
+		var tw = _data.Tweak( _povUsed, ratio );
+
+		// CameraAccelCurve: curva por componente ×30, promedio de los últimos 5 cuadros
+		var accelC = Vector3.Zero;
+		if ( _accelDisable <= 0f )
+		{
+			float s = _data.AccelCurveScale;
+			accelC = new Vector3( _data.AccelCurve.Get( _accel.x ), _data.AccelCurve.Get( _accel.y ), _data.AccelCurve.Get( _accel.z ) ) * s;
+		}
+		PushAccel( accelC );
+
+		// sacudón por impacto
+		float maxH = MathF.Max( MathF.Abs( accelC.x ), MathF.Abs( accelC.y ) );
+		if ( _data.ImpactThreshold <= maxH && _collision > 0f && _impactH < _collision )
+		{
+			_impactH = _collision;
+			_impactHTime = 1f;
+		}
+		if ( _data.ImpactThreshold <= accelC.z )
+		{
+			float f = U.Clamp( (accelC.z - _data.ImpactThreshold) / (30f - _data.ImpactThreshold), 0f, 1f );
+			if ( _impactV < f ) { _impactV = f; _impactVTime = 1f; }
+		}
+
+		var v9 = tw.Vectors[9];
+		_up.SetDuration( tw.Durations[3], tw.Durations[3], tw.Durations[3] );
+		_fov.Duration = tw.Durations[2];
+		_look.SetDuration( tw.Durations[1], tw.Durations[1], tw.Durations[1] );
+		_dir.SetDuration( v9[0] + _drift + _collision, v9[1] + _drift + _collision, v9[2] + _drift + _collision );
+		_eye.SetDuration( tw.Durations[0], tw.Durations[0], tw.Durations[0] );
+
+		_up.Update( dT );
+		_fov.Update( dT );
+		_eye.Update( dT );
+		_look.Update( dT );
+		_dir.Update( dT );
+
+		var frame = ComputeDesired( pov, outside, tw, _snap );
+		_snap = false;
+
+		float sign = _lookBack ? -1f : 1f;
+		var up = outside ? new Vector3( _up.X.Val, _up.Y.Val, 1f ) : _carUp;
+		var eye = new Vector3( sign * _eye.X.Val, sign * _eye.Y.Val, _eye.Z.Val );
+		var look = new Vector3( sign * _look.X.Val, sign * _look.Y.Val, _look.Z.Val );
+
+		if ( _impactH > 0f && _impactHTime > 0f )
+		{
+			float f = _data.ImpactCurveH.Get( _impactHTime ) * _impactH * 0.25f;
+			eye.x *= 1f - f;
+			look.x *= f + 1f;
+		}
+		if ( _impactHTime > 0f ) _impactHTime -= dT;
+		if ( _impactHTime <= 0f ) _impactH = 0f;
+		if ( _impactV > 0f && _impactVTime > 0f )
+			eye.z *= 1f - _data.ImpactCurveV.Get( _impactVTime ) * _impactV * 0.25f;
+		if ( _impactVTime > 0f ) _impactVTime -= dT;
+		if ( _impactVTime <= 0f ) _impactV = 0f;
+
+		// cambio de marcha: la cámara se aleja/acerca un poco (CameraGearChangingCurve, 1,5 s)
+		if ( outside )
+		{
+			float t = _now - _gearTime;
+			if ( t < 1.5f )
+			{
+				float g = _data.GearCurve.Get( t );
+				eye.x += (1f - U.Clamp( _speed * 0.01f, 0f, 1f )) * MathF.Abs( eye.x ) * 0.2f * g;
+			}
+			else if ( _speed > 10f && _gearChanged )
+				_gearTime = _now;
+		}
+
+		// cámara dentro de otro auto (FUN_004741f0): baja el ojo. No portado (_insideCarTime nunca se actualiza).
+		bool dipping = false;
+		if ( outside )
+		{
+			float f = U.Clamp( 1.2f - (_now - _insideCarTime) * 1.25f, 0f, 1.2f );
+			if ( f > 1f ) f = 2f - f;
+			eye.z -= f * 0.9f;
+			dipping = f > 0f;
+		}
+
+		var eyeW = frame.ToWorld( eye );
+		var lookW = frame.ToWorld( look );
+
+		// FOV: ftol, mitad, tan y atan (cuantiza a bAngle par)
+		int fovB = (((int)_fov.Val & 0xFFFF) >> 1) << 1;
+		FovDegrees = fovB * 360f / 65536f;
+
+		if ( outside && WorldClearance && !dipping ) Clearance( ref eyeW, frame );
+
+		var rot = Rotation.LookAt( lookW - eyeW, up );
+		var camPos = eyeW;
+		if ( CameraNoise ) TerrainVelocityNoise( ref camPos, ref rot, outside, fovB );
+
+		WorldPosition = camPos * MWSpace.MetersToInches;
+		WorldRotation = rot;
+		ApplyFov( FovDegrees );
+	}
+
+	void PushAccel( Vector3 a )
+	{
+		// FUN_00478b70
+		if ( _ringCount < _accelRing.Length ) _ringCount++;
+		_ringSum -= _accelRing[_ringIdx];
+		_ringSum += a;
+		_accelRing[_ringIdx] = a;
+		_accelAvg = _ringSum * (1f / _ringCount);
+		if ( ++_ringIdx >= _accelRing.Length ) _ringIdx = 0;
+	}
+
+	/// <summary>FUN_0047cf00: destinos de ojo, mira, vector arriba y FOV en el marco del auto.</summary>
+	Frame ComputeDesired( MWCameraData.PovInfo pov, bool outside, MWCameraData.TweakEntry tw, bool snap )
+	{
+		if ( _onGround ) _lastGrounded = _now;
+
+		SetDirDesired( outside, snap );
+		var frame = BuildFrame( outside );
+
+		// aceleración promediada en el marco (la bandera +0xA0 del mover está activa para el auto del jugador)
+		var accL = frame.InvDir( _accelAvg );
+
+		float lag = pov.Lag / _zoom;   // GetPov: LAG / zoom
+		float lat = pov.LatOffset;
+		float height = pov.Height;
+		if ( _topSpeed > 0f )
+		{
+			// FUN_0047ce80: tTable<bVector2>(5, 0, velocidad máxima)
+			var k = _data.LagSpeedCurve.Get( _speed, _topSpeed );
+			lag *= k[0];
+			height *= k[1];
+		}
+		int angle = DegToBAngle( pov.Angle );
+		float tan = BSin( angle ) / BCos( angle );
+
+		float lookX, lookZ;
+		if ( outside ) { lookX = 0f; lookZ = tan * lag + height; }
+		else { lookZ = height - tan; lookX = lag + 1f; }
+
+		var eyeDes = Clamp( Mul( accL, tw.Vectors[3] ), tw.Vectors[4], tw.Vectors[5] ) + new Vector3( lag, lat, height );
+		_eye.SetValDesired( eyeDes );
+		var lookDes = Clamp( Mul( accL, tw.Vectors[6] ), tw.Vectors[7], tw.Vectors[8] ) + new Vector3( lookX, 0f, lookZ );
+		_look.SetValDesired( lookDes );
+
+		var up = new Vector3( 0f, 0f, 1f );
+		if ( pov.Tilting )
+			up = Clamp( Mul( _accelAvg, tw.Vectors[0] ) + new Vector3( 0f, 0f, 1f ), tw.Vectors[1], tw.Vectors[2] );
+		// APROXIMACIÓN: FUN_0047c440 (inclinarse lejos de autos cercanos a más de 5 m/s) no portado: no hay tráfico.
+		up = up.Normal;
+		_up.SetValDesired( up );
+
+		int fov = DegToBAngle( pov.Fov );
+		if ( outside && _nos && _speed > 0f ) fov += _data.NitroFovAdd;
+		_fov.SetValDesired( fov & 0xFFFF );
+
+		if ( snap || !outside )
+		{
+			_up.Snap();
+			_fov.Snap();
+			_eye.Snap();
+			_look.Snap();
+		}
+		return frame;
+	}
+
+	/// <summary>FUN_0046b1f0: dirección de referencia de la cámara de afuera (suavizada con el cúbico +0x90).</summary>
+	void SetDirDesired( bool outside, bool snap )
+	{
+		if ( !outside )
+		{
+			_dir.SetValDesired( _carFwd );
+			_dir.Snap();
+			return;
+		}
+		var v = _vel;
+		float d = Vector3.Dot( v, _carFwd );
+		if ( d < 0f ) v += _carFwd * (d * -2f);           // marcha atrás: se refleja hacia adelante
+		float w = _data.DirectionWeight( _speed );          // 8 m/s → frente del auto, 13 m/s → velocidad
+		v = (v.Length > 0f ? v.Normal : Vector3.Zero) * w + _carFwd * (1f - w);
+		float air = U.Clamp( 1f - (_now - _lastGrounded) * 0.5f, 0f, 1f );
+		v.z = (1f - _carFwd.z * _carFwd.z) * air * v.z;
+		_dir.SetValDesired( v );
+		if ( snap ) _dir.Snap();
+	}
+
+	/// <summary>FUN_0046b410: marco de la cámara. Afuera: X = dirección suavizada, Y = Z0×X, Z = X×Y (sin
+	/// normalizar Y/Z, como el juego). Adentro: la matriz del auto (dada vuelta si está boca abajo).</summary>
+	Frame BuildFrame( bool outside )
+	{
+		var f = new Frame { P = _pos };
+		if ( outside )
+		{
+			var x = _dir.Val;
+			f.X = x.Length > 0f ? x.Normal : _carFwd;
+			f.Y = Vector3.Cross( new Vector3( 0f, 0f, 1f ), f.X );
+			f.Z = Vector3.Cross( f.X, f.Y );
+		}
+		else
+		{
+			f.X = _carFwd;
+			f.Y = _carLeft;
+			f.Z = _carUp;
+			if ( _carUp.z < 0f ) { f.Y = -f.Y; f.Z = -f.Z; }
+		}
+		return f;
+	}
+
+	static Vector3 Mul( Vector3 a, float[] s ) => new( a.x * s[0], a.y * s[1], a.z * s[2] );
+
+	/// <summary>FUN_0046ae40: clamp por componente (primero máx con mín, después mín con máx).</summary>
+	static Vector3 Clamp( Vector3 v, float[] lo, float[] hi )
+	{
+		float x = MathF.Min( MathF.Max( v.x, lo[0] ), hi[0] );
+		float y = MathF.Min( MathF.Max( v.y, lo[1] ), hi[1] );
+		float z = MathF.Min( MathF.Max( v.z, lo[2] ), hi[2] );
+		return new Vector3( x, y, z );
+	}
+
+	// ------------------------------------------------------------------ ruido
+
+	/// <summary>FUN_0047bec0 (TerrainVelocityNoise) + FUN_00467420 (aplicación del ruido).</summary>
+	void TerrainVelocityNoise( ref Vector3 camPos, ref Rotation rot, bool outside, int fovB )
+	{
+		var tn = _data.TerrainNoiseCurve.Get( _speed );
+		var sn = _data.SurfaceCameraNoise.TryGetValue( Surface ?? "", out var s ) ? s : new[] { 0f, 0f };
+
+		float speedAmp = tn[0] * _data.TerrainScale[_povUsed];
+		// +0xBE carrera de aceleración (drag): ×1,5 — no hay modo drag en el port
+		float speedFreq = tn[2];
+		if ( _speed > 5f )
+		{
+			float a = U.Clamp( Vector3.Dot( _carFwd, _accel ), 0f, 20f );
+			speedAmp = a * 0.05f * 0.15f + speedAmp;
+			speedFreq = (0.5f - tn[2]) * a * 0.05f + tn[2];
+		}
+		if ( _overRev ) { speedAmp += 0.15f; speedFreq *= 0.7f; }
+		if ( _nos && _speed > 5f ) { speedAmp = 0.3f; speedFreq = 2f; }
+		if ( _brake && _speed > 5f ) { speedAmp = 0.3f; speedFreq = 5f; }
+		float terrAmp = tn[1] * sn[0] * _data.TerrainScale2[_povUsed];
+		float terrFreq = tn[3] * sn[1];
+		if ( !outside ) { speedAmp *= 0.25f; terrAmp *= 0.25f; }
+
+		var p = _data.TerrainNoise;
+		Span<float> n = stackalloc float[4];
+		for ( int k = 0; k < 4; k++ )
+		{
+			float f1 = p[k] * speedFreq, a1 = p[4 + k] * speedAmp;
+			float f2 = p[8 + k] * terrFreq, a2 = p[12 + k] * terrAmp;
+			n[k] = Fractal( f2 * _now ) * a2 + Fractal( f1 * _now ) * a1;
+		}
+
+		// x, y = desplazamiento (m) en el espacio de la cámara; z = giro en X, w = giro en Y (grados, escalados por
+		// el FOV respecto al de referencia, FUN_004673c0).
+		// APROXIMACIÓN: ejes/signos del espacio de cámara de EA supuestos (derecha, arriba; cabeceo, guiñada).
+		float pitch = NoiseAngle( n[2], fovB );
+		float yaw = NoiseAngle( n[3], fovB );
+		camPos += rot.Right * n[0] + rot.Up * n[1];
+		rot = rot * Rotation.From( pitch, yaw, 0f );
+	}
+
+	float NoiseAngle( float deg, int fovB )
+	{
+		int b = ((int)(deg * 65536f) / 360) & 0xFFFF;
+		float x = BSin( b ) * BSin( fovB >> 1 ) / BSin( _data.NoiseReferenceFov >> 1 );
+		return MathF.Asin( U.Clamp( x, -1f, 1f ) ) * (180f / MathF.PI);
+	}
+
+	/// <summary>FUN_00467350: 6 octavas de ruido de valor (frecuencia ×2, amplitud ×0,5).</summary>
+	static float Fractal( float x )
+	{
+		float sum = 0f, freq = 1f, amp = 1f;
+		for ( int i = 0; i < 6; i++ )
+		{
+			sum = ValueNoise( freq * x ) * amp + sum;
+			freq += freq;
+			amp *= 0.5f;
+		}
+		return sum;
+	}
+
+	/// <summary>FUN_00467290: ruido de valor 1D con el hash entero clásico, interpolación lineal.</summary>
+	static float ValueNoise( float x )
+	{
+		int i = (int)x;
+		float frac = x - i;
+		return Hash( i + 1 ) * frac + (1f - frac) * Hash( i );
+	}
+
+	static float Hash( int i )
+	{
+		uint n = (uint)i;
+		n = (n << 13) ^ n;
+		uint h = ((n * n * 0x3D73u + 0xC0AE5u) * n + 0xD208DD0Du) & 0x7FFFFFFFu;
+		return 1f - h * 9.313226e-10f;
+	}
+
+	// ------------------------------------------------------------------ mundo y render
+
+	/// <summary>APROXIMACIÓN de FUN_00470fe0: que el ojo no atraviese paredes ni quede bajo el suelo (≥ 0,25 m).
+	/// El juego usa WCollider/WWorldPos del mundo de MW y re-apunta para mantener el auto en el mismo punto de la
+	/// pantalla; acá se traza en s&box y se sigue mirando al mismo punto.</summary>
+	void Clearance( ref Vector3 eyeW, Frame frame )
+	{
+		const float m2i = MWSpace.MetersToInches;
+		var from = (_pos + _carUp * Target.HalfExtentsMeters.y) * m2i;
+		var to = eyeW * m2i;
+		var tr = Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( Target.GameObject ).Run();
+		if ( tr.Hit )
+		{
+			var dir = (to - from).Normal;
+			eyeW = (tr.EndPosition - dir * (0.1f * m2i)) / m2i;
+		}
+		var down = Scene.Trace.Ray( eyeW * m2i + Vector3.Up * (2f * m2i), eyeW * m2i - Vector3.Up * (10f * m2i) )
+			.IgnoreGameObjectHierarchy( Target.GameObject ).Run();
+		if ( down.Hit )
+		{
+			float floor = down.EndPosition.z / m2i;
+			if ( eyeW.z < floor + 0.25f ) eyeW.z = floor + 0.25f;
+		}
+	}
+
+	void ApplyFov( float hFovDeg )
+	{
+		var cam = Components.Get<CameraComponent>();
+		if ( !cam.IsValid() ) return;
+		if ( HorPlusFov )
+		{
+			// FOV vertical que tenía el juego en 4:3
+			cam.FovAxis = CameraComponent.Axis.Vertical;
+			cam.FieldOfView = 2f * MathF.Atan( MathF.Tan( hFovDeg * MathF.PI / 360f ) * 0.75f ) * 180f / MathF.PI;
+		}
+		else
+		{
+			cam.FovAxis = CameraComponent.Axis.Horizontal;
+			cam.FieldOfView = hFovDeg;
+		}
+	}
+
+	/// <summary>RenderCarPOV: con paragolpes (y capó mirando atrás) el juego no dibuja el auto propio.
+	/// Se excluye con una etiqueta propia de este auto, solo en esta cámara.</summary>
+	void ApplyCarVisibility()
+	{
+		var cam = Components.Get<CameraComponent>();
+		if ( !cam.IsValid() ) return;
+		_ownTag ??= "mwown" + Target.GameObject.Id.ToString( "N" )[..8];
+		if ( !Target.GameObject.Tags.Has( _ownTag ) ) Target.GameObject.Tags.Add( _ownTag );
+		bool render = _povUsed switch
+		{
+			2 or 3 or 4 or 5 or 6 => true,
+			1 => !_lookBack,
+			_ => false,
+		};
+		if ( render ) cam.RenderExcludeTags.Remove( _ownTag );
+		else cam.RenderExcludeTags.Add( _ownTag );
 	}
 }

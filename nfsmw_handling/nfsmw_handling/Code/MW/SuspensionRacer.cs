@@ -210,7 +210,18 @@ public sealed class SuspensionRacer
 	/// <summary>Ángulo de dirección de una rueda en grados (para dibujar).</summary>
 	public float GetWheelSteerDegrees( int wheel ) => wheel < 2 ? U.RAD2DEG( SteerWheels[wheel] ) : 0f;
 
+	/// <summary>
+	/// SuspensionRacer::GetRideHeight (PC @ 0068e530) = RIDE_HEIGHT + Tunings RIDEHEIGHT (pulgadas → m).
+	/// El port no tiene tunings: solo RIDE_HEIGHT.
+	/// </summary>
 	public float GetRideHeight( int idx ) => U.INCH2METERS( Chassis.RideHeight[idx / 2] );
+
+	/// <summary>
+	/// Chassis::GuessCompression (PC @ 0068d2c0): compresión estática de una rueda para una fuerza vertical
+	/// (negativa = hacia abajo): −downforce·0.25 / SPRING_STIFFNESS (lb/in → N/m). La usa PVehicle::SetVehicleOnGround.
+	/// </summary>
+	public float GuessCompression( int idx, float downforce )
+		=> downforce < 0f ? downforce * 0.25f * (-1f / U.LBIN2NM( Chassis.SpringStiffness[idx / 2] )) : 0f;
 
 	void CreateTires()
 	{
