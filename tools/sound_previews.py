@@ -9,7 +9,9 @@ Escribe en previews/sonido/:
   rodadura_{30,60,100}mph.wav                               loop de asfalto con el pitch de RoadNoiseSpeedToPitch
   viento_capa{0..4}.wav                                     los 5 loops de WIND_00
   chirrido_muestra{0..4}.wav                                los 5 loops de SKID_BIG_MB (3 s)
-  caja_muestra{0,1}_{60,120,200}kph.wav                     silbido de la caja (CAR_TRANNY) a pitch = |v|·15/600
+  caja_{acelerando,60kph,120kph,200kph}.wav                 silbido de la caja: módulo CAR_TRANNY emulado (aems_sim.py),
+                                                            VOL 11746 y PITCH_OFFSET 4096 como en Play; "acelerando"
+                                                            sube de 0 a 220 km/h en 8 s con cambios (Single_Shot)
   turbo_<banco>_{silbido,blowoff1,blowoff2,blowoff3}.wav    turbo de prueba (el M3 GTR no tiene turbo)
   addon_motor_{acel,desacel,crucero}.wav                    motor del addon (.csx): bucles GINSU de make_engine_loops.py
                                                             fundidos como GinsuLoopBank (comparar con
@@ -133,6 +135,45 @@ def addon_engine(car):
         write("addon_motor_desacel.wav", rate, render(dec["Loops"], lambda t: hi_d - (hi_d - lo_d) * t / 2.7, 2.7), 0.8)
 
 
+def caja_previews(samples):
+    """Rinde CAR_TRANNY con el emulador: cada 20 ms (temporizador AEMS) toma pitch/volumen de sus reproductores."""
+    import aems_sim
+    rate = 48000
+
+    def render(kph_at, shift_at, seconds):
+        m = aems_sim.AemsModule("CAR_TRANNY")
+        n = int(seconds * rate)
+        out = [0.0] * n
+        pos = {}
+        step = int(rate * aems_sim.TIMER_PERIOD / 1000)
+        for j0 in range(0, n, step):
+            t = j0 / rate
+            mag = min(max(int(kph_at(t) / 3.6 * 15), 0), 10000)
+            m.set_class([60, mag, 11746, 0, 4096, 25000, 0, 0x7FFF, 1 if shift_at(t) else 0])
+            m.tick()
+            for addr, p in m.players.items():
+                if p.playing < 0 or p.pitch <= 0:
+                    continue
+                s = samples[[0, 1][p.playing]]
+                pcm, srate = s["pcm"], s["rate"]
+                inc = p.pitch / 4096 * srate / rate
+                x = pos.get(addr, 0.0)
+                g = p.vol / 32767
+                for j in range(j0, min(j0 + step, n)):
+                    k = int(x)
+                    f = x - k
+                    out[j] += g * (pcm[k % len(pcm)] * (1 - f) + pcm[(k + 1) % len(pcm)] * f)
+                    x = (x + inc) % len(pcm)
+                pos[addr] = x
+        return out
+
+    for kph in (60, 120, 200):
+        write("caja_%dkph.wav" % kph, rate, render(lambda t, v=kph: v, lambda t: False, 3.0))
+    shifts = (1.6, 3.0, 4.8, 6.6)
+    write("caja_acelerando.wav", rate, render(lambda t: min(t / 8.0, 1.0) * 220,
+                                              lambda t: any(a <= t < a + 0.8 for a in shifts), 9.0))
+
+
 def ms_read_wav(path):
     import struct
     with open(path, "rb") as f:
@@ -185,13 +226,10 @@ def main():
     for i, s in enumerate(decode(aud["AEMS_SkidBanks"][0])):
         write("chirrido_muestra%d.wav" % i, s["rate"], looped(s, 3))
 
-    # silbido de la caja (CAR_TRANNY): Magnitude = m/s · 15; pitch supuesto = Magnitude / 600
+    # silbido de la caja (CAR_TRANNY): el módulo emulado decide pitch y volumen de cada muestra
     tb_name = next((b for b in aud.get("AEMS_MiscBanks", []) if b.upper().startswith("CAR_TRANNY")), None)
     if tb_name:
-        for i, s in enumerate(decode(tb_name)):
-            for kph in (60, 120, 200):
-                pitch = kph / 3.6 * 15 / 600
-                write("caja_muestra%d_%dkph.wav" % (i, kph), s["rate"], resample(looped(s, 3 * pitch + 0.1), pitch, int(3 * s["rate"])))
+        caja_previews(decode(tb_name))
 
     # nitro: arranque (1) + loop (0) + cola (2)
     nos = decode(aud["AEMS_NOSBanks"][0])

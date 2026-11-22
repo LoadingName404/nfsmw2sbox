@@ -30,6 +30,10 @@ public sealed class MWSandboxCar : Component, IPlayerControllable
 	[Property, Group( "Input" )] public ClientInput ShiftUp { get; set; } = new ClientInput { Action = "SlotNext" };
 	[Property, Group( "Input" )] public ClientInput ShiftDown { get; set; } = new ClientInput { Action = "SlotPrev" };
 	[Property, Group( "Input" )] public ClientInput ResetCar { get; set; } = new ClientInput { Action = "Reload" };
+	[Property, Group( "Input" )] public ClientInput Leave { get; set; } = new ClientInput { Action = "Use" };
+
+	TimeSince _sinceSeated; // para no bajarse con la misma tecla con que se subió
+	bool _wasOccupied;
 
 	PlayerController _lockedPlayer; // conductor local al que se le bloqueó la mirada
 	bool _lockedPlayerHadLook;
@@ -72,11 +76,21 @@ public sealed class MWSandboxCar : Component, IPlayerControllable
 		if ( ShiftUp.Pressed() ) Vehicle.Shift( 1 );
 		if ( ShiftDown.Pressed() ) Vehicle.Shift( -1 );
 		if ( ResetCar.Pressed() ) Vehicle.ResetVehicle();
+		// Bajarse: con la mirada apagada (LockLook) Sandbox ya no saca al jugador con la tecla de usar, así que se
+		// hace aquí con la misma tecla.
+		if ( Leave.Pressed() && _sinceSeated > 0.5f )
+		{
+			var occupant = Seat.GetOccupant();
+			if ( occupant.IsValid() ) Seat.AskToLeave( occupant );
+		}
 	}
 
 	protected override void OnFixedUpdate()
 	{
 		if ( IsProxy || !Vehicle.IsValid() ) return;
+		bool occ = Seat.IsValid() && Seat.IsOccupied;
+		if ( occ && !_wasOccupied ) _sinceSeated = 0;
+		_wasOccupied = occ;
 		// sin conductor: MWVehicle (ReadLocalInput apagado) deja el auto con freno de mano
 		if ( !Seat.IsValid() || !Seat.IsOccupied ) Vehicle.OverrideControls = null;
 	}

@@ -60,9 +60,12 @@ public sealed class MWParticleRenderer
 		float inherit = d.MotionInherit;
 		float inheritVar = d.MotionInheritVariance * inherit;
 
+		float speed = d.Speed;
+		float speedVar = d.SpeedVariance * speed;
 		float fnum = (num - numVar) * dt;
 		life -= lifeVar;
 		inherit -= inheritVar;
+		speed -= speedVar;
 
 		int now = (int)fnum;
 		if ( now == 0 )
@@ -87,14 +90,30 @@ public sealed class MWParticleRenderer
 
 			var vs = d.VelocityStart;
 			var vd = d.VelocityDelta;
-			float vz = vs[2] - vd[2] + 2f * R( vd[2] );
-			float vy = vs[1] - vd[1] + 2f * R( vd[1] );
-			float vx = vs[0] - vd[0] + 2f * R( vd[0] );
-			var vel = up * vz + left * vy + fwd * vx;
-
 			var acs = d.AccelStart;
 			var acd = d.AccelDelta;
-			var acc = new Vector3( acs[0] - acd[0] + 2f * R( acd[0] ), acs[1] - acd[1] + 2f * R( acd[1] ), acs[2] - acd[2] + 2f * R( acd[2] ) );
+			Vector3 vel;
+			Vector3 acc = Vector3.Zero;
+			if ( d.Speed != 0f )
+			{
+				// tarea 11 (Emitter::SpawnParticles): con Speed la dirección sale de GetConeVelocity/GetDiscVelocity
+				float pspeed = speed + R( speedVar );
+				vel = (d.SpreadAsDisc != 0 ? DiscVelocity( orient ) : ConeVelocity( up )) * pspeed;
+			}
+			else if ( d.EliminateUnnecessaryRandomness != 0 )
+			{
+				// tarea 11: en esta rama el juego no gira la velocidad con la matriz del emisor (ejes del mundo)
+				vel = new Vector3( vs[0] + R( vd[0] ), vs[1] + R( vd[1] ), vs[2] + R( vd[2] ) );
+				acc = new Vector3( acs[0] + R( acd[0] ), acs[1] + R( acd[1] ), acs[2] + R( acd[2] ) );
+			}
+			else
+			{
+				float vz = vs[2] - vd[2] + 2f * R( vd[2] );
+				float vy = vs[1] - vd[1] + 2f * R( vd[1] );
+				float vx = vs[0] - vd[0] + 2f * R( vd[0] );
+				vel = up * vz + left * vy + fwd * vx;
+				acc = new Vector3( acs[0] - acd[0] + 2f * R( acd[0] ), acs[1] - acd[1] + 2f * R( acd[1] ), acs[2] - acd[2] + 2f * R( acd[2] ) );
+			}
 
 			var vc = d.VolumeCenter;
 			var ve = d.VolumeExtent;
@@ -120,6 +139,34 @@ public sealed class MWParticleRenderer
 			Apply( live );
 		}
 		return accumulation;
+	}
+
+	/// <summary>
+	/// Emitter::GetConeVelocity: la dirección Z del emisor (v2) girada por ángulos al azar en ±SpreadAngle/2 alrededor de
+	/// X, Y y Z. APROXIMACIÓN: ejes de giro del mundo de s&box (el juego usa los del mundo de MW); con los ángulos
+	/// simétricos y chicos de los datos no cambia la distribución.
+	/// </summary>
+	Vector3 ConeVelocity( Vector3 dirZ )
+	{
+		float full = _def.SpreadAngle;
+		if ( full == 0f ) return dirZ;
+		float half = full * 0.5f;
+		float ax = R( full ) - half;
+		float ay = R( full ) - half;
+		float az = R( full ) - half;
+		var rot = Rotation.FromAxis( Vector3.Forward, ax ) * Rotation.FromAxis( Vector3.Left, ay ) * Rotation.FromAxis( Vector3.Up, az );
+		return rot * dirZ;
+	}
+
+	/// <summary>Emitter::GetDiscVelocity: dirección en el plano XY del emisor, inclinada ±SpreadAngle/2 alrededor de Y.</summary>
+	Vector3 DiscVelocity( Rotation orient )
+	{
+		float full = _def.SpreadAngle;
+		float t = R( full ) - full * 0.5f;
+		float z = (R( 360f ) - 180f).DegreeToRadian();
+		var pdir = new Vector3( MathF.Cos( z ), MathF.Sin( z ), 0f );
+		pdir = Rotation.FromAxis( Vector3.Left, t ) * pdir;
+		return orient * pdir;
 	}
 
 	/// <summary>Curva cúbica que pasa por las 4 claves (equivale a hermite_basis del juego).</summary>

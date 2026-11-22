@@ -58,8 +58,15 @@ Hipótesis a verificar, en este orden:
 Tuyos: `MWTireEffects.cs` (parte de marcas), `tools/make_skid_tex.py`, texturas `skid_*`.
 No tocar el humo/partículas (mismo archivo) salvo bugs.
 
-## Estado
-- [ ] Tamaño corregido
-- [ ] Opacidad acordada
-- [ ] Intensidad >1 resuelta
-- [ ] Atenuación por distancia
+## Estado (2026-11-20, addon)
+- [x] **Las marcas no se veían en el addon**: el material usaba `complex` con `TextureTranslucency` (opacidad = canal
+  rojo de una textura casi negra ≈ 0,05) y el motor dibujaba la malla como opaca (pase de profundidad → se mezclaba
+  contra el cielo). Ahora `skid_road.vmat` usa `shaders/line.shader` y el `SceneObject` va `IsTranslucent`.
+- [x] Port 1:1 contra PC de DoSkids / SkidMaker / SkidSet / SkidSegment / Render (ver BITACORA "Marcas en el addon").
+- [x] Tamaño: ancho = `TireSkidWidth · max(skid_dot, 0,5)`, medio ancho cuantizado a 1/64 m como `SkidSegment`.
+- [x] Intensidad >1: en PC **da la vuelta** (`__ftol2` + byte bajo). Portado así.
+- [x] Atenuación por distancia: en PC no actúa (argumentos de `GetPixelSize` al revés). No se porta.
+- [x] Altura: plano del triángulo bajo la rueda (HeightAtPoint) + 0,05 m como el juego.
+- [x] 128 tramos máx. (prefab tenía 80), borrado del menos visto recientemente (visibilidad aproximada).
+- [ ] Opacidad acordada (`SkidOpacity` 1 = alfa ×2): comparar con capturas del juego.
+- [ ] La versión `Code/MW/MWTireEffects.cs` (referencia) no se actualizó.

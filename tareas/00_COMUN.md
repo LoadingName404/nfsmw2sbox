@@ -95,6 +95,13 @@ Panel`, estilos con `Style.Set( "prop", "valor" )` (`transform: rotate(..deg)`, 
 `Texture.GetPixels( 0 )` (Color32[]) para leer los píxeles de un PNG; textura dinámica con
 `Texture.Create( w, h, ImageFormat.RGBA8888 ).WithDynamicUsage().Finish()` y `Update( Bitmap )` (`new Bitmap( w, h,
 false )` + `SetPixels( Color[] )`), ver `MWHudMulti`.
+Flares / sprites sueltos (tarea 11, `MWCarLights`): un `ParticleEffect` + `ParticleSpriteRenderer` (`Additive = true`,
+`Lighting = false`, `DepthFeather = 0`) con `Emit`/`Terminate` cada cuadro sirve como "quad que mira a la cámara"; el
+modo aditivo del sprite es `SRC_ALPHA, ONE` (`core/shaders/sprite.shader`). `Sprite.FromTexture` respeta la proporción de
+la textura (si el juego la estira a un cuadrado, guardarla cuadrada). También andan `CameraComponent.PointToScreenNormal`,
+`Screen.Width/Height`, `Components.GetInDescendantsOrSelf<T>()` y `new Transform( pos, rot, scale )`. Una cámara extra con
+`Priority` alta no le gana a la del jugador de Sandbox (para capturas: sentar al jugador y poner
+`MWChaseCamera.RunCamera = true`, o mover al jugador y su `PlayerController.EyeAngles`).
 
 **Rendimiento:** unas 4-5 veces más lento que C# compilado, y cada llamada (un `OnUpdate`, un `OnFixedUpdate`) tiene
 un tope de **10 000 000 instrucciones** (`ScriptSystem.InstructionLimit`; al pasarlo lanza "Instruction limit
@@ -162,7 +169,7 @@ reescribir historia.
 
 Publicar el `.sent` desde el editor **no sube los `.csx`** (solo sube dependencias compiladas). Se publica con
 `tools/sbox/publish_sent_with_scripts.cs` (`run_csharp` con el addon abierto): por defecto es prueba en seco y lista
-los archivos; con `Publicar = true` sube el paquete con todos los `.csx` y las texturas que se cargan por ruta.
+los archivos; con `Publicar = true` sube el paquete con todos los `.csx` y todo lo que lista `MWAddonFiles` (lo rellena `make_addon_data.py`: si agregas algo que el código carga por ruta, ponlo en sus listas, no en la herramienta).
 Nunca lo pongas en `true` sin que el usuario lo pida.
 
 ## Quién prueba qué

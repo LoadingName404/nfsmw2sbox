@@ -1,0 +1,486 @@
+"""Emulador de módulos AEMS de NFS:MW (código x86 de un .abk) para entender qué hace cada uno.
+
+Decodifica el x86 del módulo (el compilador de AEMS solo genera mov/add entre campos de los nodos y llamadas a
+primitivas; da lo mismo que el desensamblado de Ghidra de tools/ghidra/aems_module.py) y lo ejecuta, con las primitivas portadas de
+nfsmw-main/src/Speed/Indep/Libs/snd/9/source/library/cmn/saems.c (updatetable, updatescale, updateramp, updateplayer...).
+La memoria de la instancia es una copia de pdata, que empieza con el MODULEINSTANCE (0x18 bytes): el código recibe
+pdata+0x18 (comprobado con los punteros de las tablas, que caen en los fixups de datos). Los punteros son offsets
+dentro del .abk.
+
+Período del temporizador AEMS (Snd::gVariableTimerPeriod): 20 ms en PC (SNDSYS_getopts lo deja en -1 y
+FUN_0081ed47 lo convierte en 20; rango 10..100).
+
+Uso como biblioteca: m = AemsModule("CAR_TRANNY"); m.set_class([car_class, magnitude, ...]); m.tick() → m.players
+Uso suelto: python -I tools/aems_sim.py CAR_TRANNY   (barrido de prueba del silbido de la caja)
+Exportar para el addon: python -I tools/aems_sim.py export CAR_TRANNY [más módulos]
+  -> nfsmw_handling_addon/.../Assets/mw_addon/sound/aems_<módulo>.json (programa, memoria y nodos para MWAems.csx)
+"""
+import math
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+TIMER_PERIOD = 20.0  # ms
+
+
+def ftoi(v):
+    """SNDI_ftoiround."""
+    return int(math.floor(v + 0.5))
+
+
+def find_abk(name):
+    for dirpath, _, files in os.walk(os.path.join(ROOT, "nfsmw original compiled", "SOUND")):
+        for f in files:
+            if f.upper() == name.upper() + ".ABK":
+                return os.path.join(dirpath, f)
+    raise SystemExit("no encontrado: " + name)
+
+
+class Player:
+    def __init__(self, addr):
+        self.addr = addr
+        self.playing = -1   # índice de muestra o -1
+        self.prev = 0       # prevplaycontrol[0]
+        self.pitch = 0x1000
+        self.vol = 0x7FFF
+        self.inputs = {}
+        self.events = []
+
+
+SNDAEMSFUNCS = [
+    "UpdateClassDestructor", "UpdateClassData", "UpdateGlobalVariable", "updatecreate", "updatedestroy",
+    "UpdateCallFunction", "updatecounter", "updaterandom", "updaterandomshuffle", "updaterandomweighted",
+    "updaterangetrig", "updatedelaytrig", "updatestategen", "updatemerge", "updateenvelope", "updatetable",
+    "updatedelayline", "updatemux", "updatedemux", "updatemin", "updatemax", "updatescale", "updateadd",
+    "updatesubtract", "updatemultiply", "updatedivide", "updatemodulo", "updateplayer", "updateoscillator",
+    "updateramp", "updateaddmax", "updatesubtractmin", "updatemultiplymax", "updatemin2", "updatemax2",
+    "updatescale2", "updateadd2", "UpdateFunction", "UpdateControlClass", "UpdateSetGlobalVariable",
+]
+INSTANCE_BASE = 0x18  # el código recibe pdata + sizeof(MODULEINSTANCE)
+
+
+def decode_module(b, pcode):
+    """Decodifica el x86 del módulo (solo el subconjunto que genera el compilador de AEMS) a operaciones con
+    direcciones absolutas dentro de la instancia: ("load"|"addm"|"store", byte), ("call", primitiva, byte del nodo).
+    Las llamadas tienen en el operando el índice de sndaemsfuncs (fixup de funciones; en PC es un int32)."""
+    ops = []
+    pc, esi = pcode, INSTANCE_BASE
+    while True:
+        o = b[pc]
+        if o == 0x56 or o == 0x5E:  # push/pop esi
+            pc += 1
+        elif o == 0xC3:
+            break
+        elif b[pc:pc + 4] == bytes([0x8B, 0x74, 0x24, 0x08]):  # mov esi,[esp+8]
+            esi = INSTANCE_BASE
+            pc += 4
+        elif o == 0xE8:
+            ops.append(("call", SNDAEMSFUNCS[struct.unpack_from("<i", b, pc + 1)[0]], esi))
+            pc += 5
+        elif o in (0x89, 0x8B, 0x03):
+            modrm = b[pc + 1]
+            if (modrm >> 3) & 7 != 0 or modrm & 7 != 6:
+                raise SystemExit("modrm no soportado en 0x%x" % pc)
+            mod = modrm >> 6
+            if mod == 0:
+                d, n = 0, 2
+            elif mod == 1:
+                d, n = struct.unpack_from("<b", b, pc + 2)[0], 3
+            else:
+                d, n = struct.unpack_from("<i", b, pc + 2)[0], 6
+            ops.append(({0x89: "store", 0x8B: "load", 0x03: "addm"}[o], esi + d))
+            pc += n
+        elif o == 0x83 and b[pc + 1] == 0xC6:
+            esi += struct.unpack_from("<b", b, pc + 2)[0]
+            pc += 3
+        elif o == 0x81 and b[pc + 1] == 0xC6:
+            esi += struct.unpack_from("<i", b, pc + 2)[0]
+            pc += 6
+        elif o == 0x83 and b[pc + 1] == 0xC4:  # add esp
+            pc += 3
+        else:
+            raise SystemExit("instrucción no soportada 0x%02x en 0x%x" % (o, pc))
+    return ops
+
+
+def patch_files(bank):
+    """Índice de parche del BNKl (lo que guarda SAMPLEENTRY) → índice de muestra de abk.patches (archivo _NN.wav).
+    La tabla de parches está en BNKl+0x14 (entrada 0 vacía); cada entrada es relativa a su propia posición."""
+    sfx = struct.unpack_from("<I", bank, 0x20)[0]
+    n = struct.unpack_from("<H", bank, sfx + 6)[0]
+    pts = []
+    for k in range(n):
+        o = sfx + 0x14 + 4 * k
+        rel = struct.unpack_from("<I", bank, o)[0]
+        pts.append(o + rel if rel else None)
+    order = sorted(x for x in pts if x)
+    return [order.index(x) if x else -1 for x in pts]
+
+
+class AemsModule:
+    def __init__(self, name):
+        self.name = name
+        self.bank = open(find_abk(name), "rb").read()
+        modoff = struct.unpack_from("<i", self.bank, 0x1C)[0]
+        self.pcode, self.pdata, self.dsize = struct.unpack_from("<iii", self.bank, modoff + 0x28)
+        self.mem = bytearray(self.bank[self.pdata:self.pdata + self.dsize]) + bytearray(64)
+        self.ops = decode_module(self.bank, self.pcode)
+        self.players = {}
+        self.time = 0.0
+
+    # memoria de la instancia
+    def i32(self, a):
+        return struct.unpack_from("<i", self.mem, a)[0]
+
+    def u8(self, a):
+        return self.mem[a]
+
+    def s8(self, a):
+        return struct.unpack_from("<b", self.mem, a)[0]
+
+    def f32(self, a):
+        return struct.unpack_from("<f", self.mem, a)[0]
+
+    def w32(self, a, v):
+        struct.pack_into("<i", self.mem, a, int(v) & 0xFFFFFFFF if v >= 0 else int(v))
+
+    def wf(self, a, v):
+        struct.pack_into("<f", self.mem, a, v)
+
+    def w8(self, a, v):
+        struct.pack_into("<b", self.mem, a, ((int(v) + 128) & 0xFF) - 128)  # (signed char) como en C
+
+    # memoria del banco (tablas, grupos de muestras)
+    def b32(self, a):
+        return struct.unpack_from("<i", self.bank, a)[0]
+
+    def class_base(self):
+        return 0x18 + 0x14 + 0x14  # ClassDataState en instancia+0x14, outputs.value[] en +0x14
+
+    def set_class(self, values):
+        for i, v in enumerate(values):
+            self.w32(self.class_base() + 4 * i, v)
+
+    # ---------------- primitivas (saems.c)
+    def p_table(self, s):
+        inp = self.i32(s + 0xC)
+        if inp != self.i32(s + 4):
+            t = self.i32(s)
+            self.w32(s + 4, inp)
+            size = self.bank[t]
+            n = struct.unpack_from("<H", self.bank, t + 2)[0]
+            mn, mx = struct.unpack_from("<ii", self.bank, t + 4)
+            res = struct.unpack_from("<f", self.bank, t + 0xC)[0]
+            fmt = {2: "<h", 1: "<b"}.get(size, "<i")
+            sz = {2: 2, 1: 1}.get(size, 4)
+            ent = lambda k: struct.unpack_from(fmt, self.bank, t + 0x10 + k * sz)[0]  # noqa: E731
+            ia = min(max(inp, mn), mx) - mn
+            if res == 1.0:
+                out = ent(ia)
+            else:
+                fi = ia * res
+                ia = int(fi)
+                fr = fi - ia
+                ib = min(ia + 1, n - 1)
+                ea, eb = ent(ia), ent(ib)
+                out = ftoi(fr * (eb - ea) + ea)
+            self.w32(s + 8, out)
+        return self.i32(s + 8)
+
+    def p_scale2(self, s):
+        return ftoi(float(self.i32(s + 4)) * float(self.i32(s + 8)) * self.f32(s))
+
+    def p_scale(self, s):
+        n = self.u8(s)
+        out = float(self.i32(s + 8))
+        for i in range(1, n):
+            out *= self.i32(s + 8 + 4 * i)
+        return ftoi(out * self.f32(s + 4))
+
+    def p_add(self, s):
+        n = self.u8(s)
+        return sum(self.i32(s + 4 + 4 * i) for i in range(n))
+
+    def p_addmax(self, s):
+        n = self.u8(s)
+        out = sum(self.i32(s + 8 + 4 * i) for i in range(n))
+        return min(out, self.i32(s + 4))
+
+    def p_subtractmin(self, s):
+        return max(self.i32(s + 4) - self.i32(s + 8), self.i32(s))
+
+    def p_mux(self, s):
+        c = self.i32(s + 4)
+        if c <= 0 or c > self.u8(s):
+            return 0
+        return self.i32(s + 4 + 4 * c)
+
+    def p_ramp(self, s):
+        cur, delta, ptgt, pdur = self.f32(s), self.f32(s + 4), self.i32(s + 8), self.i32(s + 0xC)
+        dur, scale, tgt = self.i32(s + 0x10), self.i32(s + 0x14), self.i32(s + 0x18)
+        if tgt == cur:
+            return tgt
+        if tgt != ptgt or dur != pdur:
+            self.w32(s + 8, tgt)
+            self.w32(s + 0xC, dur)
+            if dur <= 0:
+                self.wf(s, float(tgt))
+                return tgt
+            delta = (tgt - cur) * TIMER_PERIOD / dur * 0.00024414063
+            self.wf(s + 4, delta)
+        cur += delta * scale
+        if delta >= 0:
+            cur = min(cur, tgt)
+        else:
+            cur = max(cur, tgt)
+        self.wf(s, cur)
+        return ftoi(cur)
+
+    def p_rangetrig(self, s):
+        inp = self.i32(s + 0x14)
+        tg, tl, rg, rl = (self.i32(s + 4 * i) for i in range(4))
+        if tg <= inp <= tl:
+            if self.s8(s + 0x10) == 0:
+                self.w8(s + 0x10, 1)
+                self.w8(s + 0x11, 1)
+                return 1
+        elif rg <= inp <= rl:
+            self.w8(s + 0x10, 0)
+        self.w8(s + 0x11, 0)
+        return 0
+
+    def p_delaytrig(self, s):
+        if self.i32(s + 8) != 0:
+            self.wf(s, 0.0)
+        cur = self.f32(s)
+        if cur >= 0:
+            if cur >= self.i32(s + 0xC):
+                self.w8(s + 4, 1)
+                self.wf(s, -1.0)
+                return 1
+            self.wf(s, cur + TIMER_PERIOD)
+        self.w8(s + 4, 0)
+        return 0
+
+    def p_stategen(self, s):
+        off = struct.unpack_from("<H", self.mem, s)[0]
+        n = self.u8(s + 2)
+        for i in range(n):
+            if self.i32(s + off + 4 * i) != 0:
+                self.w32(s + 4, self.i32(s + 8 + 4 * i))
+                break
+        return self.i32(s + 4)
+
+    def p_envelope(self, s):
+        off = struct.unpack_from("<H", self.mem, s)[0]
+        ctl = self.i32(s + off)
+        prev = self.s8(s + 2)
+        curseg = self.u8(s + 3)
+        nseg = self.u8(s + 0x10)
+        rel = struct.unpack_from("<h", self.mem, s + 0x12)[0]
+
+        def prog(seg):
+            dur = self.f32(s + 0x18 + 8 * seg)
+            tgt = self.f32(s + 0x1C + 8 * seg)
+            self.wf(s + 4, dur)
+            self.wf(s + 8, (tgt - self.f32(s + 0xC)) / dur * TIMER_PERIOD if dur else 0.0)
+
+        if ctl == 1 and prev == 0:
+            self.wf(s + 0xC, self.f32(s + 0x14))
+            self.mem[s + 3] = 0
+            prog(0)
+        elif ctl == 3 and prev != 3 and curseg < rel:
+            self.mem[s + 3] = rel
+            prog(rel)
+        elif ctl in (1, 3) and curseg < nseg:
+            rem = self.f32(s + 4) - TIMER_PERIOD
+            self.wf(s + 4, rem)
+            if rem <= 0:
+                self.wf(s + 0xC, self.f32(s + 0x1C + 8 * curseg))
+                curseg += 1
+                self.mem[s + 3] = curseg
+                if curseg < nseg:
+                    prog(curseg)
+                else:
+                    self.wf(s + 0xC, 0.0)
+            else:
+                self.wf(s + 0xC, self.f32(s + 0xC) + self.f32(s + 8))
+        elif ctl != 2:
+            self.wf(s + 0xC, 0.0)
+        self.w8(s + 2, ctl)
+        return ftoi(self.f32(s + 0xC))
+
+    def p_oscillator(self, s):
+        period, amp = self.i32(s + 8), self.i32(s + 0xC)
+        if period <= 0:
+            return 0
+        pc = self.f32(s + 4)
+        while pc >= 1.0:
+            pc -= 1.0
+        wf = self.u8(s)
+        if wf == 0:
+            out = 65536 * math.sin(2 * math.pi * ftoi(pc * 1024) / 1024) * amp / 65536.0  # iSNDsin: 1024 = una vuelta
+        elif wf == 1:
+            out = amp if pc >= 0.5 else 0.0
+        elif wf == 2:
+            out = pc * amp
+        else:
+            out = pc * 2 * amp if pc < 0.5 else (1 - pc) * 2 * amp
+        self.wf(s + 4, pc + TIMER_PERIOD / period)
+        return ftoi(out)
+
+    def p_player(self, s):
+        p = self.players.setdefault(s, Player(s))
+        ctl = min(max(self.i32(s + 0x18), 0), 2)
+        n = self.u8(s + 0xE)
+        for i in range(n):
+            typ = self.u8(s + 0x1C + 12 * i)
+            p.inputs[typ] = self.i32(s + 0x1C + 12 * i + 8)
+        p.pitch = p.inputs.get(0, 0x1000)
+        p.vol = p.inputs.get(2, 0x7FFF)
+        if ctl != p.prev:
+            if ctl == 0 and p.playing >= 0:
+                p.events.append((self.time, "stop"))
+                p.playing = -1
+            elif ctl == 1 and p.playing < 0:
+                sg = self.i32(s + 4)
+                ne = self.b32(sg)
+                sel = min(max(self.i32(s + 0x14), 0), ne - 1)
+                entry_off = struct.unpack_from("<i", self.bank, sg + 4 + 12 * sel + 4)[0]
+                p.playing = sel
+                p.events.append((self.time, f"play sel {sel} (offset 0x{entry_off:x})"))
+            elif ctl == 2:
+                p.events.append((self.time, "pause"))
+            p.prev = ctl
+        return 1 if (ctl == 1 and p.playing >= 0) else 0
+
+    PRIMS = {"updatetable": "p_table", "updatescale2": "p_scale2", "updatescale": "p_scale", "updateadd": "p_add",
+             "updateaddmax": "p_addmax", "updatesubtractmin": "p_subtractmin", "updatemux": "p_mux",
+             "updateramp": "p_ramp", "updaterangetrig": "p_rangetrig", "updatedelaytrig": "p_delaytrig",
+             "updatestategen": "p_stategen", "updateenvelope": "p_envelope", "updateoscillator": "p_oscillator",
+             "updateplayer": "p_player"}
+
+    def tick(self):
+        eax = 0
+        for op in self.ops:
+            if op[0] == "load":
+                eax = self.i32(op[1])
+            elif op[0] == "addm":
+                eax += self.i32(op[1])
+            elif op[0] == "store":
+                self.w32(op[1], eax)
+            elif op[1] == "UpdateClassData":
+                eax = self.i32(op[2] + 0x14)
+            elif op[1] in ("UpdateClassDestructor", "updatedestroy"):
+                eax = 0
+            else:
+                eax = getattr(self, self.PRIMS[op[1]])(op[2])
+        self.time += TIMER_PERIOD
+
+    # ---------------- exportación para el addon (.csx: AemsRuntime en MWAems.csx)
+    def export(self):
+        """Programa + memoria inicial + nodos con sus campos tipados (floats y bytes que .csx no puede sacar de la
+        memoria cruda: no hay BitConverter)."""
+        mem = bytes(self.mem[:len(self.mem) - len(self.mem) % 4])
+        words = list(struct.unpack_from("<%di" % (len(mem) // 4), mem))
+        files = patch_files(self.bank)
+        nodes, prog = [], []
+
+        def u8(x):
+            return self.mem[x]
+
+        def u16(x):
+            return struct.unpack_from("<H", self.mem, x)[0]
+
+        def s16(x):
+            return struct.unpack_from("<h", self.mem, x)[0]
+
+        f32, i32, s8 = self.f32, self.i32, self.s8
+        for op in self.ops:
+            if op[0] in ("load", "addm", "store"):
+                if op[1] % 4:
+                    raise SystemExit("acceso desalineado 0x%x" % op[1])
+                prog.append([{"load": 0, "addm": 1, "store": 2}[op[0]], op[1] // 4])
+                continue
+            name, s = op[1], op[2]
+            if name not in self.PRIMS and name not in ("UpdateClassData", "UpdateClassDestructor", "updatedestroy"):
+                raise SystemExit("primitiva sin portar: " + name)
+            t = name.replace("update", "").replace("Update", "").lower()
+            n = {"Type": t, "Addr": s}
+            if t == "table":
+                tb = i32(s)
+                size = self.bank[tb]
+                cnt = struct.unpack_from("<H", self.bank, tb + 2)[0]
+                fmt, sz = {2: ("<h", 2), 1: ("<b", 1)}.get(size, ("<i", 4))
+                n.update(Min=struct.unpack_from("<i", self.bank, tb + 4)[0], Max=struct.unpack_from("<i", self.bank, tb + 8)[0],
+                         F=struct.unpack_from("<f", self.bank, tb + 0xC)[0],
+                         Ints=[struct.unpack_from(fmt, self.bank, tb + 0x10 + k * sz)[0] for k in range(cnt)])
+            elif t == "scale2":
+                n.update(F=f32(s))
+            elif t == "scale":
+                n.update(N=u8(s), F=f32(s + 4))
+            elif t in ("add", "mux"):
+                n.update(N=u8(s))
+            elif t == "addmax":
+                n.update(N=u8(s), I=i32(s + 4))
+            elif t == "subtractmin":
+                n.update(I=i32(s))
+            elif t == "ramp":
+                n.update(F=f32(s), F2=f32(s + 4))
+            elif t == "rangetrig":
+                n.update(Ints=[i32(s + 4 * k) for k in range(4)], B=s8(s + 0x10))
+            elif t == "delaytrig":
+                n.update(F=f32(s))
+            elif t == "stategen":
+                n.update(Off=u16(s), N=u8(s + 2))
+            elif t == "envelope":
+                nseg = u8(s + 0x10)
+                n.update(Off=u16(s), B=s8(s + 2), B2=u8(s + 3), F=f32(s + 4), F2=f32(s + 8), F3=f32(s + 0xC), N=nseg,
+                         I=s16(s + 0x12), F4=f32(s + 0x14),
+                         Floats=[f32(s + 0x18 + 8 * k + j) for k in range(nseg) for j in (0, 4)])
+            elif t == "oscillator":
+                n.update(N=u8(s), F=f32(s + 4))
+            elif t == "player":
+                sg = i32(s + 4)
+                ne = self.b32(sg)
+                n.update(N=u8(s + 0xE), Ints=[u8(s + 0x1C + 12 * k) for k in range(u8(s + 0xE))],
+                         Samples=[files[struct.unpack_from("<i", self.bank, sg + 8 + 12 * k)[0]] for k in range(ne)])
+            nodes.append(n)
+            prog.append([3, len(nodes) - 1])
+        return {"Module": self.name, "Source": "tools/aems_sim.py", "TimerPeriodMs": TIMER_PERIOD,
+                "ClassBase": self.class_base() // 4, "Mem": words, "Program": prog, "Nodes": nodes}
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "export":
+        import json
+        dst = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets", "mw_addon", "sound")
+        for name in sys.argv[2:] or ["CAR_TRANNY"]:
+            d = AemsModule(name).export()
+            out = os.path.join(dst, "aems_%s.json" % name.lower())
+            with open(out, "w", encoding="utf-8") as f:
+                json.dump(d, f, separators=(",", ":"))
+            print("escrito", out, len(d["Program"]), "operaciones,", len(d["Nodes"]), "nodos")
+        return
+    name = sys.argv[1] if len(sys.argv) > 1 else "CAR_TRANNY"
+    car_class = int(sys.argv[2]) if len(sys.argv) > 2 else 66
+    m = AemsModule(name)
+    # CAR_TRANNY(car_class, magnitude, vOL, aZIMUTH, pITCH_OFFSET, LoPass, Wet, Dry, Single_Shot)
+    def run(mag, shot, ms):
+        for _ in range(int(ms / TIMER_PERIOD)):
+            m.set_class([car_class, mag, 0x7FFF, 0, 0, 25000, 0, 0x7FFF, shot])
+            m.tick()
+    print("t(ms) mag shot | jugadores: (sel, pitch, vol)")
+    script = [(0, 0, 500)] + [(mag, 0, 300) for mag in range(0, 1001, 50)] + [(1000, 1, 600), (1000, 0, 1500)]
+    for mag, shot, ms in script:
+        run(mag, shot, ms)
+        ps = " ".join(f"[{hex(a)} sel {p.playing} p {p.pitch} v {p.vol}]" for a, p in sorted(m.players.items()))
+        print(f"{m.time:7.0f} {mag:5d} {shot} | {ps}")
+    for a, p in sorted(m.players.items()):
+        print(hex(a), p.events[:12])
+
+
+if __name__ == "__main__":
+    main()

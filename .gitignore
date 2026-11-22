@@ -5,6 +5,8 @@
 # Ghidra: proyecto y volcado regenerables (tools/ghidra/README.md)
 /re/ghidra_project/
 /re/speed_decomp/
+/re/ghidra_aems/
+/re/aems/
 /re/*.log
 
 # Python

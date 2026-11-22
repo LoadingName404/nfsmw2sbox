@@ -80,6 +80,8 @@ public sealed class MWBodyMotion : Component
 	public float ExtraBodyRoll => _extraBodyAngle.x;
 	public float ExtraBodyPitch => _extraBodyAngle.y;
 	public float ShiftPitchAngle => _shiftPitchAngle;
+	/// <summary>mShifting (1 → 0 al subir, −1 → 0 al bajar). Lo lee MWExhaustFx (tarea 11: llamas de CF_BLOWOFF).</summary>
+	public float Shifting => _shifting;
 	public float EngineTorqueAngle => _engineTorqueAngle;
 	public float EngineVibrationAngle => _engineVibrationAngle;
 	public Vector3 RoadNoise => _roadNoise;

@@ -20,11 +20,12 @@ funciones de `speed.exe` que le sirven.
 | [07_camaras.md](07_camaras.md) | Cámaras de MW (en Sandbox: punto de ojos del asiento, FOV) | 15 (`MWSandboxCar.csx`) |
 | [08_hud.md](08_hud.md) | Velocímetro, tacómetro, marcha, nitro | — |
 | [10_pintura_vinilos.md](10_pintura_vinilos.md) | Pintura y vinilo | 11 (`MWCarModel.csx`) |
-| [11_efectos_auto.md](11_efectos_auto.md) | Faros, luces, llamas del escape | 10 |
+| [11_efectos_auto.md](11_efectos_auto.md) | Flares de luces, llamas (nitro y cambios), rastro con nitro | 10 |
 | [12_mas_autos.md](12_mas_autos.md) | Conversión de todos los autos (un `.sent` por auto) | todas (conviene al final) |
 | [13_mandos.md](13_mandos.md) | Gamepad y vibración (entrada por `ClientInput` del asiento) | 07, 15 |
 | [14_suspension.md](14_suspension.md) | Suspensión: física vs PC y movimiento visual de la carrocería | 04 (`Probe`), 10/11 (`MWCarModel.csx`) |
 | [15_addon_sandbox.md](15_addon_sandbox.md) | El addon: entidad, asiento, red, cámara, publicación | 01, 02, 05, 07 |
+| [16_modelado.md](16_modelado.md) | Errores del modelo: conductor, transparencias, luces, reversa | 10, 11 (`MWCarModel.csx`), 15 (asiento) |
 
 Descartadas: speedbreaker (s&box es multijugador) y pista de prueba (el usuario tiene su circuito).
 

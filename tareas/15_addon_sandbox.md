@@ -62,9 +62,13 @@ La publicación normal del `.sent` (botón del inspector o lote) **no sube los `
 solo sube el grafo de dependencias compiladas del asset; las reglas `Resources` del `.sent` no se usan, y el
 compilador del prefab no registra como referencias ni los `ScriptResource` ni las `.png`. Por eso
 `tools/sbox/publish_sent_with_scripts.cs` arma la publicación como el editor (`ProjectPublisher.FromAsset`) y le
-agrega con `AddFile` todos los `.csx` (`code/`, `mw_addon/data/`) y las `.png` de `mw/textures/fx`. Por defecto es
-prueba en seco (101 archivos, 3,6 MB); `Publicar = true` sube. **Solo el usuario publica.** Probado el 2026-11-20:
-el juego carga los `.csx` que vienen en el paquete del `.sent`.
+agrega con `AddFile` todos los `.csx` (`code/`, `mw_addon/data/`) y **todo lo que lista `MWAddonFiles` en el prefab**
+(scripts, materiales, texturas de partículas y del HUD, sonidos), compilado si tiene versión compilada o tal cual
+(`.png`, `.csx`). Para que algo nuevo que el código carga por ruta llegue al juego basta con agregarlo a las listas
+de `make_addon_data.py` y correrlo; la herramienta no se toca. Por defecto es prueba en seco (2026-11-20: 249
+archivos, 7 MB; avisa si falta un archivo listado); `Publicar = true` sube. **Solo el usuario publica.** Probado el
+2026-11-20: el juego carga los `.csx` que vienen en el paquete del `.sent`. (Antes solo agregaba `mw/textures/fx`, por
+eso el HUD no salía en el juego.)
 
 Antes de publicar: `sync_addon.py` → `make_mwm_json.py` → `make_engine_loops.py` → `make_addon_data.py`, abrir el
 addon en el editor, prueba en seco, y recién ahí `Publicar = true`.

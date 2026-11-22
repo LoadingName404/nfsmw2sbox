@@ -63,7 +63,7 @@
         "__enabled": true,
         "Flags": 0,
         "FxFile": "data/fx/tirefx_bmwm3gtre46.json",
-        "MaxSkidSets": 80,
+        "MaxSkidSets": 128,
         "OnComponentDestroy": null,
         "OnComponentDisabled": null,
         "OnComponentEnabled": null,
@@ -127,6 +127,56 @@
         "DataRes": "mw_addon/data/data_render_bodymotion_bmwm3gtre46.csx"
       },
       {
+        "__type": "MWCarLights",
+        "__guid": "535fcbcf-6aa9-4421-b9ff-1749c917017f",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "d7f5fbd2-3cb2-44ac-a6ec-bd0fd7d9ea9f",
+          "go": "9f89344e-befb-4f88-ac25-b8e3b071f5af",
+          "component_type": "MWVehicle"
+        },
+        "CarModel": {
+          "_type": "component",
+          "component_id": "76f69574-4c22-45fb-87aa-7774fbb41e77",
+          "go": "9f89344e-befb-4f88-ac25-b8e3b071f5af",
+          "component_type": "MWCarModel"
+        },
+        "ChaseCamera": {
+          "_type": "component",
+          "component_id": "49998f68-aca5-4bb7-9bab-632cfab44597",
+          "go": "3be04950-7598-4776-92ec-06d85034ef9f",
+          "component_type": "MWChaseCamera"
+        },
+        "FxFile": "data/fx/carfx_bmwm3gtre46.json",
+        "ModelFile": "mw/cars/bmwm3gtre46/bmwm3gtre46.json",
+        "FxData": "mw_addon/data/data_fx_carfx_bmwm3gtre46.csx",
+        "ModelData": "mw_addon/data/mw_cars_bmwm3gtre46_bmwm3gtre46.csx"
+      },
+      {
+        "__type": "MWExhaustFx",
+        "__guid": "901f8f1d-b056-4a14-8498-3762b8fa4f1b",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "d7f5fbd2-3cb2-44ac-a6ec-bd0fd7d9ea9f",
+          "go": "9f89344e-befb-4f88-ac25-b8e3b071f5af",
+          "component_type": "MWVehicle"
+        },
+        "CarModel": {
+          "_type": "component",
+          "component_id": "76f69574-4c22-45fb-87aa-7774fbb41e77",
+          "go": "9f89344e-befb-4f88-ac25-b8e3b071f5af",
+          "component_type": "MWCarModel"
+        },
+        "FxFile": "data/fx/carfx_bmwm3gtre46.json",
+        "ModelFile": "mw/cars/bmwm3gtre46/bmwm3gtre46.json",
+        "FxData": "mw_addon/data/data_fx_carfx_bmwm3gtre46.csx",
+        "ModelData": "mw_addon/data/mw_cars_bmwm3gtre46_bmwm3gtre46.csx"
+      },
+      {
         "__type": "Sandbox.BaseChair",
         "__guid": "5a6510ef-fcf3-445a-9f4a-f2ec1894fa1d",
         "__enabled": true,
@@ -176,7 +226,8 @@
         "EngineUpgradeLevel": 0,
         "RedlineDuck": false,
         "SoundData": "mw_addon/data/mw_addon_sound_sound_bmwm3gtre46.csx",
-        "MixMapData": "mw_addon/data/mw_addon_sound_mixmap.csx"
+        "MixMapData": "mw_addon/data/mw_addon_sound_mixmap.csx",
+        "TrannyModuleData": "mw_addon/data/mw_addon_sound_aems_car_tranny.csx"
       },
       {
         "__type": "MWAddonFiles",
@@ -184,19 +235,23 @@
         "__enabled": true,
         "Flags": 0,
         "Scripts": [
+          "code/carfxdata.csx",
           "code/carspec.csx",
           "code/controls.csx",
           "code/engineracer.csx",
           "code/mwaddonfiles.csx",
+          "code/mwaems.csx",
           "code/mwbody.csx",
           "code/mwbodymotion.csx",
           "code/mwcameradata.csx",
+          "code/mwcarlights.csx",
           "code/mwcarmodel.csx",
           "code/mwcarsfx.csx",
           "code/mwcarsound.csx",
           "code/mwchasecamera.csx",
           "code/mwcubic.csx",
           "code/mwdata.csx",
+          "code/mwexhaustfx.csx",
           "code/mwhud.csx",
           "code/mwmath.csx",
           "code/mwmixer.csx",
@@ -215,10 +270,12 @@
           "code/tirefxdata.csx",
           "mw_addon/data/data_camera_camera_bmwm3gtre46.csx",
           "mw_addon/data/data_cars_bmwm3gtre46.csx",
+          "mw_addon/data/data_fx_carfx_bmwm3gtre46.csx",
           "mw_addon/data/data_fx_tirefx_bmwm3gtre46.csx",
           "mw_addon/data/data_hud_hud_singlerace.csx",
           "mw_addon/data/data_render_bodymotion_bmwm3gtre46.csx",
           "mw_addon/data/mw_addon_bmwm3gtre46_mwm.csx",
+          "mw_addon/data/mw_addon_sound_aems_car_tranny.csx",
           "mw_addon/data/mw_addon_sound_mixmap.csx",
           "mw_addon/data/mw_addon_sound_sound_bmwm3gtre46.csx",
           "mw_addon/data/mw_cars_bmwm3gtre46_bmwm3gtre46.csx"
@@ -247,9 +304,15 @@
         ],
         "Textures": [
           "mw/textures/fx/emitter_system_texture_.png",
+          "mw/textures/fx/flare_headlightflareinner.png",
+          "mw/textures/fx/flare_headlightflareouter.png",
+          "mw/textures/fx/flare_headlightglow.png",
+          "mw/textures/fx/fx_fire02_additive.png",
           "mw/textures/fx/fx_glow01_additive.png",
           "mw/textures/fx/fx_leaf01_blend_anim.png",
           "mw/textures/fx/fx_smk01_blend.png",
+          "mw/textures/fx/fx_smk03_blend.png",
+          "mw/textures/fx/fx_smk05_blend.png",
           "mw/textures/fx/fx_smk06_blend.png",
           "mw/textures/fx/fx_spark02_additive.png",
           "mw/textures/fx/fx_spark03_additive.png",
@@ -405,6 +468,7 @@
           "mw_addon/sound/sweeteners/swtn_car_66_mb_00.wav",
           "mw_addon/sound/sweeteners/swtn_car_66_mb_01.wav",
           "mw_addon/sound/tranny/car_tranny_00.wav",
+          "mw_addon/sound/tranny/car_tranny_01.wav",
           "mw_addon/sound/wind/wind_00_mb_00.wav",
           "mw_addon/sound/wind/wind_00_mb_01.wav",
           "mw_addon/sound/wind/wind_00_mb_02.wav",

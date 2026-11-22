@@ -23,6 +23,9 @@ public sealed class MWCarSound : Component
 	[Property] public ScriptResource SoundData { get; set; }
 	[Property] public string MixMapFile { get; set; } = "mw_addon/sound/mixmap.json";
 	[Property] public ScriptResource MixMapData { get; set; }
+	/// <summary>Módulo AEMS CAR_TRANNY exportado por tools/aems_sim.py.</summary>
+	[Property] public string TrannyModuleFile { get; set; } = "mw_addon/sound/aems_car_tranny.json";
+	[Property] public ScriptResource TrannyModuleData { get; set; }
 	[Property, Range( 0, 2 )] public float Volume { get; set; } = 1f;
 	/// <summary>Usa el mezclador dinámico del juego. Sin él, sus salidas valen VOL 0x7FFF, PITCH 0x1000.</summary>
 	[Property] public bool UseMixer { get; set; } = true;
@@ -128,7 +131,7 @@ public sealed class MWCarSound : Component
 		Skids = new CarSfxSkids( this );
 		RoadNoise = new CarSfxRoadNoise( this );
 		Wind = new CarSfxWind( this );
-		Tranny = new CarSfxTranny( this );
+		Tranny = new CarSfxTranny( this, Json.Deserialize<AemsModuleData>( MWData.Text( TrannyModuleData, TrannyModuleFile ) ) );
 	}
 
 	void CreateMixer()

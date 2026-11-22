@@ -60,6 +60,8 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 	public int CurrentPov => _povUsed;
 	public bool IsOutsidePov => IsOutside( _povUsed );
 	public bool IsLookingBack => _lookBack;
+	/// <summary>RenderCarPOV falso: el auto propio no se dibuja (tarea 11: tampoco sus flares, VehicleRenderConn::RenderFlares).</summary>
+	public bool HidingCar => _hidingCar;
 	public float FovDegrees { get; private set; }
 
 	MWCameraData _data;

@@ -63,8 +63,11 @@ No reescribir `Ginsu.cs` ni `MWResampler.cs` salvo bugs.
 - [x] Nitro — `MWNitrousSound` (arranque/loop/cola deducidos de la forma de las muestras; purge aproximado).
 - [x] Viento / rodadura — `MWWindSound` (capas supuestas), `MWRoadNoiseSound` (port completo de GenerateRoadNoise;
   siempre asfalto hasta que SimSurface tenga nombre).
-- [x] Silbido de la caja recta (pedido del usuario, fuera de la lista original) — `MWTrannySound` (CAR_TRANNY).
-  Muestra 0 = la del M3 (confirmado de oído por el usuario, 2026-11-17). Falta afinar el pitch (Magnitude/600 supuesto).
+- [x] Silbido de la caja recta (pedido del usuario, fuera de la lista original) — en el addon (2026-11-21) corre el
+  **módulo CAR_TRANNY real** (`tools/aems_sim.py` + `MWAems.csx`): las dos muestras mezcladas según la velocidad,
+  pitch 1,0 a ~60 km/h y 1,47 a 200 km/h, y durante el cambio una caída de ~3 dB con temblor (no silencio). Lo de antes
+  (muestra 0 sola, pitch = Magnitude/600, silencio de 60 ms en el cambio) eran suposiciones. `MWTrannySound.cs` de
+  `nfsmw_handling` quedó con la versión vieja. Falta que el usuario lo escuche (`previews/sonido/caja_*.wav`).
 - [ ] Capa AEMS — investigada, no portada: ver BITACORA "Dudas abiertas" 5. Los parámetros AEMSMix_*/AEMSVol están en el JSON y su
   mezcla sería la misma de `UpdateDualMixEng` (ya portada para GINSU), pero falta saber qué muestra y pitch elige el módulo x86 para cada RPM.
 - [~] Chirrido real — `MWSkidSound` reescrito: entradas de CARSFX_Skids/SFXCTL_Wheel exactas; el módulo FX_SKID
@@ -77,8 +80,9 @@ No reescribir `Ginsu.cs` ni `MWResampler.cs` salvo bugs.
   Aproximaciones en BITACORA "Dudas abiertas" 5. `UseMixer` en MWEngineSound lo apaga para comparar.
   Validado contra el juego real con `tools/mw_live.py` + `MWMixReplay` (2026-11-18): maestros del auto ≈0,6 dB de error medio.
   Verificado contra el código de PC (Ghidra): corregida la interpolación de GetCurveOutput (`& 0x1E`), reverb y bASin
-  desde tablas del exe. Pendiente: los módulos AEMS (código x86 dentro de cada .abk: FX_WIND, FX_SKID, FX_NITROUS,
-  CAR_TRANNY, FX_TURBO_01, CAR_WHINE, CAR_SWTN, FX_SHIFTING_01) no están en speed.exe; hay que extraerlos y decompilarlos aparte.
+  desde tablas del exe. Módulos AEMS (código x86 dentro de cada .abk): `tools/aems_sim.py` los decodifica y emula, y `MWAems.csx`
+  los corre en el addon. Hecho CAR_TRANNY; faltan FX_WIND, FX_SKID, FX_NITROUS, FX_TURBO_01, CAR_WHINE, CAR_SWTN,
+  FX_SHIFTING_01 y la capa AEMS del motor.
 - [x] Addon .csx (2026-11-20) — `MWCarSound` + `MWSfxCtl`/`MWSndUtil`/`MWMixShape`/`MWMixMap`/`MWMixer`/`MWCarSfx` (.csx);
   probado en Play por script (valores de controladores, mezclador, cambios, nitro, derrape). Falta que el usuario lo
   escuche manejando y lo compare con el juego; WAV del motor del addon en `previews/sonido/addon_motor_*.wav`.

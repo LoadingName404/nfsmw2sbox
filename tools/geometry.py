@@ -11,6 +11,8 @@ Por pieza ("solid", chunk 0x80134010):
        +0x5C nº de índices.
   0x00134B03 índices u16 (lista de triángulos), tras 8 bytes de relleno 0x11.
   0x00134B01 vértices de 36 bytes: pos(3f) normal(3f) color(u32 BGRA) uv(2f), tras 4 de relleno.
+  0x0013401A marcadores de posición (ePositionMarker, 0x50 bytes, tras relleno 0x11): u32 hash del nombre
+       (bStringHash), i32, 2 floats, bMatrix4 (filas v0..v3; v3 = posición). Luces, escapes, etc. (tarea 11).
 
 Uso: python geometry.py <GEOMETRY.BIN> [regex]
 """
@@ -45,6 +47,7 @@ class Solid:
         self.verts = []         # (pos, normal, color, uv)
         self.indices = []
         self.pivot = None       # 4x4
+        self.markers = []       # (hash, matriz 16 floats) de ePositionMarker
         self.bbox = None
 
     def __repr__(self):
@@ -83,6 +86,13 @@ def read(path):
         sh = next(pack.find(0x00134013), None)
         if sh:
             s.shaders = [struct.unpack_from("<I", buf, sh.data_offset + i * 8)[0] for i in range(sh.size // 8)]
+
+        mk = next(pack.find(0x0013401A), None)
+        if mk:
+            mo = _data_start(buf, mk)
+            for i in range((mk.data_offset + mk.size - mo) // 0x50):
+                b = mo + i * 0x50
+                s.markers.append((struct.unpack_from("<I", buf, b)[0], struct.unpack_from("<16f", buf, b + 16)))
 
         groups = next(pack.find(0x00134B02), None)
         faces = next(pack.find(0x00134B03), None)

@@ -824,33 +824,32 @@ public sealed class CarSfxSkids
 
 /// <summary>
 /// Silbido de la caja recta (CAR_TRANNY en CARSFX_GinsuEngine): solo autos con engineaudio.Tranny (el del M3 GTR).
-/// El juego pasa Magnitude = |v| m/s · 15, VOL = salida 3 del mezclador del motor y Single_Shot durante el cambio.
-/// APROXIMACIÓN (módulo CAR_TRANNY): muestra 0 (la del M3, confirmada de oído), pitch = Magnitude / 600, volumen sube con
-/// el pitch hasta 1, y durante el cambio se apaga en 60 ms.
+/// Entradas como SetEngineParams de PC (004ee3e0): car_class = CarID, Magnitude = velocidad hacia adelante (m/s) · 15
+/// (0..10000), VOL = salida 3 del mezclador del motor, AZIMUTH = salida 0, PITCH_OFFSET = salida 4 (multiplicador de
+/// pitch, 4096 = neutro), LoPass = salida 5, seco/húmedo AEMS de SFXCTL_Tunnel y Single_Shot = 1 mientras
+/// SFXCTL_Shifting está activo. El módulo CAR_TRANNY (x86 del .abk) corre tal cual en <see cref="AemsRuntime"/>
+/// (tools/aems_sim.py): mezcla las dos muestras del banco según la velocidad y con Single_Shot hace una caída con
+/// oscilación de ~1,5 s (no silencia).
 /// </summary>
 public sealed class CarSfxTranny
 {
-	public int SampleIndex = 0;
-	public float MagnitudeAtPitch1 = 600f;
-	public float ShiftFadeMs = 60f;
 	const float TRANNY_SCALER = 15f;
 
 	MWCarSound _c;
-	SndVoice _voice = new SndVoice();
+	AemsRuntime _aems;
 	bool _enabled;
-	float _shiftGain = 1f;
 
 	public int Magnitude { get; private set; }
 	public bool IsEnabledForCar => _enabled;
 	public int DMixVol { get; private set; }
+	public AemsRuntime Module => _aems;
 
-	public CarSfxTranny( MWCarSound c )
+	public CarSfxTranny( MWCarSound c, AemsModuleData module )
 	{
 		_c = c;
-		_enabled = c.Data.P( "Tranny", 0f ) != 0f && c.Data.Tranny != null && c.Data.Tranny.Count > 0;
+		_enabled = c.Data.P( "Tranny", 0f ) != 0f && c.Data.Tranny != null && c.Data.Tranny.Count > 0 && module != null;
 		if ( !_enabled ) return;
-		c.AddVoice( _voice );
-		_voice.Play( MWCarSound.At( c.Data.Tranny, Math.Clamp( SampleIndex, 0, c.Data.Tranny.Count - 1 ) ), 0f, 1f );
+		_aems = new AemsRuntime( module, c.Data.Tranny, c );
 	}
 
 	public void UpdateParams( float t ) { }
@@ -858,17 +857,18 @@ public sealed class CarSfxTranny
 	public void ProcessUpdate( float t )
 	{
 		if ( !_enabled ) return;
-		float speed = _c.Vehicle.Context.AbsoluteSpeed;
-		Magnitude = Math.Clamp( (int)(speed * TRANNY_SCALER), 0, 10000 );
-
-		bool singleShot = _c.ShiftingCtl.IsActive;
-		float step = ShiftFadeMs > 0f ? t * 1000f / ShiftFadeMs : 1f;
-		_shiftGain = Math.Clamp( _shiftGain + (singleShot ? -step : step), 0f, 1f );
-
-		float pitch = Magnitude / MathF.Max( MagnitudeAtPitch1, 1f );
-		DMixVol = _c.GetDMixOutput( _c.GinsuSfxObj, 3, NFSMixMap.DMX_VOL );
-		float pitchOffset = _c.GetDMixOutput( _c.GinsuSfxObj, 4, NFSMixMap.DMX_PITCH ) / 4096f;
-		_voice.Pitch = Math.Clamp( pitch * pitchOffset, 0.05f, 2f ); // SetPitch de AEMS: 0..0x1FFF (= 0..2)
-		_voice.Volume = SndMath.Vol( DMixVol ) * MathF.Min( pitch, 1f ) * _shiftGain;
+		int obj = _c.GinsuSfxObj;
+		Magnitude = Math.Clamp( (int)(_c.Vehicle.Context.Speed * TRANNY_SCALER), 0, 10000 ); // GetForwardSpeed
+		DMixVol = _c.GetDMixOutput( obj, 3, NFSMixMap.DMX_VOL );
+		_aems.SetClass( 0, Math.Clamp( (int)_c.Data.P( "CarID", 0f ), 0, 60 ) );
+		_aems.SetClass( 1, Magnitude );
+		_aems.SetClass( 2, Math.Clamp( DMixVol, 0, 0x8013 ) );
+		_aems.SetClass( 3, Math.Clamp( _c.GetDMixOutput( obj, 0, NFSMixMap.DMX_AZIM ), 0, 0x10000 ) );
+		_aems.SetClass( 4, Math.Clamp( _c.GetDMixOutput( obj, 4, NFSMixMap.DMX_PITCH ), -0x3FFF, 0x3FFF ) );
+		_aems.SetClass( 5, Math.Clamp( _c.GetDMixOutput( obj, 5, NFSMixMap.DMX_FREQ ), 0, 25000 ) );
+		_aems.SetClass( 6, _c.Mixer != null ? _c.Mixer.AEMSWetVol : 0 );
+		_aems.SetClass( 7, _c.Mixer != null ? _c.Mixer.AEMSDryVol : 0x7FFF );
+		_aems.SetClass( 8, _c.ShiftingCtl.IsActive ? 1 : 0 );
+		_aems.Update( t );
 	}
 }

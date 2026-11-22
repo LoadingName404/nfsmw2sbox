@@ -83,6 +83,11 @@ public sealed class EmitterFx
 	public int RandomRotationDirection { get; set; }
 	public float RotationVariance { get; set; }
 	public float Speed { get; set; }
+	// tarea 11: velocidad en cono/disco (Speed != 0) y velocidad sin girar (EliminateUnnecessaryRandomness)
+	public float SpeedVariance { get; set; }
+	public float SpreadAngle { get; set; }
+	public int SpreadAsDisc { get; set; }
+	public int EliminateUnnecessaryRandomness { get; set; }
 	public int NoKillAtAlpha { get; set; }
 	public int AlphaToKillAt { get; set; }
 	public int MotionLive { get; set; }

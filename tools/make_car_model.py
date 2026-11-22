@@ -115,6 +115,23 @@ def solid_groups(s, matname, mirror=False):
     return [(m, vs, ix) for m, (vs, ix, _) in out.items()]
 
 
+MARKER_NAMES = ["LEFT_HEADLIGHT", "RIGHT_HEADLIGHT", "CENTRE_HEADLIGHT", "LEFT_BRAKELIGHT", "RIGHT_BRAKELIGHT",
+                "CENTRE_BRAKELIGHT", "LEFT_REVERSE", "RIGHT_REVERSE", "EXHAUST", "LEFT_EXHAUST", "RIGHT_EXHAUST",
+                "ENGINE", "COPLIGHTRED", "COPLIGHTBLUE", "COPLIGHTWHITE", "COPLIGHTBRIGHTRED", "COPLIGHTBRIGHTBLUE",
+                "COPLIGHTORANGE"]
+
+
+def markers(solids, CAR):
+    names = {bsh(n): n for n in MARKER_NAMES}
+    out = []
+    for n, s in solids.items():
+        if not (n.startswith(CAR + "_") and n.endswith("_A")):
+            continue
+        for h, m in s.markers:
+            out.append({"Name": names.get(h, "0x%08X" % h), "Hash": h, "Solid": n, "Matrix": list(m)})
+    return out
+
+
 def main():
     assets, car = sys.argv[1], sys.argv[2]
     paint = sys.argv[3] if len(sys.argv) > 3 else "B9BCC2"
@@ -215,6 +232,10 @@ def main():
         "BrakeLightOff": off_mat,
         "BrakeLightOn": on_mat,
         "WheelSpokeCount": ecar.get("WheelSpokeCount", 0),
+        # tarea 11: marcadores de posición (ePositionMarker) de las piezas LOD A, como los recorre
+        # CarRenderInfo::CreateCarLightFlares / GetEmitterPositions. Matrix = bMatrix4 (filas v0..v3, v3 = posición;
+        # ejes del modelo). Luces: LEFT/RIGHT_HEADLIGHT, _BRAKELIGHT, _REVERSE; escapes: EXHAUST, LEFT/RIGHT_EXHAUST.
+        "Markers": markers(solids, CAR),
     }
     with open(os.path.join(outdir, car + ".json"), "w", encoding="utf-8") as f:
         json.dump(info, f, indent=2)
