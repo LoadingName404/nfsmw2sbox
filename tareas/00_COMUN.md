@@ -80,7 +80,7 @@ tipo (`MWHudElement e`) o pasar a una variable `string`.
 `ResourceLibrary`; `System.IO.Path`, `BinaryReader`, `MemoryStream`, `BitConverter`, `Stream.Read` (no se leen
 binarios: pasar los datos a JSON); `System.Text`; `System.Diagnostics` (sin `Stopwatch`); `LinkedList`. Los enums
 anidados de tipos que no están (p. ej. `SceneLineObject.FaceMode` de `LineRenderer`) tampoco se pueden nombrar.
-`HudPainter` (`CameraComponent.Hud`): ni nombrar el tipo ni usarlo en línea. `System.Globalization` (`CultureInfo`):
+`SceneObject.Tags` (`SceneObjectTags`, interno: `Add`/`Remove` fallan al ejecutarse; para ocultar algo en una cámara, etiquetar el `GameObject` y usar `CameraComponent.RenderExcludeTags`). Ojo: `ModelRenderer.RenderType = Off` no oculta el modelo, solo apaga su sombra. `HudPainter` (`CameraComponent.Hud`): ni nombrar el tipo ni usarlo en línea. `PhysicsBodyType` (para saber si un cuerpo es dinámico, mirar el `Rigidbody` del objeto: `MotionEnabled`). `System.Globalization` (`CultureInfo`):
 para pasar números a CSS usar `ToString( "0.###" ).Replace( ",", "." )` (Windows en español pone coma).
 
 **Sí funciona:** clases, `enum`, herencia con `virtual`/`override` entre componentes, lambdas y `Func`/`Action`,
@@ -95,6 +95,7 @@ Panel`, estilos con `Style.Set( "prop", "valor" )` (`transform: rotate(..deg)`, 
 `Texture.GetPixels( 0 )` (Color32[]) para leer los píxeles de un PNG; textura dinámica con
 `Texture.Create( w, h, ImageFormat.RGBA8888 ).WithDynamicUsage().Finish()` y `Update( Bitmap )` (`new Bitmap( w, h,
 false )` + `SetPixels( Color[] )`), ver `MWHudMulti`.
+Tarea 05: `Scene.Trace.Sweep( rigidbody, desde, hasta )` (barre las formas del cuerpo), `[Rpc.Broadcast]` y listas de `Action<T>` como oyentes funcionan.
 Flares / sprites sueltos (tarea 11, `MWCarLights`): un `ParticleEffect` + `ParticleSpriteRenderer` (`Additive = true`,
 `Lighting = false`, `DepthFeather = 0`) con `Emit`/`Terminate` cada cuadro sirve como "quad que mira a la cámara"; el
 modo aditivo del sprite es `SRC_ALPHA, ONE` (`core/shaders/sprite.shader`). `Sprite.FromTexture` respeta la proporción de

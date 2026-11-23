@@ -18,8 +18,9 @@ la misma forma de seguir al auto. Cambio de cámara con una tecla, como en el ju
 Se trabaja en `nfsmw_handling_addon/nfsmw___bmw_m3_gtr/` (código `Assets/code/*.csx`, reglas en `00_COMUN.md` → "Escribir .csx"). Lo que diga abajo de `Code/MW/*.cs` describe la versión anterior en C# compilado (`nfsmw_handling/`), que queda como referencia.
 - `MWChaseCamera.csx` es el port completo. No hay `ICameraModifier`, pero implementa `Local.IPlayerEvents` de
   Sandbox: `OnCameraPostSetup( camera )` corre al final de `Player.ModifyCamera` (la cámara del jugador local) y ahí
-  pisa posición, rotación y **FOV de MW** (con `FovAxis`) y oculta el auto en paragolpes (`RenderType = Off` en sus
-  `ModelRenderer`, salvo el cuerpo del jugador; local, se restaura al salir de esa cámara).
+  pisa posición, rotación y **FOV de MW** (con `FovAxis`) y oculta el auto en paragolpes (etiqueta propia del cliente en el GameObject de cada `ModelRenderer` del auto, salvo el
+  cuerpo del jugador, excluida en la cámara; más `RenderType = Off` para la sombra; se restaura al salir de esa cámara).
+  Corregido 2026-11-22: `RenderType = Off` solo apaga la sombra y el auto se seguía viendo.
 - `MWSandboxCar.csx`: enciende la cámara solo para quien maneja, apaga la mirada del jugador y fija la primera persona
   (Sandbox oculta así el cuerpo, que en tercera persona asoma por el techo; además la tecla C de Sandbox, que cambia
   1.ª/3.ª persona, queda solo para la cámara de MW). Ya no se toca `BaseChair.EyePosition`.
@@ -45,7 +46,8 @@ Multijugador: la cámara es local, solo para quien maneja ese auto (no para los 
 - [x] Capó (POV 1, `bmwm3gtre46_hood`)
 - [x] FOV (camerainfo + nitro +9°, cúbico de 1 s / 0,5 s) y vibración (TerrainVelocityNoise: velocidad, freno, nitro, sobrerrégimen; terreno según CAMERA_NOISE)
 - [x] Tecla de cambio (`View` = C, ScrollDriveCam) y mirar atrás (`Duck` = Ctrl)
-- [ ] Sacudón por choques: falta el temporizador de colisión (tarea 05)
+- [x] Sacudón por choques (2026-11-22): oyente de CDActionDrive FUN_00472460 → temporizadores +0x58/+0x5C/+0x60 → ancla +0xAC → dirección más lenta + `ImpactCurveH`. Choques por `MWVehicle.CollisionListeners` (host) + `[Rpc.Broadcast] CameraCollision`. Probado por script: frente 137 km/h, 20° a 121 km/h, paragolpes. Falta compararlo con el juego.
+- [ ] La cámara de MW no corre si el conductor no es el host (`Target.IsProxy`)
 - [ ] CAMERA_NOISE de la superficie real (tarea 04; hoy `asphalt` = 0)
 - [ ] Inclinarse lejos de autos cercanos (FUN_0047c440) y bajar el ojo dentro de otro auto (FUN_004741f0): no hay tráfico
 - [ ] Colisión de la cámara con el mundo: aproximada con trazas (FUN_00470fe0/0047c6f0 usan WCollider de MW)

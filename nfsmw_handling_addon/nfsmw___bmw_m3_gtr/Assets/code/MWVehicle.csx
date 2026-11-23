@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 /// <summary>
 /// Auto con el manejo de NFS: Most Wanted. Une la simulación portada (EngineRacer + SuspensionRacer,
@@ -343,11 +344,35 @@ public sealed class MWVehicle : Component
 		else Engine.DoGearChange( desired );
 	}
 
+	/// <summary>
+	/// Reinicio a mano (tecla Reload). Si hay MWResetCar con migas, es ResetCar::ResetVehicle(true) (tarea 05: vuelve a
+	/// la miga más vieja; no hace nada durante los 2 s de invulnerabilidad del reinicio anterior). Si no, endereza el
+	/// auto donde está (comportamiento anterior del port).
+	/// </summary>
 	public void ResetVehicle()
 	{
+		var rc = Components.Get<MWResetCar>();
+		if ( rc != null && rc.HasResetPosition )
+		{
+			rc.ResetVehicle( true );
+			return;
+		}
 		var fwd = WorldRotation.Forward.WithZ( 0 ).Normal;
 		WorldRotation = Rotation.LookAt( fwd, Vector3.Up );
 		Engine.Reset();
+		SetVehicleOnGround();
+	}
+
+	/// <summary>
+	/// PVehicle::SetVehicleOnGround(position, direction) para ResetCar::ResetTo (tarea 05): lleva el auto a la posición
+	/// (MW) mirando en la dirección (horizontal) y lo posa en el suelo.
+	/// </summary>
+	public void ResetTo( Vector3 positionMW, Vector3 directionMW )
+	{
+		var fwd = MWSpace.DirToSbox( directionMW ).WithZ( 0 );
+		if ( fwd.LengthSquared < 1e-6f ) fwd = WorldRotation.Forward.WithZ( 0 );
+		WorldPosition = MWSpace.ToSbox( positionMW );
+		WorldRotation = Rotation.LookAt( fwd.Normal, Vector3.Up );
 		SetVehicleOnGround();
 	}
 
@@ -436,12 +461,40 @@ public sealed class MWVehicle : Component
 		}
 	}
 
-	// ------------------------------------------------------------------ choques
+	// ------------------------------------------------------------------ choques (tarea 05)
 	/// <summary>
-	/// APROXIMACIÓN (.csx): los scripts no tienen acceso a Collision / ICollisionListener. El choque se deduce del
-	/// cambio de velocidad que hizo s&box entre el paso anterior (velocidad que le dimos) y este (no hay gravedad
-	/// de s&box, así que el cambio solo puede venir de un contacto). Impulso = masa·|Δv|, normal = dirección de Δv.
-	/// Con contacto, el estado de MW pasa a ser la pose de s&box y la velocidad de MW en ese instante + Δv.
+	/// Cuenta como auto del jugador para RBVehicle::ModifyCollision (amortiguación de choques de frente). En Sandbox todo
+	/// auto manejado es "de jugador" (igual que en las luces, tarea 11).
+	/// </summary>
+	[Property] public bool IsPlayer { get; set; } = true;
+
+	/// <summary>
+	/// Normal mínima (componente hacia arriba) para tratar un contacto como suelo (DoInstanceCollision2d) y no como pared
+	/// (barreras: ResolveWorldCollision). APROXIMACIÓN: el juego separa por tipo de geometría (caras de la ruta vs.
+	/// barreras verticales), en s&box solo hay colisionadores.
+	/// </summary>
+	[Property] public float GroundNormalMinUp { get; set; } = 0.7f;
+
+	/// <summary>Último choque detectado (depuración).</summary>
+	public CollisionInfo LastCollision { get; private set; }
+
+	/// <summary>
+	/// Oyentes de choques (Sim::Collision::AddListener → ECollision): SuspensionRacer y los componentes que se registran
+	/// (efectos, sonido). Se llaman en el host, dentro del paso fijo.
+	/// </summary>
+	public List<Action<CollisionInfo>> CollisionListeners { get; private set; } = new List<Action<CollisionInfo>>();
+
+	/// <summary>
+	/// APROXIMACIÓN (.csx): los scripts no tienen Collision / ICollisionListener. El contacto se detecta porque s&box
+	/// cambió la velocidad que le dimos al Rigidbody (no hay gravedad de s&box: solo puede venir de un contacto).
+	/// Con contacto, la pose de MW pasa a ser la de s&box (ya separada, como el empuje por penetración de OnWCollide /
+	/// DoInstanceCollision2d) y se busca el punto y la normal del contacto barriendo la caja del auto hacia donde empujó
+	/// s&box (<see cref="FindContact"/>). Después:
+	/// - suelo o pared estática: la velocidad que puso s&box se descarta y se calcula la del juego a partir de la de MW
+	///   (RigidBody::ResolveGroundCollision / ResolveWorldCollision + RBVehicle::ModifyCollision, MWCollision.csx);
+	/// - objeto dinámico (otro auto, accesorios de Sandbox): se queda la respuesta de s&box (React de dos cuerpos no
+	///   portado) y se informa como choque con objeto (impulso = |Δv|).
+	/// En los tres casos se manda el COLLISION_INFO a los oyentes. Solo se resuelve un contacto por paso de s&box.
 	/// </summary>
 	bool DetectCollision()
 	{
@@ -451,25 +504,137 @@ public sealed class MWVehicle : Component
 		float dvm = dv.Length * MWSpace.InchesToMeters;
 		if ( dvm < 0.05f && dw.Length < 0.05f ) return false;
 
-		var before = InterpLinearVel();
-		var linear = before + MWSpace.ToMW( dv );
-		var angular = InterpAngularVel() + MWSpace.AngularToMW( dw );
+		var beforeLin = InterpLinearVel();
+		var beforeAng = InterpAngularVel();
 		SyncFromSbox();
-		Body.LinearVel = linear;
-		Body.AngularVel = angular;
-		_prevLinearVel = linear;
-		_prevAngularVel = angular;
 		ContactCount++;
 
-		if ( dvm < 0.05f ) return true;
-		_hadCollision = true;
-		var normal = V3.Normalize( MWSpace.DirToMW( dv ) );
-		if ( normal.y > 0.7f || normal.y < -0.7f ) Body.InGroundContact = true;
+		// respuesta de s&box (se usa si no se encuentra el contacto o es un objeto dinámico)
+		Body.LinearVel = beforeLin + MWSpace.ToMW( dv );
+		Body.AngularVel = beforeAng + MWSpace.AngularToMW( dw );
 
-		float impulse = Spec.Mass * dvm;
-		var closing = MWSpace.ToMW( -dv );
-		Suspension.OnCollision( impulse / Spec.Mass, true, normal, Body.WorldCOG, closing, before );
+		if ( dvm >= 0.05f )
+		{
+			_hadCollision = true;
+			var contact = FindContact( dv );
+			var info = new CollisionInfo();
+			bool report = false;
+
+			if ( contact.Found && !contact.Dynamic )
+			{
+				Body.LinearVel = beforeLin;
+				Body.AngularVel = beforeAng;
+				if ( contact.Normal.y >= GroundNormalMinUp )
+				{
+					Body.InGroundContact = true;
+					report = MWCollision.ResolveGroundCollision( Body, Spec.RigidBody, contact.Normal, contact.Point, 1f, info );
+					info.OtherSurface = "asphalt";
+				}
+				else
+				{
+					report = MWCollision.ResolveWorldCollision( Body, Spec.RigidBody, IsPlayer, contact.Normal, contact.Point, 1f, info ) > 0f;
+					info.OtherSurface = "concrete";
+				}
+			}
+			else
+			{
+				// objeto dinámico o contacto no encontrado: impulso de s&box
+				var n = contact.Found ? contact.Normal : V3.Normalize( MWSpace.DirToMW( dv ) );
+				var p = contact.Found ? contact.Point : Body.WorldCOG;
+				var vp = beforeLin + V3.Cross( beforeAng, p - Body.WorldCOG );
+				info.Type = contact.Found ? CollisionInfo.OBJECT : (n.y >= GroundNormalMinUp ? CollisionInfo.GROUND : CollisionInfo.WORLD);
+				info.Normal = n;
+				info.Position = p;
+				info.ObjAVel = beforeLin;
+				info.ClosingVel = n * V3.Dot( n, vp );
+				info.SlidingVel = vp - info.ClosingVel;
+				info.ImpulseA = dvm;
+				info.Force = dvm * Spec.Mass;
+				info.ArmA = Body.Matrix.InvRotate( p - Body.Matrix.Position );
+				info.OtherIsCar = contact.IsCar;
+				info.OtherSurface = contact.IsCar ? "carbody" : (info.Type == CollisionInfo.GROUND ? "asphalt" : "concrete");
+				if ( info.Type == CollisionInfo.GROUND ) Body.InGroundContact = true;
+				report = true;
+			}
+
+			if ( report )
+			{
+				LastCollision = info;
+				Suspension.OnCollision( info );
+				foreach ( var l in CollisionListeners ) l( info );
+			}
+		}
+
+		_prevLinearVel = Body.LinearVel;
+		_prevAngularVel = Body.AngularVel;
 		return true;
+	}
+
+	/// <summary>
+	/// Punto y normal del contacto (MW): barre la caja del auto desde la pose actual hacia donde la empujó s&box (−Δv),
+	/// un poco más de lo que pudo separarse en este paso. Si no toca nada o empieza dentro, normal = dirección de Δv y
+	/// punto = el de la caja más metido en esa dirección (centro de la cara/arista si está alineada).
+	/// </summary>
+	ContactResult FindContact( Vector3 dvSbox )
+	{
+		var res = new ContactResult();
+		var dir = dvSbox.Normal;
+		float dist = 2f + (_rb.Velocity.Length + dvSbox.Length) * Time.Delta;
+		var from = WorldTransform;
+		var to = new Transform( from.Position - dir * dist, from.Rotation, from.Scale );
+		var tr = Scene.Trace.Sweep( _rb, from, to ).IgnoreGameObjectHierarchy( GameObject ).Run();
+
+		bool hasHit = tr.Hit && !tr.StartedSolid;
+		var sn = hasHit ? tr.Normal : dir;
+		var other = tr.Hit ? tr.GameObject : null;
+		res.Found = tr.Hit;
+		res.Normal = V3.Normalize( MWSpace.DirToMW( sn ) );
+		res.Point = ContactPoint( -res.Normal, hasHit ? MWSpace.ToMW( tr.HitPosition ) : V3.Zero, hasHit );
+
+		// con la caja ya tocando (o metida) el barrido da normales de arista o ninguna: un rayo corto desde dentro de la
+		// caja, en el punto estimado, contra el obstáculo da la normal de la cara
+		var ps = MWSpace.ToSbox( res.Point );
+		var ray = Scene.Trace.Ray( ps + sn * 12f, ps - sn * 12f ).IgnoreGameObjectHierarchy( GameObject ).Run();
+		if ( ray.Hit && !ray.StartedSolid && Vector3.Dot( ray.Normal, sn ) > 0.5f )
+		{
+			res.Found = true;
+			if ( other == null ) other = ray.GameObject;
+			res.Normal = V3.Normalize( MWSpace.DirToMW( ray.Normal ) );
+			res.Point = ContactPoint( -res.Normal, MWSpace.ToMW( ray.HitPosition ), true );
+		}
+
+		if ( other != null )
+		{
+			res.IsCar = other.Components.GetInAncestorsOrSelf<MWVehicle>() != null;
+			// (.csx: PhysicsBodyType no está disponible; se mira el Rigidbody del objeto golpeado)
+			var orb = other.Components.GetInAncestorsOrSelf<Rigidbody>();
+			res.Dynamic = orb != null && orb.MotionEnabled;
+		}
+		return res;
+	}
+
+	/// <summary>
+	/// APROXIMACIÓN: punto de contacto en la caja del auto (HalfExtentsMeters, centrada en el origen), en la dirección d
+	/// (hacia el obstáculo, MW). En los ejes que apuntan hacia el obstáculo se toma la cara (±media dimensión); en los
+	/// alineados con la superficie, el punto de s&box si está dentro de la cara, y si s&box dio un borde (con cara contra
+	/// cara da una esquina cualquiera del parche) el centro del parche. El juego usa el punto de
+	/// Geometry::FindIntersection entre sus cajas de CollisionGeometry y la barrera, que no tenemos.
+	/// </summary>
+	Vector3 ContactPoint( Vector3 d, Vector3 hitMW, bool hasHit )
+	{
+		var m = Body.Matrix;
+		var h = HalfExtentsMeters;
+		var hl = hasHit ? m.InvRotate( hitMW - m.Position ) : V3.Zero;
+		float ox = Axis( V3.Dot( m.Right, d ), h.x, hl.x );
+		float oy = Axis( V3.Dot( m.Up, d ), h.y, hl.y );
+		float oz = Axis( V3.Dot( m.Forward, d ), h.z, hl.z );
+		return m.RotateTranslate( new Vector3( ox, oy, oz ) );
+	}
+
+	static float Axis( float s, float half, float hit )
+	{
+		if ( MathF.Abs( s ) > 0.1f ) return MathF.Sign( s ) * half;
+		return MathF.Abs( hit ) < 0.9f * half ? hit : 0f;
 	}
 
 	/// <summary>
@@ -519,3 +684,12 @@ public sealed class MWVehicle : Component
 	}
 }
 
+/// <summary>Contacto encontrado por MWVehicle.FindContact (ejes MW).</summary>
+public sealed class ContactResult
+{
+	public bool Found;
+	public bool Dynamic;  // el otro es un cuerpo dinámico de s&box
+	public bool IsCar;    // el otro es un auto (MWVehicle)
+	public Vector3 Normal;
+	public Vector3 Point;
+}

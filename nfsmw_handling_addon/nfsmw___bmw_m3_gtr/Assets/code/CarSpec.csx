@@ -22,6 +22,8 @@ public sealed class CarSpec
 	public TransmissionSpec Transmission { get; set; } = new TransmissionSpec();
 	public InductionSpec Induction { get; set; } = new InductionSpec();
 	public NosSpec Nos { get; set; } = new NosSpec();
+	/// <summary>rigidbodyspecs: respuesta a choques (tarea 05).</summary>
+	public RigidBodySpec RigidBody { get; set; } = new RigidBodySpec();
 
 	public static CarSpec Load( ScriptResource res, string path )
 	{
@@ -128,3 +130,21 @@ public sealed class NosSpec
 	public float RechargeMinSpeed { get; set; }
 }
 
+
+/// <summary>
+/// rigidbodyspecs (tarea 05). Los valores por defecto son los de "racers" por si el JSON es viejo; los reales los
+/// escribe tools/make_carspec.py.
+/// </summary>
+public sealed class RigidBodySpec
+{
+	public float[] WallFriction { get; set; } = new float[] { 0.55f, 0.3f };
+	public float[] WallElasticity { get; set; } = new float[] { 0f, 0f, 0f };
+	public float[] WorldMomentScale { get; set; } = new float[] { 3f, 1.5f, 3f };
+	public float[] GroundFriction { get; set; } = new float[] { 0.55f, 0.45f };
+	public float[] GroundElasticity { get; set; } = new float[] { 0f, 0f, 0f };
+	public float[] GroundMomentScale { get; set; } = new float[] { 1.5f, 3f, 1.5f };
+	public float[] ObjFriction { get; set; } = new float[] { 0.55f, 0.35f };
+	public float[] ObjElasticity { get; set; } = new float[] { 0f, 0f, 0.05f };
+	public float[] ObjMomentScale { get; set; } = new float[] { 4f, 15f, 3f, 0f };
+	public float SleepVelocity { get; set; } = 1f;
+}

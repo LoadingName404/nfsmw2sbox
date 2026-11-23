@@ -115,6 +115,19 @@ def main():
             "RechargeMaxSpeed": nos.get("RECHARGE_MAX_SPEED", 0.0),
             "RechargeMinSpeed": nos.get("RECHARGE_MIN_SPEED", 0.0),
         },
+        # tarea 05: respuesta a choques (RigidBody::ResolveWorldCollision / ResolveGroundCollision, ModifyCollision)
+        "RigidBody": {
+            "WallFriction": rb["WALL_FRICTION"][:2],
+            "WallElasticity": rb["WALL_ELASTICITY"][:3],
+            "WorldMomentScale": rb["WORLD_MOMENT_SCALE"][:3],
+            "GroundFriction": rb["GROUND_FRICTION"][:2],
+            "GroundElasticity": rb["GROUND_ELASTICITY"][:3],
+            "GroundMomentScale": rb["GROUND_MOMENT_SCALE"][:3],
+            "ObjFriction": rb["OBJ_FRICTION"][:2],
+            "ObjElasticity": rb["OBJ_ELASTICITY"][:3],
+            "ObjMomentScale": rb["OBJ_MOMENT_SCALE"][:4],
+            "SleepVelocity": rb.get("SLEEP_VELOCITY", 1.0),
+        },
     }
     with open(dst, "w", encoding="utf-8") as f:
         json.dump(spec, f, indent=2)

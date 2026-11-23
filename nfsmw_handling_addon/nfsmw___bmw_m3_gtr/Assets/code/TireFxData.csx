@@ -93,5 +93,17 @@ public sealed class EmitterFx
 	public int MotionLive { get; set; }
 	public string Sprite { get; set; }
 	public int AnimType { get; set; }
+	// tarea 05: ciclos del emisor (EmitterControl::Update), los usan los efectos de choque
+	public int IsOneShot { get; set; }
+	public float OnCycle { get; set; }
+	public float OnCycleVariance { get; set; }
+	public float OffCycle { get; set; }
+	public float OffCycleVariance { get; set; }
+	public float StartDelay { get; set; }
+	public int StartDelayRandomVariance { get; set; }
+	// tarea 05: cuadros de una textura animada (ParticleAnimationInfo), exportados aparte por make_fx.py
+	public List<string> Frames { get; set; }
+	public int AnimFPS { get; set; }
+	public int RandomStartFrame { get; set; }
 }
 

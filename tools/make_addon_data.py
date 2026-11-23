@@ -38,6 +38,10 @@ DATA = [
     ("MWCarLights", "ModelData", f"mw/cars/{CAR}/{CAR}.json"),
     ("MWExhaustFx", "FxData", f"data/fx/carfx_{CAR}.json"),
     ("MWExhaustFx", "ModelData", f"mw/cars/{CAR}/{CAR}.json"),
+    # tarea 05: efectos de choque (make_fx.py)
+    ("MWCollisionFx", "FxData", f"data/fx/collisionfx_{CAR}.json"),
+    ("MWCollisionSound", "SoundData", "mw_addon/sound/collision_sound.json"),
+    ("MWCollisionSound", "ScrapeModuleData", "mw_addon/sound/aems_fx_scrape.json"),
 ]
 
 

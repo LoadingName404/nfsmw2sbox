@@ -120,15 +120,19 @@ def patch_files(bank):
 
 
 class AemsModule:
-    def __init__(self, name):
-        self.name = name
+    def __init__(self, name, module=0):
+        """module: índice del módulo en bancos con varios (ABKC+0x0A = cantidad; entradas de 0x44 bytes desde +0x1C).
+        Ej.: FX_Misc_MB tiene FX_UVES (0), FX_Scrape (1), FX_Radar (2)."""
+        self.name = name if module == 0 else "%s_%d" % (name, module)
         self.bank = open(find_abk(name), "rb").read()
-        modoff = struct.unpack_from("<i", self.bank, 0x1C)[0]
+        modoff = struct.unpack_from("<i", self.bank, 0x1C)[0] + 0x44 * module
         self.pcode, self.pdata, self.dsize = struct.unpack_from("<iii", self.bank, modoff + 0x28)
         self.mem = bytearray(self.bank[self.pdata:self.pdata + self.dsize]) + bytearray(64)
         self.ops = decode_module(self.bank, self.pcode)
         self.players = {}
         self.time = 0.0
+        import random
+        self.rng = random.Random(1)
 
     # memoria de la instancia
     def i32(self, a):
@@ -331,6 +335,40 @@ class AemsModule:
         self.wf(s + 4, pc + TIMER_PERIOD / period)
         return ftoi(out)
 
+    def p_randomshuffle(self, s):
+        """updaterandomshuffle: baraja sin repetir (RANDOMSHUFFLESETTINGS; el conjunto vive en la instancia)."""
+        off = struct.unpack_from("<H", self.mem, s)[0]
+        if self.i32(s + off) == 0:
+            return self.i32(s + 0xC)
+        size = self.u8(s + 2)
+        avoid = self.s8(s + 3)
+        idx, rng = struct.unpack_from("<HH", self.mem, s + 8)
+        swap = self.rng.randrange(rng - idx - avoid) + idx
+        if size == 1:
+            a, b = s + 0x10 + swap, s + 0x10 + idx
+            out = self.mem[a]
+            self.mem[a] = self.mem[b]
+            self.mem[b] = out
+        else:
+            a, b = s + 0x10 + 2 * swap, s + 0x10 + 2 * idx
+            out = struct.unpack_from("<H", self.mem, a)[0]
+            struct.pack_into("<H", self.mem, a, struct.unpack_from("<H", self.mem, b)[0])
+            struct.pack_into("<H", self.mem, b, out)
+        idx += 1
+        out += self.i32(s + 4)
+        if idx >= rng:
+            idx, avoid = 0, 1
+        else:
+            avoid = 0
+        struct.pack_into("<H", self.mem, s + 8, idx)
+        self.w8(s + 3, avoid)
+        self.w32(s + 0xC, out)
+        return out
+
+    def p_merge(self, s):
+        """updatemerge: 1 si alguna entrada disparó (MERGETRIGSETTINGS: numinputs u8, triggered[] desde +4)."""
+        return 1 if any(self.i32(s + 4 + 4 * i) != 0 for i in range(self.u8(s))) else 0
+
     def p_player(self, s):
         p = self.players.setdefault(s, Player(s))
         ctl = min(max(self.i32(s + 0x18), 0), 2)
@@ -360,7 +398,8 @@ class AemsModule:
              "updateaddmax": "p_addmax", "updatesubtractmin": "p_subtractmin", "updatemux": "p_mux",
              "updateramp": "p_ramp", "updaterangetrig": "p_rangetrig", "updatedelaytrig": "p_delaytrig",
              "updatestategen": "p_stategen", "updateenvelope": "p_envelope", "updateoscillator": "p_oscillator",
-             "updateplayer": "p_player"}
+             "updateplayer": "p_player", "updatemerge": "p_merge",
+             "updaterandomshuffle": "p_randomshuffle"}
 
     def tick(self):
         eax = 0
@@ -421,7 +460,9 @@ class AemsModule:
                 n.update(F=f32(s))
             elif t == "scale":
                 n.update(N=u8(s), F=f32(s + 4))
-            elif t in ("add", "mux"):
+            elif t == "randomshuffle":
+                n.update(Off=u16(s), N=u8(s + 2))
+            elif t in ("add", "mux", "merge"):
                 n.update(N=u8(s))
             elif t == "addmax":
                 n.update(N=u8(s), I=i32(s + 4))

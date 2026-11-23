@@ -30,6 +30,7 @@ public sealed class MWCameraData
 	public int NoiseReferenceFov { get; set; }
 	public float TweakSpeedScale { get; set; }
 	public Dictionary<string, float[]> SurfaceCameraNoise { get; set; }
+	public CamCollisionTimers CollisionTimers { get; set; }
 
 	public static MWCameraData Load( ScriptResource res, string path ) => Json.Deserialize<MWCameraData>( MWData.Text( res, path ) );
 
@@ -130,3 +131,18 @@ public sealed class CamVecCurve
 	public float[] Get( float x, float max ) => CamTable.Get( Values, Min, max, x );
 }
 
+
+/// <summary>Constantes del oyente de choques de CDActionDrive (FUN_00472460), por tipo de COLLISION_INFO.</summary>
+public sealed class CamCollisionTimers
+{
+	public float Duration { get; set; }
+	public CamCollisionTimer Object { get; set; }
+	public CamCollisionTimer World { get; set; }
+	public CamCollisionTimer Ground { get; set; }
+}
+
+public sealed class CamCollisionTimer
+{
+	public float Threshold { get; set; }
+	public float Scale { get; set; }
+}

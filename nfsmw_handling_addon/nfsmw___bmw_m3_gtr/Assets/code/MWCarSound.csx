@@ -152,6 +152,13 @@ public sealed class MWCarSound : Component
 
 	public void AddVoice( SndVoice v ) { _voices.Add( v ); }
 
+	/// <summary>
+	/// Otros objetos de sonido (tarea 05: MWCollisionSound) que corren en este paso, en el orden de EAXSound::Update:
+	/// UpdateParams antes del mezclador y ProcessUpdate después. Reciben el paso en segundos.
+	/// </summary>
+	public List<Action<float>> UpdateParamsHooks = new List<Action<float>>();
+	public List<Action<float>> ProcessUpdateHooks = new List<Action<float>>();
+
 	protected override void OnUpdate()
 	{
 		if ( Data == null || !Vehicle.IsValid() || Vehicle.Engine == null || Vehicle.Suspension == null ) return;
@@ -226,6 +233,7 @@ public sealed class MWCarSound : Component
 		RoadNoise.UpdateParams( t );
 		Wind.UpdateParams( t );
 		Tranny.UpdateParams( t );
+		foreach ( var h in UpdateParamsHooks ) h( t );
 		if ( Mixer != null && Mixer.IsReady ) Mixer.Process( t );
 		Shift.ProcessUpdate( t );
 		Turbo.ProcessUpdate( t );
@@ -234,6 +242,7 @@ public sealed class MWCarSound : Component
 		RoadNoise.ProcessUpdate( t );
 		Wind.ProcessUpdate( t );
 		Tranny.ProcessUpdate( t );
+		foreach ( var h in ProcessUpdateHooks ) h( t );
 	}
 
 	/// <summary>SFXCTL_HybridMotor::UpdateDeltaRPM (sin AccelTrans ni NIS).</summary>

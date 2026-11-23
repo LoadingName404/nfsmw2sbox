@@ -92,7 +92,15 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 	Vector3 _pos;           // +0x20 (m)
 	Vector3 _accel;         // +0x40
 	Vector3 _carFwd, _carLeft, _carUp; // +0x50 (bMatrix4 filas)
-	float _collision;       // +0xAC
+	float _collision;       // +0xAC  choque con pared (lo único de los tres que lee CubicCameraMover)
+	float _groundCollision; // +0xB4  choque con el suelo
+	float _objectCollision; // +0xB8  choque con otro objeto
+
+	// ---- CDActionDrive: temporizadores de choque (FUN_00472460, el IListener de Sim::Collision) ----
+	float _tWorld;          // +0x58
+	float _tGround;         // +0x5C
+	float _tObject;         // +0x60
+	bool _listening;
 	float _drift;           // +0xB0
 	bool _nos, _brake, _overRev, _onGround, _gearChanged; // +0xBC, BD, BF, C0, C2
 	float _zoom = 1f;       // +0xC4
@@ -115,19 +123,88 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 	static float BSin( float b ) => MathF.Sin( BAngleToRad( b ) );
 	static float BCos( float b ) => MathF.Cos( BAngleToRad( b ) );
 
+	protected override void OnStart()
+	{
+		// Los choques se detectan solo en el host (MWVehicle.CollisionListeners); se reenvían a todos con
+		// CameraCollision para que la cámara del conductor los tenga aunque no sea el host.
+		if ( !IsProxy && Target.IsValid() && Target.CollisionListeners != null )
+		{
+			Target.CollisionListeners.Add( OnVehicleCollision );
+			_listening = true;
+		}
+	}
+
+	protected override void OnDestroy()
+	{
+		if ( _listening && Target.IsValid() && Target.CollisionListeners != null ) Target.CollisionListeners.Remove( OnVehicleCollision );
+		_listening = false;
+	}
+
+	bool EnsureData()
+	{
+		if ( _data == null ) _data = MWCameraData.Load( CameraData, CameraFile );
+		return _data != null;
+	}
+
+	/// <summary>Host: filtra con los umbrales del juego (para no mandar por red cada contacto) y reenvía.</summary>
+	void OnVehicleCollision( CollisionInfo info )
+	{
+		if ( info == null || !EnsureData() || _data.CollisionTimers == null ) return;
+		var ct = CollisionTimerFor( info.Type );
+		if ( ct == null ) return;
+		float closing = info.ClosingVel.Length;
+		if ( closing > ct.Threshold ) CameraCollision( info.Type, closing );
+	}
+
+	CamCollisionTimer CollisionTimerFor( int type )
+	{
+		var c = _data.CollisionTimers;
+		if ( type == CollisionInfo.OBJECT ) return c.Object;
+		if ( type == CollisionInfo.WORLD ) return c.World;
+		if ( type == CollisionInfo.GROUND ) return c.Ground;
+		return null;
+	}
+
+	/// <summary>
+	/// FUN_00472460 (CDActionDrive como Sim::Collision::IListener): según el tipo del COLLISION_INFO, con
+	/// m = |ClosingVel| (+0x20): si m &gt; umbral, t = min((m − umbral)·escala, 1)·2 y el temporizador del tipo queda
+	/// en max(t, actual). OBJECT (20 m/s, ×0,01) → +0x60, WORLD (5 m/s, ×0,025) → +0x58, GROUND (3 m/s, ×0,05) → +0x5C.
+	/// Se manda a todos: lo procesa cada cliente (solo importa en el que maneja).
+	/// </summary>
+	[Rpc.Broadcast]
+	public void CameraCollision( int type, float closing )
+	{
+		if ( !EnsureData() || _data.CollisionTimers == null ) return;
+		var ct = CollisionTimerFor( type );
+		if ( ct == null || !(ct.Threshold < closing) ) return;
+		float f = (closing - ct.Threshold) * ct.Scale;
+		if ( 1f <= f ) f = 1f;
+		f *= _data.CollisionTimers.Duration;
+		if ( type == CollisionInfo.OBJECT ) { if ( f <= _tObject ) f = _tObject; _tObject = f; }
+		else if ( type == CollisionInfo.WORLD ) { if ( f <= _tWorld ) f = _tWorld; _tWorld = f; }
+		else { if ( f <= _tGround ) f = _tGround; _tGround = f; }
+	}
+
+	/// <summary>Update__13CDActionDrivef: los temporizadores bajan con dT y no pasan de 0.</summary>
+	void TickCollisionTimers( float dT )
+	{
+		_tWorld -= dT; if ( _tWorld < 0f ) _tWorld = 0f;
+		_tGround -= dT; if ( _tGround < 0f ) _tGround = 0f;
+		_tObject -= dT; if ( _tObject < 0f ) _tObject = 0f;
+	}
+
 	protected override void OnUpdate()
 	{
+		// CDActionDrive::Update baja los temporizadores antes de todo lo demás. APROXIMACIÓN: acá bajan también
+		// cuando la cámara no corre (en el juego la acción de cámara existe solo mientras se maneja).
+		if ( Time.Delta > 0f ) TickCollisionTimers( Time.Delta );
 		if ( !RunCamera || !Target.IsValid() || Target.IsProxy )
 		{
 			_hasView = false;
 			if ( _hidingCar ) SetCarHidden( false );
 			return;
 		}
-		if ( _data is null )
-		{
-			_data = MWCameraData.Load( CameraData, CameraFile );
-			if ( _data is null ) { Log.Warning( $"MWChaseCamera: no se pudo leer {CameraFile}" ); return; }
-		}
+		if ( !EnsureData() ) { Log.Warning( $"MWChaseCamera: no se pudo leer {CameraFile}" ); return; }
 		if ( _rb == null ) _rb = Target.Components.Get<Rigidbody>();
 
 		if ( !string.IsNullOrEmpty( ChangeCameraAction ) && Input.Pressed( ChangeCameraAction ) ) ScrollDriveCam( +1 );
@@ -151,7 +228,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		camera.WorldPosition = _viewPos;
 		camera.WorldRotation = _viewRot;
 		ApplyFov( camera, FovDegrees );
-		ApplyCarVisibility();
+		ApplyCarVisibility( camera );
 	}
 
 	/// <summary>PlayerSettings::ScrollDriveCam: siguiente/anterior cámara con SELECTABLE, dando la vuelta.</summary>
@@ -242,9 +319,11 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		_gearChanged = _lastGear != int.MinValue && gear != _lastGear;
 		_lastGear = gear;
 
-		// APROXIMACIÓN: los temporizadores de choque de CDActionDrive (+0x58/+0x5C/+0x60, vienen del listener de
-		// Sim::Collision) no están portados: sin sacudón por choques hasta la tarea de colisiones.
-		_collision = 0f;
+		// temporizadores de choque ÷ CDActionDrive+0x64 (2,0): 1 justo después del golpe más fuerte, baja a 0 en 2 s
+		float dur = _data.CollisionTimers != null && _data.CollisionTimers.Duration > 0f ? _data.CollisionTimers.Duration : 2f;
+		_collision = _tWorld / dur;
+		_groundCollision = _tGround / dur;
+		_objectCollision = _tObject / dur;
 		_zoom = 1f; // 1 − max(momento cinemático, speedbreaker)·0,4
 	}
 
@@ -608,13 +687,35 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 	}
 
 	/// <summary>RenderCarPOV__16CubicCameraMover: con paragolpes (y capó mirando atrás) el juego no dibuja el auto
-	/// propio. Se apaga el dibujo de sus ModelRenderer solo en este cliente (RenderType no se sincroniza).</summary>
-	void ApplyCarVisibility()
+	/// propio. Una etiqueta propia de este cliente en el GameObject de cada ModelRenderer del auto (las piezas las crea
+	/// MWCarModel en cada cliente) y la cámara la excluye; además RenderType = Off para que tampoco proyecte sombra.
+	/// Se repite cada cuadro mientras dura y se restaura al salir.
+	/// Ojo: RenderType = Off solo apaga la sombra (el modelo se sigue dibujando), y en .csx no se pueden tocar las
+	/// etiquetas del SceneObject (SceneObjectTags no está habilitado para scripts, como hace CameraViewSystem).</summary>
+	void ApplyCarVisibility( CameraComponent camera )
 	{
 		bool render = _povUsed >= 2 && _povUsed <= 6 ? true : (_povUsed == 1 ? !_lookBack : false);
-		if ( render == !_hidingCar ) return;
-		SetCarHidden( !render );
+		if ( render )
+		{
+			if ( _hidingCar ) SetCarHidden( false );
+			return;
+		}
+		_hideCamera = camera;
+		SetCarHidden( true );
 	}
+
+	string _hideTag;
+	string HideTag()
+	{
+		// única por cliente: si las etiquetas viajaran por red, la cámara de otro no ocultaría este auto
+		if ( _hideTag == null )
+		{
+			var id = Connection.Local != null ? Connection.Local.Id.ToString( "N" ).Substring( 0, 8 ) : "local";
+			_hideTag = "mwhide" + id;
+		}
+		return _hideTag;
+	}
+	CameraComponent _hideCamera;
 
 	// ModelRenderer ocultados y su RenderType original (para devolverlo)
 	List<ModelRenderer> _hidden = new List<ModelRenderer>();
@@ -622,20 +723,37 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 
 	void SetCarHidden( bool hide )
 	{
-		_hidingCar = hide;
-		for ( int i = 0; i < _hidden.Count; i++ )
-			if ( _hidden[i].IsValid() ) _hidden[i].RenderType = _hiddenType[i];
-		_hidden.Clear();
-		_hiddenType.Clear();
-		if ( !hide || !Target.IsValid() ) return;
+		if ( !hide )
+		{
+			for ( int i = 0; i < _hidden.Count; i++ )
+			{
+				var mr = _hidden[i];
+				if ( !mr.IsValid() ) continue;
+				mr.RenderType = _hiddenType[i];
+				mr.GameObject.Tags.Remove( HideTag() );
+			}
+			_hidden.Clear();
+			_hiddenType.Clear();
+			if ( _hideCamera.IsValid() ) _hideCamera.RenderExcludeTags.Remove( HideTag() );
+			_hideCamera = null;
+			_hidingCar = false;
+			return;
+		}
+
+		_hidingCar = true;
+		if ( _hideCamera.IsValid() ) _hideCamera.RenderExcludeTags.Add( HideTag() );
+		if ( !Target.IsValid() ) return;
 		foreach ( var mr in Target.GameObject.Components.GetAll<ModelRenderer>( FindMode.EnabledInSelfAndDescendants ) )
 		{
-			// el jugador sentado cuelga del asiento: su cuerpo no es parte del auto
+			// el jugador sentado cuelga del asiento: su cuerpo no es parte del auto (Sandbox lo maneja)
 			if ( mr.Components.GetInAncestorsOrSelf<Player>().IsValid() ) continue;
-			if ( mr.RenderType == ModelRenderer.ShadowRenderType.Off ) continue;
-			_hidden.Add( mr );
-			_hiddenType.Add( mr.RenderType );
-			mr.RenderType = ModelRenderer.ShadowRenderType.Off; // el juego no dibuja el auto (ni su sombra)
+			if ( !_hidden.Contains( mr ) )
+			{
+				_hidden.Add( mr );
+				_hiddenType.Add( mr.RenderType );
+			}
+			mr.RenderType = ModelRenderer.ShadowRenderType.Off;
+			if ( !mr.GameObject.Tags.Has( HideTag() ) ) mr.GameObject.Tags.Add( HideTag() );
 		}
 	}
 

@@ -92,6 +92,25 @@ def export_groups(out, groups, vault, names, enum, ranges, assets):
             tpk.write_png(os.path.join(fxdir, sprite + ".png"), x1 - x0, y1 - y0, sub)
             out["Sprites"][sprite] = {"Additive": "ADDITIVE" in sprite.upper(), "Animated": bool(anim_type)}
 
+        # tarea 05: texturas animadas = cuadrícula AnimType × AnimType (GetAnimatedUVs: cuadro k -> columna k % n,
+        # fila k / n). Se guarda cada cuadro aparte (<sprite>_f<k>.png) porque el sprite de s&box no anima.
+        if anim_type and th in ranges:
+            u0, u1, v0, v1, fl = ranges[th]
+            x0, y0 = round(u0 * W), round(v0 * W)
+            side = (round(u1 * W) + 1 - x0) // anim_type
+            frames = []
+            for k in range(anim_type * anim_type):
+                fx0, fy0 = x0 + (k % anim_type) * side, y0 + (k // anim_type) * side
+                sub = bytearray()
+                for y in range(fy0, fy0 + side):
+                    sub += rgba[(y * W + fx0) * 4:(y * W + fx0 + side) * 4]
+                name = "%s_f%d" % (sprite, k)
+                tpk.write_png(os.path.join(fxdir, name + ".png"), side, side, sub)
+                frames.append("mw/textures/fx/%s.png" % name)
+            em["Frames"] = frames
+            em["AnimFPS"] = anim[4] if len(anim) > 4 else 0
+            em["RandomStartFrame"] = anim[5] if len(anim) > 5 else 0
+
 
 
 
@@ -203,6 +222,68 @@ def export_car_fx(assets, car, vault, names, enum, ranges):
     print("escrito", dst, "| grupos", list(out["Groups"]), "| tipos de flare", types[:4], "| texturas", textures)
 
 
+# ---- tarea 05: efectos de choque ---------------------------------------------------------------------------------
+
+# Effects::OnCollision / EffectsCar (Physics/Behaviors/Effects.cpp): claves de pvehicle con EffectLinkageRecord[]
+COLLISION_ACTIONS = ["OnHitWorld", "OnScrapeWorld", "OnHitObject", "OnScrapeObject", "OnHitGround", "OnScrapeGround",
+                     "OnBottomOut", "OnBottomScrape"]
+# superficies que usa el port (APROXIMACIÓN hasta mapear superficies de s&box, tarea 04): suelo = asphalt,
+# paredes = concrete, otro auto = carbody
+COLLISION_SURFACES = ["asphalt", "concrete", "carbody", "default"]
+
+
+def export_collision_fx(assets, car, vault, names, enum, ranges):
+    """pvehicle.On* (EffectLinkageRecord: simsurface, effects, MinSpeed, MaxSpeed) -> effects -> emittergroup.
+    Salida data/fx/collisionfx_<auto>.json para MWCollisionFx.csx."""
+    PV = v.hash32("pvehicle")
+    EF = v.hash32("effects")
+    S = v.hash32("simsurface")
+    pv = vault.resolved(PV, v.hash32(car))
+    out = {"Actions": {}, "Effects": {}, "Surfaces": {}, "Groups": {}, "Emitters": {}, "Sprites": {}}
+    effect_keys = set()
+    for a in COLLISION_ACTIONS:
+        recs = []
+        for x in pv.get(a, []) or []:
+            b = bytes.fromhex(x["hex"])
+            _, skey, _, _, ekey, _ = struct.unpack_from("<6I", b, 0)
+            mn, mx = struct.unpack_from("<ff", b, 24)
+            recs.append({"Surface": names(skey), "Effect": names(ekey) if ekey else None, "Min": mn, "Max": mx})
+            if ekey:
+                effect_keys.add(ekey)
+        out["Actions"][a] = recs
+
+    groups = set()
+    for k in sorted(effect_keys):
+        if (EF, k) not in vault.collections:
+            continue
+        r = vault.resolved(EF, k)
+        g = (r.get("emittergroup") or {}).get("collection")
+        e = {"EmitterQuadratic": r.get("EmitterQuadratic", [0.0, 1.0, 0.0, 0.0]),
+             "AudioQuadratic": r.get("AudioQuadratic", [0.0, 1.0, 0.0, 0.0]),
+             "VisualCullDist": r.get("VisualCullDist", 0.0), "AudioCullDist": r.get("AudioCullDist", 0.0),
+             "InheritVelocity": r.get("InheritVelocity", 0.0), "Group": g, "Audio": {}}
+        for side in ("DEFAULT", "FRONT", "REAR", "SIDE", "TOP", "BOTTOM"):
+            ref = r.get("AudioFX_" + side)
+            if isinstance(ref, dict) and ref.get("collection"):
+                e["Audio"][side] = {"Class": ref.get("class"), "Collection": ref.get("collection")}
+        out["Effects"][names(k)] = e
+        if g and not g.startswith("0x"):
+            groups.add(g)
+
+    # SimSurface::GetParentSurface = herencia de la colección (EffectLookup::Init recorre la cadena)
+    for s in COLLISION_SURFACES:
+        if (S, v.hash32(s)) in vault.collections:
+            r = vault.resolved(S, v.hash32(s))
+            out["Surfaces"][s] = {"Chain": r.get("_inherits", [s]), "WorldFriction": r.get("WORLD_FRICTION", 1.0),
+                                  "GroundFriction": r.get("GROUND_FRICTION", 1.0)}
+
+    export_groups(out, groups, vault, names, enum, ranges, assets)
+    dst = os.path.join(assets, "data", "fx", "collisionfx_%s.json" % car)
+    with open(dst, "w", encoding="utf-8") as f:
+        json.dump(out, f, indent=1)
+    print("escrito", dst, "| efectos", list(out["Effects"]), "| grupos", list(out["Groups"]))
+
+
 def main():
     assets, car = sys.argv[1], sys.argv[2]
     surfaces = sys.argv[3:] or ["asphalt", "asphalt_no_leaves", "default"]
@@ -247,6 +328,7 @@ def main():
     print("escrito", dst, "| grupos", list(out["Groups"]), "| emisores", len(out["Emitters"]), "| sprites", list(out["Sprites"]))
 
     export_car_fx(assets, car, vault, names, enum, ranges)
+    export_collision_fx(assets, car, vault, names, enum, ranges)
 
 
 if __name__ == "__main__":

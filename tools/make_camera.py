@@ -129,6 +129,18 @@ def main():
         "BurnoutEye": exe.floats(0x8EE120, 3),
         # FUN_004673c0: FOV de referencia del ruido (bAngle en 0x8edf1c)
         "NoiseReferenceFov": exe.raw(0x8EDF1C, "H")[0],
+        # Oyente de choques de CDActionDrive (FUN_00472460, 1.ª entrada del vtable de Sim::Collision::IListener en
+        # 0x895130): por tipo de COLLISION_INFO, temporizador = clamp((|ClosingVel| − umbral)·escala, ≤1)·duración.
+        # Umbral/escala: constantes de .rdata leídas por la instrucción (direcciones en FUN_00472460). Duración
+        # (CDActionDrive+0x64) = 2,0: inmediato 0x40000000 del constructor @ 00484c20. Destino: OBJECT → +0x60,
+        # WORLD → +0x58, GROUND → +0x5C; Update__13CDActionDrivef los baja con dT y los pasa al ancla ÷ duración
+        # (+0x58 → ancla +0xAC, +0x5C → +0xB4, +0x60 → +0xB8).
+        "CollisionTimers": {
+            "Duration": 2.0,
+            "Object": {"Threshold": exe.floats(0x894B64, 1)[0], "Scale": exe.floats(0x890DC4, 1)[0]},
+            "World": {"Threshold": exe.floats(0x894820, 1)[0], "Scale": exe.floats(0x8916CC, 1)[0]},
+            "Ground": {"Threshold": exe.floats(0x8945EC, 1)[0], "Scale": exe.floats(0x890EA8, 1)[0]},
+        },
         # Update: 1/71 m/s (0.014084507) para indexar las tablas de ajuste
         "TweakSpeedScale": 0.014084507,
         "SurfaceCameraNoise": surf_noise,

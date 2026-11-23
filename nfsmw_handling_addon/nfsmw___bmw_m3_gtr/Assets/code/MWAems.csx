@@ -53,7 +53,7 @@ public sealed class AemsRuntime
 {
 	const int K_CLASSDATA = 1, K_TABLE = 2, K_SCALE2 = 3, K_SCALE = 4, K_ADD = 5, K_ADDMAX = 6, K_SUBTRACTMIN = 7,
 		K_MUX = 8, K_RAMP = 9, K_RANGETRIG = 10, K_DELAYTRIG = 11, K_STATEGEN = 12, K_ENVELOPE = 13, K_OSCILLATOR = 14,
-		K_PLAYER = 15;
+		K_PLAYER = 15, K_RANDOMSHUFFLE = 16, K_MERGE = 17;
 
 	AemsModuleData _d;
 	int[] _mem;
@@ -70,6 +70,18 @@ public sealed class AemsRuntime
 	/// <param name="bank">muestras del .abk del módulo (WAV de 48 kHz), en el orden de abk.patches.</param>
 	public AemsRuntime( AemsModuleData d, List<SndSample> bank, MWCarSound car )
 	{
+		Setup( d, bank );
+		foreach ( var p in Players ) car.AddVoice( p.Voice );
+	}
+
+	/// <summary>Sin MWCarSound (tarea 05, roce): las voces de los reproductores quedan en <see cref="Players"/>.</summary>
+	public AemsRuntime( AemsModuleData d, List<SndSample> bank )
+	{
+		Setup( d, bank );
+	}
+
+	void Setup( AemsModuleData d, List<SndSample> bank )
+	{
 		_d = d;
 		_bank = bank;
 		_mem = d.Mem.ToArray();
@@ -84,7 +96,6 @@ public sealed class AemsRuntime
 			if ( n.Kind == K_PLAYER )
 			{
 				n.Voice = new SndVoice();
-				car.AddVoice( n.Voice );
 				Players.Add( n );
 			}
 		}
@@ -107,6 +118,8 @@ public sealed class AemsRuntime
 		if ( t == "envelope" ) return K_ENVELOPE;
 		if ( t == "oscillator" ) return K_OSCILLATOR;
 		if ( t == "player" ) return K_PLAYER;
+		if ( t == "randomshuffle" ) return K_RANDOMSHUFFLE;
+		if ( t == "merge" ) return K_MERGE;
 		return 0; // classdestructor, destroy: devuelven 0
 	}
 
@@ -194,6 +207,13 @@ public sealed class AemsRuntime
 		if ( k == K_ENVELOPE ) return Envelope( n, s );
 		if ( k == K_OSCILLATOR ) return Oscillator( n, s );
 		if ( k == K_PLAYER ) return Player( n, s );
+		if ( k == K_RANDOMSHUFFLE ) return RandomShuffle( n, s );
+		if ( k == K_MERGE )
+		{
+			// SNDAEMSI_updatemerge: 1 si alguna entrada (desde +4) disparó
+			for ( int j = 0; j < n.N; j++ ) if ( M( s + 4 + 4 * j ) != 0 ) return 1;
+			return 0;
+		}
 		return 0;
 	}
 
@@ -252,6 +272,59 @@ public sealed class AemsRuntime
 		}
 		else if ( inp >= n.Ints[2] && inp <= n.Ints[3] ) n.B = 0;
 		return 0;
+	}
+
+	// bytes y medias palabras de la memoria de la instancia (little endian, como en x86)
+	int U8( int a ) => (_mem[a >> 2] >> ((a & 3) * 8)) & 0xFF;
+	int U16( int a ) => (_mem[a >> 2] >> ((a & 2) * 8)) & 0xFFFF; // a par
+	void SetU8( int a, int v )
+	{
+		int sh = (a & 3) * 8;
+		_mem[a >> 2] = (_mem[a >> 2] & ~(0xFF << sh)) | ((v & 0xFF) << sh);
+	}
+	void SetU16( int a, int v )
+	{
+		int sh = (a & 2) * 8;
+		_mem[a >> 2] = (_mem[a >> 2] & ~(0xFFFF << sh)) | ((v & 0xFFFF) << sh);
+	}
+
+	Random _rnd = new Random();
+
+	/// <summary>
+	/// SNDAEMSI_updaterandomshuffle (tarea 05, FX_Scrape): baraja sin repetir. RANDOMSHUFFLESETTINGS en la memoria:
+	/// +0 inputoffset (u16), +2 tamaño de entrada, +3 avoidrepeat (s8), +4 minvalue, +8 numbersetindex (u16),
+	/// +0xA range (u16), +0xC outputcurrent, +0x10 conjunto (u8 o u16). APROXIMACIÓN: iSNDrandom → System.Random.
+	/// </summary>
+	int RandomShuffle( AemsNode n, int s )
+	{
+		int off = U16( s );
+		if ( M( s + off ) == 0 ) return M( s + 0xC );
+		int size = U8( s + 2 );
+		int avoid = (sbyte)U8( s + 3 );
+		int idx = U16( s + 8 ), rng = U16( s + 0xA );
+		int span = rng - idx - avoid;
+		int swap = (span > 0 ? _rnd.Next( span ) : 0) + idx;
+		int o;
+		if ( size == 1 )
+		{
+			o = U8( s + 0x10 + swap );
+			SetU8( s + 0x10 + swap, U8( s + 0x10 + idx ) );
+			SetU8( s + 0x10 + idx, o );
+		}
+		else
+		{
+			o = U16( s + 0x10 + 2 * swap );
+			SetU16( s + 0x10 + 2 * swap, U16( s + 0x10 + 2 * idx ) );
+			SetU16( s + 0x10 + 2 * idx, o );
+		}
+		idx++;
+		o += M( s + 4 );
+		if ( idx >= rng ) { idx = 0; avoid = 1; }
+		else avoid = 0;
+		SetU16( s + 8, idx );
+		SetU8( s + 3, avoid );
+		W( s + 0xC, o );
+		return o;
 	}
 
 	/// <summary>SNDAEMSI_updatedelaytrig (F = curtime en ms).</summary>

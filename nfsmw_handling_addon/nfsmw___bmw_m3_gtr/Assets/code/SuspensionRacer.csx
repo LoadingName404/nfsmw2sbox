@@ -740,16 +740,31 @@ public sealed class SuspensionRacer
 		}
 	}
 
-	/// <summary>SuspensionRacer::OnCollision (solo la parte de reducción de dirección y giro contra paredes).</summary>
-	public void OnCollision( float impulse, bool isWorld, Vector3 normal, Vector3 position, Vector3 closingVel, Vector3 bodyVel )
-	{
-		if ( impulse > 10f )
-		{
-			float damper = U.Ramp( impulse, 10f, 40f );
-			CollisionTimer = U.Max( damper, CollisionTimer );
-		}
+	/// <summary>Sim::GetTime del último choque con el suelo (mLastGroundCollision; el juego no lo lee en el racer).</summary>
+	public float LastGroundCollision;
 
-		if ( isWorld && U.Abs( normal.y ) < 0.1f && closingVel.LengthSquared < 56.25f )
+	/// <summary>
+	/// SuspensionRacer::OnCollision (decomp, comparado con PC @ 0069e530: Tweak_CollisionImpulseSteerMin/Max = 10/40,
+	/// Tweak_WallSteerClosingSpeed = 7,5² y Tweak_WallSteerBodySpeed = 2,5²). Choques con objetos o paredes reducen la
+	/// dirección (CollisionTimer); los de paredes casi verticales arman la ayuda de DoWallSteer.
+	/// </summary>
+	public void OnCollision( CollisionInfo cinfo )
+	{
+		if ( cinfo.Type == CollisionInfo.OBJECT || cinfo.Type == CollisionInfo.WORLD )
+		{
+			float impulse = !cinfo.ObjAImmobile ? cinfo.ImpulseA : 0f;
+			if ( impulse > 10f )
+			{
+				float damper = U.Ramp( impulse, 10f, 40f );
+				CollisionTimer = U.Max( damper, CollisionTimer );
+			}
+		}
+		if ( cinfo.Type == CollisionInfo.GROUND ) LastGroundCollision = _vehicle.SimTime;
+
+		var normal = cinfo.Normal;
+		var position = cinfo.Position;
+		var bodyVel = cinfo.ObjAVel;
+		if ( cinfo.Type == CollisionInfo.WORLD && U.Abs( normal.y ) < 0.1f && cinfo.ClosingVel.LengthSquared < 56.25f )
 		{
 			var fwd = _rb.Matrix.Forward;
 			var right = _rb.Matrix.Right;

@@ -5,10 +5,10 @@
 //   sbox-cli --call run_csharp '{"path":".../tools/sbox/publish_workshop.cs"}'
 // Por defecto es PRUEBA EN SECO. Publicar = true sube. Solo el usuario decide publicar.
 // WorkshopItemId = 0 crea un ítem nuevo; después anotar aquí el id que devuelve para actualizar el mismo.
-bool Publicar = false;
+bool Publicar = true;
 ulong WorkshopItemId = 3843708092;
-string Visibilidad = "Private"; // Private / FriendsOnly / Unlisted / Public (Sandbox.Storage.Visibility)
-string Cambios = "";
+string Visibilidad = "Public"; // Private / FriendsOnly / Unlisted / Public (Sandbox.Storage.Visibility)
+string Cambios = "Respuestas a choques añadido";
 // Imagen del ítem (PNG/JPG, se recorta a cuadrado). Ruta relativa a la carpeta del addon; vacía = la que ya tenga.
 string Miniatura = "thumb.png";
 string Prefab = "entity/nfsmw_bmw_m3_gtr.prefab";

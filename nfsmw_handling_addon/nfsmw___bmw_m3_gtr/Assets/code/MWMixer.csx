@@ -16,6 +16,10 @@ public sealed class MWMixer
 	// eMAINMAPSTATES
 	const int eMM_MAIN = 0;
 	const int eMM_PLAYERCAR = 2;
+	/// <summary>Estado de los choques (tarea 05): SFXObj_Collision + SFXCTL_3DColPos/3DScrapePos por instancia.</summary>
+	public const int eMM_COLLISION = 7;
+	/// <summary>CSTATEMGR_Collision::EnterWorld crea 10 estados.</summary>
+	public const int CollisionInstances = 10;
 	// eSFXOBJ_PLAYER_TYPES / DEFINE_CREATABLE(0x20xx0, SFXCTL_*)
 	public const int eCARSFX_SINGLE_GINSU = 1;
 	public const int eCARSFX_DUAL_GINSU = 2;
@@ -75,6 +79,17 @@ public sealed class MWMixer
 			SFXCTL_3DCARPOS, SFXCTL_3DREARPOS, SFXCTL_3DRIGHTWHEELPOS, SFXCTL_3DLEFTWHEELPOS, SFXCTL_3DLEFTWINDPOS, SFXCTL_3DRIGHTWINDPOS };
 		foreach ( int c in ctls ) AddObj( Key( 0x60000000, eMM_PLAYERCAR, c ) );
 
+		// tarea 05: eMM_COLLISION; la instancia va en los bits 11..15 del id (m_ObjectIndex << 11)
+		for ( int i = 0; i < CollisionInstances; i++ )
+		{
+			AddObj( Key( 0x40000000, eMM_COLLISION, 0 ) | (i << 11) );
+			for ( int c = 0; c < 2; c++ )
+			{
+				AddObj( Key( 0x60000000, eMM_COLLISION, c ) | (i << 11) );
+				_colPos.Add( new MixPos3D { Ctl = c, State = eMM_COLLISION, Inst = i } );
+			}
+		}
+
 		_map = new NFSMixMap( words, this );
 		_map.InitMixMap();
 
@@ -121,7 +136,39 @@ public sealed class MWMixer
 	}
 
 	/// <summary>EAXSound::GetStateRefCount.</summary>
-	public int GetStateRefCount( int nstate ) => nstate == eMM_MAIN || nstate == eMM_PLAYERCAR ? 1 : 0;
+	public int GetStateRefCount( int nstate ) => nstate == eMM_MAIN || nstate == eMM_PLAYERCAR ? 1 : (nstate == eMM_COLLISION ? CollisionInstances : 0);
+
+	// -------- tarea 05: SFXObj_Collision (eMM_COLLISION, instancia inst)
+	List<MixPos3D> _colPos = new List<MixPos3D>();
+
+	MixSndObj ColObj( int inst ) => Find( Key( 0x40000000, eMM_COLLISION, 0 ) | (inst << 11) );
+
+	/// <summary>SndBase::SetDMIX_Input de la instancia inst de SFXObj_Collision.</summary>
+	public void SetCollisionInput( int inst, int index, int value )
+	{
+		var o = ColObj( inst );
+		if ( o != null && o.OutPutBlock != null ) o.OutPutBlock[index] = value;
+	}
+
+	/// <summary>SndBase::GetDMixOutput de la instancia inst de SFXObj_Collision (eVOL_COLLISION).</summary>
+	public int GetCollisionOutput( int inst, int idx, int type )
+	{
+		var o = ColObj( inst );
+		return BlockOutput( o != null ? o.InputBlock : null, idx, type );
+	}
+
+	/// <summary>
+	/// SFXCTL_3DColPos (ctl 0) / SFXCTL_3DScrapePos (ctl 1) de la instancia inst: posición en metros (s&amp;box/39,37) y
+	/// velocidad (m/s); has = false cuando la instancia está libre.
+	/// </summary>
+	public void SetCollisionPos( int inst, int ctl, bool has, Vector3 posMeters, Vector3 vel )
+	{
+		var c = _colPos[inst * 2 + ctl];
+		c.HasPos = has;
+		c.Pos = posMeters;
+		c.HasVel = has;
+		c.Vel = vel;
+	}
 
 	// ---------------------------------------------------------------- API para los sonidos (SndBase)
 
@@ -359,6 +406,7 @@ public sealed class MWMixer
 		_pos3d[SFXCTL_3DRIGHTWINDPOS].Pos = WindRightPos;
 
 		foreach ( var c in _pos3d.Values ) UpdateParams3D( c );
+		foreach ( var c in _colPos ) UpdateParams3D( c );
 	}
 
 	static float Dist2D( Vector3 a, Vector3 b ) => MathF.Sqrt( (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) );
@@ -366,32 +414,31 @@ public sealed class MWMixer
 	/// <summary>SFXCTL_3DObjPos::UpdateParams + GenerateSinglePlayerMix + UpdateDoppler.</summary>
 	void UpdateParams3D( MixPos3D c )
 	{
-		int ctl = c.Ctl;
 		if ( !c.HasPos )
 		{
-			SetCtl( eMM_PLAYERCAR, ctl, NFSMixMap.DMX_AZIM, 0 );
-			SetCtl( eMM_PLAYERCAR, ctl, NFSMixMap.DMX_PITCH, -1 );
-			SetCtl( eMM_PLAYERCAR, ctl, NFSMixMap.DMX_FREQ, 0 );
-			SetCtl( eMM_PLAYERCAR, ctl, NFSMixMap.DMX_VOL, -1 );
-			SetCtl( eMM_PLAYERCAR, ctl, 15, GetCtl( eMM_PLAYERCAR, ctl, 15 ) & ~1 );
+			SetC( c, NFSMixMap.DMX_AZIM, 0 );
+			SetC( c, NFSMixMap.DMX_PITCH, -1 );
+			SetC( c, NFSMixMap.DMX_FREQ, 0 );
+			SetC( c, NFSMixMap.DMX_VOL, -1 );
+			SetC( c, 15, GetC( c, 15 ) & ~1 );
 			return;
 		}
 		var obj = c.Pos;
-		SetCtl( eMM_PLAYERCAR, ctl, 15, GetCtl( eMM_PLAYERCAR, ctl, 15 ) | 1 );
-		SetCtl( eMM_PLAYERCAR, ctl, 11, 0 ); // m_PlayerRef
+		SetC( c, 15, GetC( c, 15 ) | 1 );
+		SetC( c, 11, 0 ); // m_PlayerRef
 
 		// GenerateSinglePlayerMix (SINGLE_PLAYER)
 		var camDir2 = Norm2( _camDir );
-		SetCtl( eMM_PLAYERCAR, ctl, 3, CameraAngle( obj, _camPos, camDir2 ) );
-		SetCtl( eMM_PLAYERCAR, ctl, 1, (int)(Dist2D( obj, _camPos ) * 100.0f) );
+		SetC( c, 3, CameraAngle( obj, _camPos, camDir2 ) );
+		SetC( c, 1, (int)(Dist2D( obj, _camPos ) * 100.0f) );
 		var carDir2 = Norm2( _carFwd );
-		SetCtl( eMM_PLAYERCAR, ctl, 2, CameraAngle( obj, _carPos, carDir2 ) );
-		SetCtl( eMM_PLAYERCAR, ctl, 0, (int)(Dist2D( obj, _carPos ) * 100.0f) );
+		SetC( c, 2, CameraAngle( obj, _carPos, carDir2 ) );
+		SetC( c, 0, (int)(Dist2D( obj, _carPos ) * 100.0f) );
 		if ( !c.HasDir )
 		{
-			SetCtl( eMM_PLAYERCAR, ctl, 5, 0 );
-			SetCtl( eMM_PLAYERCAR, ctl, 6, 0 );
-			SetCtl( eMM_PLAYERCAR, ctl, 10, 0 );
+			SetC( c, 5, 0 );
+			SetC( c, 6, 0 );
+			SetC( c, 10, 0 );
 		}
 
 		// UpdateDoppler
@@ -409,11 +456,24 @@ public sealed class MWMixer
 		if ( c.DistCar1 > c.DistCar0 ) c.VelCar0 = -c.VelCar0;
 		if ( c.DistCam1 > c.DistCam0 ) c.VelCam0 = -c.VelCam0;
 		if ( (c.VelCar1 < 0f && 0f < c.VelCar0) || (0f < c.VelCar1 && c.VelCar0 < 0f) )
-			SetCtl( eMM_PLAYERCAR, ctl, 15, GetCtl( eMM_PLAYERCAR, ctl, 15 ) | -2147483648 );
+			SetC( c, 15, GetC( c, 15 ) | -2147483648 );
 		if ( (c.VelCam1 < 0f && 0f < c.VelCam0) || (0f < c.VelCam1 && c.VelCam0 < 0f) )
-			SetCtl( eMM_PLAYERCAR, ctl, 15, GetCtl( eMM_PLAYERCAR, ctl, 15 ) | 0x40000000 );
-		SetCtl( eMM_PLAYERCAR, ctl, 13, (int)(c.VelCar0 * 100.0f) );
-		SetCtl( eMM_PLAYERCAR, ctl, 14, (int)(c.VelCam0 * 100.0f) );
+			SetC( c, 15, GetC( c, 15 ) | 0x40000000 );
+		SetC( c, 13, (int)(c.VelCar0 * 100.0f) );
+		SetC( c, 14, (int)(c.VelCam0 * 100.0f) );
+	}
+
+	// SFXCTL del 3D: eMM_PLAYERCAR (instancia 0) o eMM_COLLISION (instancia c.Inst)
+	void SetC( MixPos3D c, int index, int value )
+	{
+		var o = Find( Key( 0x60000000, c.State, c.Ctl ) | (c.Inst << 11) );
+		if ( o != null && o.OutPutBlock != null ) o.OutPutBlock[index] = value;
+	}
+
+	int GetC( MixPos3D c, int index )
+	{
+		var o = Find( Key( 0x60000000, c.State, c.Ctl ) | (c.Inst << 11) );
+		return o != null && o.OutPutBlock != null ? o.OutPutBlock[index] : 0;
 	}
 
 	static Vector2 Norm2( Vector3 v )
@@ -473,6 +533,8 @@ public sealed class MixSndObj
 public sealed class MixPos3D
 {
 	public int Ctl;
+	public int State = 2; // eMM_PLAYERCAR
+	public int Inst;
 	public bool HasPos;
 	public Vector3 Pos;
 	public bool HasVel;
