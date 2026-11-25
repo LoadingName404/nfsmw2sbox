@@ -7,8 +7,9 @@ Por pieza ("solid", chunk 0x80134010):
   0x00134013 tabla de "light materials" (shaders): {u32 hash, u32 0}.
   0x00134900 descriptor de malla.
   0x00134B02 grupos de sombreado (0x68 bytes c/u, tras 8 de relleno):
-       +0x00 bbox min/max, +0x18 índice de textura (u8 x5), +0x3C nº vértices, +0x40 nº triángulos,
-       +0x5C nº de índices.
+       +0x00 bbox min/max, +0x18 índice de textura (u8 x5), +0x1D índice en la tabla de light materials
+       (0x00134013; tarea 16: comprobado en el M3, p. ej. ventana trasera WINDOW_FRONT -> WINDSHIELD),
+       +0x3C nº vértices, +0x40 nº triángulos, +0x5C nº de índices.
   0x00134B03 índices u16 (lista de triángulos), tras 8 bytes de relleno 0x11.
   0x00134B01 vértices de 36 bytes: pos(3f) normal(3f) color(u32 BGRA) uv(2f), tras 4 de relleno.
   0x0013401A marcadores de posición (ePositionMarker, 0x50 bytes, tras relleno 0x11): u32 hash del nombre
@@ -30,6 +31,7 @@ VERT_STRIDE = 36
 class Group:
     def __init__(self):
         self.texture_index = 0
+        self.light_index = 0  # índice en Solid.shaders (light materials del sólido)
         self.num_verts = 0
         self.num_tris = 0
         self.num_indices = 0
@@ -108,6 +110,7 @@ def read(path):
             g = Group()
             b = go + i * 0x68
             g.texture_index = buf[b + 0x18]
+            g.light_index = buf[b + 0x1D]
             g.num_verts, g.num_tris = struct.unpack_from("<II", buf, b + 0x3C)
             g.num_indices, = struct.unpack_from("<I", buf, b + 0x5C)
             g.vert_start = vstart

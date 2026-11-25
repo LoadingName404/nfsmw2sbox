@@ -72,7 +72,7 @@ tapa (en `MWHudMulti`, `Texture.Create(...)` con una propiedad `Texture` resolvi
 iniciales no literales en propiedades (`[Sync] int X { get; set; } = Gear.Neutral;` → "Script class metadata requires
 literal arguments"). `static readonly string` en una clase estática tiró `TypeInitializationException` al recargar
 (usar `const`). `switch` sobre `e.Name` con `var e` de un `foreach` falló ("statically known ... value"): declarar el
-tipo (`MWHudElement e`) o pasar a una variable `string`.
+tipo (`MWHudElement e`) o pasar a una variable `string`. `float? x; ... => x ??= ...` (o `?.`/`??` que den `float?`) asignado o devuelto como `float` → "Cannot assign Nullable`1 to Single" al ejecutarse (tarea 16: `EngineRacer.GetMaxHorsePower`): usar un `float` y un `bool`.
 
 **APIs del motor que no están:** `SoundStream` y `Span` (no se puede generar audio: solo `Sound.PlayFile`);
 `Collision`/`ICollisionListener` (no hay datos de choque); `ICameraModifier` (en Sandbox se reemplaza con
@@ -92,7 +92,7 @@ LINQ, `List`/`Dictionary`, `Vector3`/`Rotation`/`BBox`/`Color`, `Model.Builder`/
 `PanelComponent` (con un `ScreenPanel` en el mismo objeto), crear `Sandbox.UI.Image`/`Label` con `new`, `p.Parent =
 Panel`, estilos con `Style.Set( "prop", "valor" )` (`transform: rotate(..deg)`, `background-tint`, `display: none`),
 `Panel.Box.Rect` / `Panel.ScaleToScreen` para el tamaño de pantalla en unidades de estilo. `Texture.Load( ruta )` +
-`Texture.GetPixels( 0 )` (Color32[]) para leer los píxeles de un PNG; textura dinámica con
+`Texture.GetPixels( 0 )` (Color32[]) para leer los píxeles de un PNG; materiales `complex` (tarea 16): `TextureTranslucency` toma un solo canal (el rojo) de la imagen, así que la máscara de alfa va en una PNG aparte en gris (ver `make_car_model.py`); textura dinámica con
 `Texture.Create( w, h, ImageFormat.RGBA8888 ).WithDynamicUsage().Finish()` y `Update( Bitmap )` (`new Bitmap( w, h,
 false )` + `SetPixels( Color[] )`), ver `MWHudMulti`.
 Tarea 05: `Scene.Trace.Sweep( rigidbody, desde, hasta )` (barre las formas del cuerpo), `[Rpc.Broadcast]` y listas de `Action<T>` como oyentes funcionan.

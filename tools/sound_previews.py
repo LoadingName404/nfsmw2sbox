@@ -13,6 +13,9 @@ Escribe en previews/sonido/:
                                                             VOL 11746 y PITCH_OFFSET 4096 como en Play; "acelerando"
                                                             sube de 0 a 220 km/h en 8 s con cambios (Single_Shot)
   turbo_<banco>_{silbido,blowoff1,blowoff2,blowoff3}.wav    turbo de prueba (el M3 GTR no tiene turbo)
+  motor_aems_{acel,desacel}.wav                             capa AEMS del motor sola (módulo Csis::CAR emulado, como el
+                                                            addon): acelerando a fondo 1500->7784 rpm GINSU en 6,5 s
+                                                            y soltando 7500->2000 en 2,7 s
   addon_motor_{acel,desacel,crucero}.wav                    motor del addon (.csx): bucles GINSU de make_engine_loops.py
                                                             fundidos como GinsuLoopBank (comparar con
                                                             previews/gin_tvr_cerbera_accel_raw.wav, la grabación sin tocar)
@@ -135,6 +138,48 @@ def addon_engine(car):
         write("addon_motor_desacel.wav", rate, render(dec["Loops"], lambda t: hi_d - (hi_d - lo_d) * t / 2.7, 2.7), 0.8)
 
 
+def render_module(name, samples, class_at, seconds):
+    """Rinde un módulo AEMS emulado: cada 20 ms fija los datos de la clase y suma las voces de sus reproductores."""
+    import aems_sim
+    rate = 48000
+    m = aems_sim.AemsModule(name)
+    n = int(seconds * rate)
+    out = [0.0] * n
+    pos = {}
+    step = int(rate * aems_sim.TIMER_PERIOD / 1000)
+    for j0 in range(0, n, step):
+        m.set_class(class_at(j0 / rate))
+        m.tick()
+        for addr, p in m.players.items():
+            if p.playing < 0 or p.pitch <= 0:
+                continue
+            smp = samples[p.sample_file if getattr(p, "sample_file", None) is not None else p.playing]
+            pcm, srate = smp["pcm"], smp["rate"]
+            inc = p.pitch / 4096 * srate / rate
+            x = pos.get(addr, 0.0)
+            g = p.vol / 32767
+            for j in range(j0, min(j0 + step, n)):
+                k = int(x)
+                f = x - k
+                out[j] += g * (pcm[k % len(pcm)] * (1 - f) + pcm[(k + 1) % len(pcm)] * f)
+                x = (x + inc) % len(pcm)
+            pos[addr] = x
+    return out
+
+
+def motor_aems_previews(bank):
+    """Capa AEMS sola, con las entradas de SetEngineParams a volumen pleno (VOL_ENG = 0)."""
+    samples = decode(bank)
+
+    def cls(rpm, trq):
+        v = [0] * 26
+        v[0], v[1], v[3], v[12], v[17], v[21] = 66, int(rpm), trq, 1, 150, 25000
+        return v
+
+    write("motor_aems_acel.wav", 48000, render_module(bank[:-4], samples, lambda t: cls(1500 + (7784 - 1500) * min(t / 6.5, 1), 1024), 6.5), 0.8)
+    write("motor_aems_desacel.wav", 48000, render_module(bank[:-4], samples, lambda t: cls(7500 - 5500 * min(t / 2.7, 1), 0), 2.7), 0.8)
+
+
 def caja_previews(samples):
     """Rinde CAR_TRANNY con el emulador: cada 20 ms (temporizador AEMS) toma pitch/volumen de sus reproductores."""
     import aems_sim
@@ -192,6 +237,11 @@ def main():
     test_turbo = sys.argv[2] if len(sys.argv) > 2 else "turbo_sml1_00"
     os.makedirs(OUT, exist_ok=True)
     addon_engine(car)
+    snd = os.path.join(HERE, "..", "nfsmw_handling", "nfsmw_handling", "Assets", "data", "sound", "engine_%s.json" % car)
+    import json
+    bank = json.load(open(snd, encoding="utf-8")).get("AemsEngineBank")
+    if bank:
+        motor_aems_previews(bank)
     names = v.Names()
     vault = v.Vault(os.path.join(ms.GAME, "GLOBAL", "attributes.bin"), names)
     pv = vault.resolved(v.hash32("pvehicle"), v.hash32(car))

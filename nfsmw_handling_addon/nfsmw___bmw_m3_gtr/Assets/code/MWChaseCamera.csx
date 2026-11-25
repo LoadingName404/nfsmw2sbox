@@ -215,9 +215,13 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		_now += dT;
 
 		UpdateAnchor( dT );
+		// CDActionDrive::Update: MaybeCameraShake( vista, &ancla.mAccel ) en cada cuadro (vista 1 = jugador 1)
+		MaybeCameraShake( _accel );
 		if ( _fov is null ) CreateCubics();
 		SetPovType( PovType );
 		UpdateMover( dT );
+		// Camera::UpdateAll: UpdateCameraMovers y después UpdateCameraShakers
+		UpdateCameraShakers( dT );
 	}
 
 	/// <summary>Local.IPlayerEvents (Sandbox): última etapa de la cámara del jugador local. Se llama en toda la escena,
@@ -429,6 +433,13 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 
 		var rot = Rotation.LookAt( lookW - eyeW, up );
 		var camPos = eyeW;
+		// ApplyCameraShake( vista, &matriz ) va justo después de eCreateLookAtMatrix
+		if ( CameraShake )
+		{
+			ApplyCameraShake( camPos, rot );
+			camPos = _csPos;
+			rot = _csRot;
+		}
 		if ( CameraNoise )
 		{
 			TerrainVelocityNoise( camPos, rot, outside, fovB );
@@ -600,20 +611,113 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 			n[k] = Fractal( f2 * _now ) * a2 + Fractal( f1 * _now ) * a1;
 		}
 
-		// x, y = desplazamiento (m) en el espacio de la cámara; z = giro en X, w = giro en Y (grados, escalados por
-		// el FOV respecto al de referencia, FUN_004673c0).
-		// APROXIMACIÓN: ejes/signos del espacio de cámara de EA supuestos (derecha, arriba; cabeceo, guiñada).
-		float pitch = NoiseAngle( n[2], fovB );
-		float yaw = NoiseAngle( n[3], fovB );
-		_noisePos = camPos + rot.Right * n[0] + rot.Up * n[1];
-		_noiseRot = rot * Rotation.From( pitch, yaw, 0f );
+		// FUN_00467420: matriz identidad con fila 3 = (x, y, 0), eRotateX( z ), eRotateY( w ) (grados → bAngle y
+		// escalados por el FOV, FUN_004673c0) y W2C = W2C · ruido: lo mismo que ApplyCameraShake.
+		ApplyCamSpace( camPos, rot, new Vector3( n[0], n[1], 0f ), NoiseAngle( n[2], fovB ), NoiseAngle( n[3], fovB ) );
+		_noisePos = _csPos;
+		_noiseRot = _csRot;
 	}
 
+	/// <summary>FUN_004673c0: ángulo (bAngle) escalado por el FOV actual respecto al de referencia (60°).</summary>
 	float NoiseAngle( float deg, int fovB )
 	{
 		int b = ((int)(deg * 65536f) / 360) & 0xFFFF;
 		float x = BSin( b ) * BSin( fovB >> 1 ) / BSin( _data.NoiseReferenceFov >> 1 );
-		return MathF.Asin( U.Clamp( x, -1f, 1f ) ) * (180f / MathF.PI);
+		return MathF.Asin( U.Clamp( x, -1f, 1f ) ) * (65536f / (2f * MathF.PI));
+	}
+
+	// ------------------------------------------------------------------ sacudón (tShaker)
+
+	/// <summary>Sacudón por aceleración (MaybeCameraShake + ApplyCameraShake). Apagarlo es solo para pruebas.</summary>
+	[Property] public bool CameraShake { get; set; } = true;
+
+	// tShaker CameraShakers[0] (0x925aa0): magnitud +0x0, envolvente +0x10, tiempo +0x14, duración +0x18, frecuencia +0x1C
+	Vector3 _shakeMag;
+	bool _shakeActive;
+	float _shakeTime, _shakeDur, _shakeFreq;
+	Vector3 _csPos;
+	Rotation _csRot;
+
+	/// <summary>MaybeCameraShake @ 0064c5f0: v = aceleración·(0,7; 0,7; 1); si |v| ≥ 100 (tope 600),
+	/// f = (|v| − 100)·0,002 y amplitud = f·0,3 + 0,1; si la envolvente actual vale menos, arranca el tShaker
+	/// (FUN_0064c1d0): magnitud = normalizar(v)·amplitud·(−1), duración f·0,4 + 0,3 s, frecuencia 11,74.</summary>
+	void MaybeCameraShake( Vector3 accel )
+	{
+		var c = _data.CameraShake;
+		if ( c == null ) return;
+		var v = new Vector3( c.AccelScale[0] * accel.x, c.AccelScale[1] * accel.y, c.AccelScale[2] * accel.z );
+		float m = v.Length;
+		if ( !(c.Threshold <= m) ) return;
+		if ( c.Max < m ) m = c.Max;
+		float f = (m - c.Threshold) * c.RangeScale;
+		float amp = f * c.AmpScale + c.AmpBase;
+		float cur = _shakeActive ? c.EnvelopeValue( _shakeTime ) : 0f;
+		if ( !(cur < amp) ) return;
+		var dir = v.Length > 0f ? v.Normal * amp : Vector3.Zero; // bNormalize( out, v, amp )
+		_shakeMag = dir * c.MagScale;
+		_shakeActive = true;
+		_shakeTime = 0f;
+		_shakeDur = f * c.DurationScale + c.DurationBase;
+		_shakeFreq = c.Frequency;
+	}
+
+	/// <summary>UpdateCameraShakers @ 0064c2d0: tiempo += dT / duración; fuera de la envolvente se apaga.</summary>
+	void UpdateCameraShakers( float dT )
+	{
+		var c = _data.CameraShake;
+		if ( !_shakeActive || c == null ) return;
+		_shakeTime = dT / _shakeDur + _shakeTime;
+		var e = c.Envelope;
+		if ( _shakeTime < e[0][0] || e[e.Length - 1][0] <= _shakeTime ) _shakeActive = false;
+	}
+
+	/// <summary>tShaker::GetValue @ 0064c270: 0 cuando ftol(frecuencia·tiempo) es impar (parpadea); si no,
+	/// magnitud·envolvente(tiempo).</summary>
+	Vector3 ShakerValue()
+	{
+		var c = _data.CameraShake;
+		float env = 0f;
+		int b = (int)(_shakeFreq * _shakeTime);
+		if ( (b & 1) == 0 && _shakeActive ) env = c.EnvelopeValue( _shakeTime );
+		return _shakeMag * env;
+	}
+
+	/// <summary>ApplyCameraShake @ 0064c420: t = valor del tShaker pasado al espacio de la cámara (eMulVector con w = 0),
+	/// matriz = T(t)·Rx( (t.y + t.z)·−1200 )·Ry( t.x·2000 )·Rz( (t.x + t.y)·0 ) en bAngle, y W2C = W2C · matriz.</summary>
+	void ApplyCameraShake( Vector3 eye, Rotation rot )
+	{
+		_csPos = eye;
+		_csRot = rot;
+		var c = _data.CameraShake;
+		if ( c == null || !_shakeActive ) return;
+		var s = ShakerValue();
+		var R = rot.Right;
+		var D = -rot.Up;
+		var F = rot.Forward;
+		var t = new Vector3( Vector3.Dot( s, R ), Vector3.Dot( s, D ), Vector3.Dot( s, F ) );
+		float a = (int)((t.y + t.z) * c.RotScale[0]);
+		float b = (int)(t.x * c.RotScale[1]);
+		// RotScale[2] (eRotateZ) vale 0 en el exe: el giro en Z es la identidad
+		ApplyCamSpace( eye, rot, t, a, b );
+	}
+
+	/// <summary>
+	/// W2C' = W2C · T(t)·Rx(a)·Ry(b) con la convención de EA (filas, v·M): espacio de cámara de eCreateLookAtMatrix
+	/// = X derecha, Y abajo, Z adelante; eRotateX = [1,0,0; 0,c,s; 0,−s,c], eRotateY = [c,0,−s; 0,1,0; s,0,c]
+	/// (D3DXMatrixMultiply(out, m, R)). Un punto queda en (p + t)·M, así que la cámara se corre −t y sus ejes nuevos
+	/// son e'_k = Σ_j M[j][k]·e_j. a y b en bAngle. Resultado en _csPos/_csRot.
+	/// </summary>
+	void ApplyCamSpace( Vector3 eye, Rotation rot, Vector3 t, float a, float b )
+	{
+		var R = rot.Right;
+		var D = -rot.Up;
+		var F = rot.Forward;
+		float ca = BCos( a ), sa = BSin( a ), cb = BCos( b ), sb = BSin( b );
+		// M = Rx·Ry: fila 0 = (cb, 0, −sb), fila 1 = (sa·sb, ca, sa·cb), fila 2 = (ca·sb, −sa, ca·cb)
+		var down = D * ca - F * sa;
+		var fwd = R * -sb + D * (sa * cb) + F * (ca * cb);
+		_csPos = eye - (R * t.x + D * t.y + F * t.z);
+		_csRot = Rotation.LookAt( fwd, -down );
 	}
 
 	/// <summary>FUN_00467350: 6 octavas de ruido de valor (frecuencia ×2, amplitud ×0,5).</summary>

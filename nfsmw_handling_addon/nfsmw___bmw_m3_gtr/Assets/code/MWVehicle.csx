@@ -53,6 +53,13 @@ public sealed class MWVehicle : Component
 	/// </summary>
 	[Property] public bool ReadLocalInput { get; set; } = true;
 
+	/// <summary>
+	/// Lo sostiene la physgun de Sandbox (lo pone MWSandboxCar). Mientras tanto la simulación de MW se pausa y el
+	/// Rigidbody queda en manos de s&amp;box: sacudirlo no dispara la detección de choques en cada paso. Al soltarlo se
+	/// resincroniza desde la pose de s&amp;box. No es del juego (en MW no hay physgun).
+	/// </summary>
+	public bool PhysgunHeld { get; set; }
+
 	/// <summary>Velocidad en km/h (para HUD).</summary>
 	public float SpeedKph => Context is null ? 0f : U.MPS2KPH( Context.Speed );
 
@@ -138,6 +145,7 @@ public sealed class MWVehicle : Component
 		if ( Spec is null || !_rb.IsValid() ) return;
 		// en red simula solo quien tiene la autoridad del objeto (en Sandbox, el host); los demás reciben la pose
 		if ( IsProxy ) return;
+		if ( PhysgunHeld ) { _synced = false; _hasLastSetVel = false; return; }
 
 		float dT = Time.Delta;
 

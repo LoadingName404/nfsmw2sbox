@@ -63,7 +63,8 @@ INSTANCE_BASE = 0x18  # el código recibe pdata + sizeof(MODULEINSTANCE)
 
 def decode_module(b, pcode):
     """Decodifica el x86 del módulo (solo el subconjunto que genera el compilador de AEMS) a operaciones con
-    direcciones absolutas dentro de la instancia: ("load"|"addm"|"store", byte), ("call", primitiva, byte del nodo).
+    direcciones absolutas dentro de la instancia: ("load"|"addm"|"subm"|"imulm"|"store"|"loadc", byte) (loadc carga ECX),
+    ("min"|"max", 0) (EAX = mín/máx(EAX, ECX)) y ("call", primitiva, byte del nodo).
     Las llamadas tienen en el operando el índice de sndaemsfuncs (fixup de funciones; en PC es un int32)."""
     ops = []
     pc, esi = pcode, INSTANCE_BASE
@@ -79,19 +80,33 @@ def decode_module(b, pcode):
         elif o == 0xE8:
             ops.append(("call", SNDAEMSFUNCS[struct.unpack_from("<i", b, pc + 1)[0]], esi))
             pc += 5
-        elif o in (0x89, 0x8B, 0x03):
-            modrm = b[pc + 1]
-            if (modrm >> 3) & 7 != 0 or modrm & 7 != 6:
+        elif b[pc:pc + 2] == bytes([0x3B, 0xC1]) and b[pc + 2] in (0x7C, 0x7F) and b[pc + 3] == 2 \
+                and b[pc + 4:pc + 6] == bytes([0x8B, 0xC1]):
+            # cmp eax,ecx; jl/jg +2; mov eax,ecx  ->  mínimo / máximo en línea (min2/max2 del compilador)
+            ops.append(("min" if b[pc + 2] == 0x7C else "max", 0))
+            pc += 6
+        elif o in (0x89, 0x8B, 0x03, 0x2B) or (o == 0x0F and b[pc + 1] == 0xAF):
+            two = o == 0x0F
+            modrm = b[pc + 2] if two else b[pc + 1]
+            reg = (modrm >> 3) & 7
+            if modrm & 7 != 6 or reg not in (0, 1) or (reg == 1 and o != 0x8B):
                 raise SystemExit("modrm no soportado en 0x%x" % pc)
             mod = modrm >> 6
+            q = pc + (3 if two else 2)
             if mod == 0:
-                d, n = 0, 2
+                d, n = 0, 0
             elif mod == 1:
-                d, n = struct.unpack_from("<b", b, pc + 2)[0], 3
+                d, n = struct.unpack_from("<b", b, q)[0], 1
             else:
-                d, n = struct.unpack_from("<i", b, pc + 2)[0], 6
-            ops.append(({0x89: "store", 0x8B: "load", 0x03: "addm"}[o], esi + d))
-            pc += n
+                d, n = struct.unpack_from("<i", b, q)[0], 4
+            if two:
+                kind = "imulm"
+            elif reg == 1:
+                kind = "loadc"  # mov ecx,[esi+d]
+            else:
+                kind = {0x89: "store", 0x8B: "load", 0x03: "addm", 0x2B: "subm"}[o]
+            ops.append((kind, esi + d))
+            pc = q + n
         elif o == 0x83 and b[pc + 1] == 0xC6:
             esi += struct.unpack_from("<b", b, pc + 2)[0]
             pc += 3
@@ -365,6 +380,24 @@ class AemsModule:
         self.w32(s + 0xC, out)
         return out
 
+    def p_divide(self, s):
+        """updatedivide: DIVIDESTATE = inputa, inputb (división entera de C, 0 si b = 0)."""
+        a, b = self.i32(s), self.i32(s + 4)
+        if b == 0:
+            return 0
+        q = abs(a) // abs(b)
+        return q if (a >= 0) == (b >= 0) else -q
+
+    def p_random(self, s):
+        """updaterandom: RANDOMSETTINGS = minvalue, range, outputcurrent; triggered en +0xC.
+        APROXIMACIÓN: iSNDrandom (generador de AEMS) reemplazado por el de Python."""
+        if self.i32(s + 0xC) == 0:
+            return self.i32(s + 8)
+        rng = self.i32(s + 4)
+        out = (self.rng.randrange(1 << 15) % rng if rng > 0 else 0) + self.i32(s)
+        self.w32(s + 8, out)
+        return out
+
     def p_merge(self, s):
         """updatemerge: 1 si alguna entrada disparó (MERGETRIGSETTINGS: numinputs u8, triggered[] desde +4)."""
         return 1 if any(self.i32(s + 4 + 4 * i) != 0 for i in range(self.u8(s))) else 0
@@ -388,6 +421,7 @@ class AemsModule:
                 sel = min(max(self.i32(s + 0x14), 0), ne - 1)
                 entry_off = struct.unpack_from("<i", self.bank, sg + 4 + 12 * sel + 4)[0]
                 p.playing = sel
+                p.sample_file = patch_files(self.bank)[entry_off]  # muestra _NN.wav del banco
                 p.events.append((self.time, f"play sel {sel} (offset 0x{entry_off:x})"))
             elif ctl == 2:
                 p.events.append((self.time, "pause"))
@@ -399,15 +433,25 @@ class AemsModule:
              "updateramp": "p_ramp", "updaterangetrig": "p_rangetrig", "updatedelaytrig": "p_delaytrig",
              "updatestategen": "p_stategen", "updateenvelope": "p_envelope", "updateoscillator": "p_oscillator",
              "updateplayer": "p_player", "updatemerge": "p_merge",
-             "updaterandomshuffle": "p_randomshuffle"}
+             "updaterandomshuffle": "p_randomshuffle", "updatedivide": "p_divide", "updaterandom": "p_random"}
 
     def tick(self):
-        eax = 0
+        eax = ecx = 0
         for op in self.ops:
             if op[0] == "load":
                 eax = self.i32(op[1])
             elif op[0] == "addm":
-                eax += self.i32(op[1])
+                eax = (eax + self.i32(op[1]) + 2**31) % 2**32 - 2**31
+            elif op[0] == "subm":
+                eax = (eax - self.i32(op[1]) + 2**31) % 2**32 - 2**31
+            elif op[0] == "imulm":
+                eax = (eax * self.i32(op[1]) + 2**31) % 2**32 - 2**31
+            elif op[0] == "loadc":
+                ecx = self.i32(op[1])
+            elif op[0] == "min":
+                eax = min(eax, ecx)
+            elif op[0] == "max":
+                eax = max(eax, ecx)
             elif op[0] == "store":
                 self.w32(op[1], eax)
             elif op[1] == "UpdateClassData":
@@ -438,10 +482,14 @@ class AemsModule:
 
         f32, i32, s8 = self.f32, self.i32, self.s8
         for op in self.ops:
-            if op[0] in ("load", "addm", "store"):
+            # códigos: 0 load, 1 addm, 2 store, 3 call, 4 subm, 5 imulm, 6 loadc (ECX), 7 min, 8 max
+            if op[0] in ("min", "max"):
+                prog.append([7 if op[0] == "min" else 8, 0])
+                continue
+            if op[0] != "call":
                 if op[1] % 4:
                     raise SystemExit("acceso desalineado 0x%x" % op[1])
-                prog.append([{"load": 0, "addm": 1, "store": 2}[op[0]], op[1] // 4])
+                prog.append([{"load": 0, "addm": 1, "store": 2, "subm": 4, "imulm": 5, "loadc": 6}[op[0]], op[1] // 4])
                 continue
             name, s = op[1], op[2]
             if name not in self.PRIMS and name not in ("UpdateClassData", "UpdateClassDestructor", "updatedestroy"):

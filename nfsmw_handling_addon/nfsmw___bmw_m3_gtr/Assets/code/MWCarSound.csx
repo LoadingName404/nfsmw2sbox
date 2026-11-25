@@ -31,11 +31,9 @@ public sealed class MWCarSound : Component
 	[Property] public bool UseMixer { get; set; } = true;
 	/// <summary>EAXCar::GetEngineUpgradeLevel (AEMS_LEVEL0..3): auto de serie = 0.</summary>
 	[Property] public int EngineUpgradeLevel { get; set; } = 0;
-	/// <summary>
-	/// SFXCTL_HybridMotor::UpdateVolumeRedlining baja GINSU a 0,15 en el corte y sube la muestra de corte de la capa AEMS.
-	/// APROXIMACIÓN: sin la capa AEMS el motor quedaría casi mudo, así que está apagado por defecto.
-	/// </summary>
-	[Property] public bool RedlineDuck { get; set; } = false;
+	/// <summary>Módulo AEMS Csis::CAR del banco del motor (BankName_mainRAM), exportado por tools/aems_sim.py.</summary>
+	[Property] public string AemsEngineModuleFile { get; set; } = "mw_addon/sound/aems_engine_bmwm3gtre46.json";
+	[Property] public ScriptResource AemsEngineModuleData { get; set; }
 
 	public const float TickRate = 60f;
 
@@ -59,6 +57,7 @@ public sealed class MWCarSound : Component
 	public CarSfxRoadNoise RoadNoise { get; private set; }
 	public CarSfxWind Wind { get; private set; }
 	public CarSfxTranny Tranny { get; private set; }
+	public CarSfxAemsEngine AemsEngine { get; private set; }
 
 	GinsuLoopBank _accel;
 	GinsuLoopBank _decel;
@@ -132,6 +131,7 @@ public sealed class MWCarSound : Component
 		RoadNoise = new CarSfxRoadNoise( this );
 		Wind = new CarSfxWind( this );
 		Tranny = new CarSfxTranny( this, Json.Deserialize<AemsModuleData>( MWData.Text( TrannyModuleData, TrannyModuleFile ) ) );
+		AemsEngine = new CarSfxAemsEngine( this, Json.Deserialize<AemsModuleData>( MWData.Text( AemsEngineModuleData, AemsEngineModuleFile ) ) );
 	}
 
 	void CreateMixer()
@@ -155,9 +155,11 @@ public sealed class MWCarSound : Component
 	/// <summary>
 	/// Otros objetos de sonido (tarea 05: MWCollisionSound) que corren en este paso, en el orden de EAXSound::Update:
 	/// UpdateParams antes del mezclador y ProcessUpdate después. Reciben el paso en segundos.
+	/// .csx: referencias a componentes y no listas de Action: al recargar los scripts (guardar cualquier .csx) Breen no
+	/// puede actualizar los delegados guardados ("Unable to upgrade delegate methods without declaring types") y cada
+	/// Update lanzaba esa excepción.
 	/// </summary>
-	public List<Action<float>> UpdateParamsHooks = new List<Action<float>>();
-	public List<Action<float>> ProcessUpdateHooks = new List<Action<float>>();
+	public List<MWCollisionSound> CollisionSounds = new List<MWCollisionSound>();
 
 	protected override void OnUpdate()
 	{
@@ -218,11 +220,11 @@ public sealed class MWCarSound : Component
 		float aemsRpm = Math.Clamp( EngineCtl.EngRPM, 1000f, 10000f );
 		GinsuRpm = (aemsRpm - 1000f) / 9000f * (Data.P( "MaxRPM", 0f ) - Data.P( "MinRPM", 0f )) + Data.P( "MinRPM", 0f );
 		UpdateDualMixEng( GinsuRpm );
-		if ( RedlineDuck )
-		{
-			_volAccelGinsu = (int)(_volAccelGinsu * EngineCtl.RedLineEngFactor.Value);
-			_volDecelGinsu = (int)(_volDecelGinsu * EngineCtl.RedLineEngFactor.Value);
-		}
+		// SFXCTL_HybridMotor::UpdateVolumeRedlining: en el corte GINSU y la capa AEMS bajan y sube la muestra de corte
+		EngVolRedLine = (int)(EngVolRedLine * EngineCtl.RedLineSampFactor.Value);
+		EngVolAEMS = (int)(EngVolAEMS * EngineCtl.RedLineEngFactor.Value);
+		_volAccelGinsu = (int)(_volAccelGinsu * EngineCtl.RedLineEngFactor.Value);
+		_volDecelGinsu = (int)(_volDecelGinsu * EngineCtl.RedLineEngFactor.Value);
 		UpdateMixerOutputs( speedMph );
 
 		// EAXSound::Update: UpdateParams/UpdateMixerOutputs de todos -> ProcessMixMap -> ProcessUpdate
@@ -233,7 +235,8 @@ public sealed class MWCarSound : Component
 		RoadNoise.UpdateParams( t );
 		Wind.UpdateParams( t );
 		Tranny.UpdateParams( t );
-		foreach ( var h in UpdateParamsHooks ) h( t );
+		AemsEngine.UpdateParams( t );
+		foreach ( var c in CollisionSounds ) if ( c.IsValid() ) c.UpdateParams( t );
 		if ( Mixer != null && Mixer.IsReady ) Mixer.Process( t );
 		Shift.ProcessUpdate( t );
 		Turbo.ProcessUpdate( t );
@@ -241,8 +244,9 @@ public sealed class MWCarSound : Component
 		Skids.ProcessUpdate( t );
 		RoadNoise.ProcessUpdate( t );
 		Wind.ProcessUpdate( t );
+		AemsEngine.ProcessUpdate( t ); // CARSFX_GinsuEngine::SetEngineParams: capa AEMS y luego la caja
 		Tranny.ProcessUpdate( t );
-		foreach ( var h in ProcessUpdateHooks ) h( t );
+		foreach ( var c in CollisionSounds ) if ( c.IsValid() ) c.ProcessUpdate( t );
 	}
 
 	/// <summary>SFXCTL_HybridMotor::UpdateDeltaRPM (sin AccelTrans ni NIS).</summary>
@@ -264,7 +268,13 @@ public sealed class MWCarSound : Component
 		_avgDeltaRpm.Recalculate();
 	}
 
-	/// <summary>SFXCTL_HybridMotor::UpdateDualMixEng (las capas GINSU; la AEMS no está portada).</summary>
+	/// <summary>SFXCTL_HybridMotor::m_EngVolAEMS: volumen de la capa AEMS (0..32767).</summary>
+	public int EngVolAEMS { get; private set; }
+	/// <summary>SFXCTL_HybridMotor::m_EngVolRedLine: volumen de la muestra de corte (AEMSVol × factor de corte).</summary>
+	public int EngVolRedLine { get; private set; }
+	float _mixAems;
+
+	/// <summary>SFXCTL_HybridMotor::UpdateDualMixEng (PC 004bd650): capas GINSU de aceleración/desaceleración y AEMS.</summary>
 	void UpdateDualMixEng( float ginsuRpm )
 	{
 		float accelDecelMix = TrqThreshold.GetValue( EngineCtl.EngTorque );
@@ -281,22 +291,35 @@ public sealed class MWCarSound : Component
 		decelGinsuD *= _decelCrossfade.GetValue( ginsuRpm );
 		float accelGinsuD = Data.P( "Ginsu_ACL_Neg_S_RPM", 0f ); // el juego resta L - L (siempre 0): queda solo S
 
+		// AEMS: THRESHOLDMIX(AEMS) acelerando; desacelerando THRESHOLDMIX_DECEL con FILTER_SCALE de la ventana de desaceleración
+		float accelAems = pctAccel * (Data.P( "AEMSMix_L_RPM", 0f ) - Data.P( "AEMSMix_S_RPM", 0f )) + Data.P( "AEMSMix_S_RPM", 0f );
+		float decelAems = pctDecel * (Data.P( "DECEL_AEMSMix_L_RPM", 0f ) - Data.P( "DECEL_AEMSMix_S_RPM", 0f )) + Data.P( "DECEL_AEMSMix_S_RPM", 0f );
+		float window = _decelCrossfade.GetValue( ginsuRpm );
+		decelAems = (1f - window) + window * decelAems;
+
 		float newAccel = U.Lerp( accelGinsuD, accelGinsuA, accelDecelMix );
 		float newDecel = U.Lerp( decelGinsuD, 0f, accelDecelMix );
+		float newAems = U.Lerp( decelAems, accelAems, accelDecelMix );
 		if ( smoothing )
 		{
 			_mixAccelGinsu = SndMath.Smooth( _mixAccelGinsu, newAccel, SMOOTHNESS_FACTOR );
 			_mixDecelGinsu = SndMath.Smooth( _mixDecelGinsu, newDecel, SMOOTHNESS_FACTOR );
+			_mixAems = SndMath.Smooth( _mixAems, newAems, SMOOTHNESS_FACTOR );
 		}
 		else
 		{
 			_mixAccelGinsu = newAccel;
 			_mixDecelGinsu = newDecel;
+			_mixAems = newAems;
 		}
 
 		float volFactor = EngineCtl.EngineVol / 32767f;
 		int volA = (int)(_mixAccelGinsu * Data.P( "GINSUAccelVol", 32767f ) * volFactor);
 		int volD = (int)(_mixDecelGinsu * Data.P( "GinsuDecelVol", 32767f ) * volFactor);
+		int tempAemsVol = (int)U.Lerp( Data.P( "DECEL_AEMSVol", 0f ), Data.P( "AEMSVol", 0f ), accelDecelMix );
+		int volAems = (int)(_mixAems * tempAemsVol * volFactor);
+		EngVolAEMS = smoothing ? (int)SndMath.Smooth( EngVolAEMS, volAems, MAX_VOL_CHANGE ) : volAems;
+		EngVolRedLine = (int)(Data.P( "AEMSVol", 0f ) * volFactor);
 		if ( smoothing )
 		{
 			_volAccelGinsu = (int)SndMath.Smooth( _volAccelGinsu, volA, MAX_VOL_CHANGE );
@@ -404,6 +427,8 @@ public sealed class CarSoundData
 	public List<List<SndSample>> Wind { get; set; }
 	public List<SndSample> RoadNoise { get; set; }
 	public List<SndSample> Tranny { get; set; }
+	public string AemsEngineBank { get; set; }
+	public List<SndSample> AemsEngine { get; set; }
 	public List<string> Skids { get; set; }
 	public Dictionary<string, int> SurfaceRoadNoiseLoop { get; set; }
 	public GinsuLoopsData Ginsu { get; set; }

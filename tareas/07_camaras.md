@@ -51,7 +51,7 @@ Multijugador: la cámara es local, solo para quien maneja ese auto (no para los 
 - [ ] CAMERA_NOISE de la superficie real (tarea 04; hoy `asphalt` = 0)
 - [ ] Inclinarse lejos de autos cercanos (FUN_0047c440) y bajar el ojo dentro de otro auto (FUN_004741f0): no hay tráfico
 - [ ] Colisión de la cámara con el mundo: aproximada con trazas (FUN_00470fe0/0047c6f0 usan WCollider de MW)
-- [ ] Verificar contra el juego: ejes del ruido
+- [x] (2026-11-23) Sacudón real de MW: `MaybeCameraShake` + `tShaker` + `UpdateCameraShakers` + `ApplyCameraShake` (antes faltaba: lo había tomado por un sacudón de guion). Ejes de la cámara de EA verificados (eCreateLookAtMatrix, eRotateX/Y): el ruido de cámara ya no usa ejes supuestos. Constantes en `make_camera.py` (`CameraShake`).
 - [x] (2026-11-20, addon) FOV de MW aplicado y auto oculto en paragolpes vía `Local.IPlayerEvents.OnCameraPostSetup`;
   primera persona fija mientras se maneja. Probado por script en Play: cerca/lejos/capó/paragolpes, FOV 78→87 con
   nitro, la cámara se aleja ~1,2 m al acelerar y se acerca al frenar.

@@ -17,6 +17,7 @@ Salida (Assets del addon):
   mw_addon/engine/{accel,decel}_<rpm>.wav         bucles GINSU
   mw_addon/sound/<tipo>/<nombre>.wav               muestras de los CARSFX
   mw_addon/sound/sound_<auto>.json                 engine_<auto>.json con las rutas nuevas + "Ginsu" (bucles)
+  mw_addon/sound/aems_car_tranny.json, aems_engine_<auto>.json   módulos AEMS (tools/aems_sim.py)
   mw_addon/sound/mixmap.json                       mezclador: palabras de mixmap_mapoutput.json (tools/mixmap.py),
                                                    g_REVERBFXMODULES (reverbfx.json) y bASinTable (basin_table.json)
 
@@ -258,7 +259,7 @@ def main():
         ginsu["Decel"] = ginsu_loops(os.path.join(SRC_ASSETS, d["GinsuDecel"]), "decel")
     d["Ginsu"] = ginsu
 
-    for sub in ("shifting", "sweeteners", "tranny", "nos", "wind", "roadnoise", "skids", "turbo"):
+    for sub in ("engine_aems", "shifting", "sweeteners", "tranny", "nos", "wind", "roadnoise", "skids", "turbo"):
         clean(os.path.join(DST_SOUND, sub), "*")
 
     def conv_list(lst, sub, used=None):
@@ -278,6 +279,8 @@ def main():
     d["Whine"] = conv_list(d.get("Whine"), "sweeteners")
     # CAR_TRANNY: el módulo mezcla las dos muestras según la velocidad (tools/aems_sim.py)
     d["Tranny"] = conv_list(d.get("Tranny"), "tranny")
+    # capa AEMS del motor (todas las muestras: el módulo Csis::CAR elige cuál suena)
+    d["AemsEngine"] = conv_list(d.get("AemsEngine"), "engine_aems")
     # ROADNOISE_00_MB: 0..6 = loops FXROADNOISE_LOOP; 7..14 = transiciones de superficie (no portadas)
     d["RoadNoise"] = conv_list(d.get("RoadNoise"), "roadnoise", set(range(7)))
     # Nitrous_00 entero; de Nitrous_01 solo la purga (muestra 1)
@@ -301,6 +304,18 @@ def main():
            "BASinTable": bs["Table"]}
     with open(os.path.join(DST_SOUND, "mixmap.json"), "w", encoding="utf-8") as f:
         json.dump(mix, f, separators=(",", ":"))
+
+    # módulos AEMS (código x86 de los .abk) para MWAems.csx: CAR_TRANNY y el Csis::CAR del motor
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I no agrega la carpeta del script
+    import aems_sim
+    mods = [("CAR_TRANNY", "aems_car_tranny.json")]
+    if d.get("AemsEngineBank"):
+        mods.append((os.path.splitext(d["AemsEngineBank"])[0], f"aems_engine_{car}.json"))
+    for mod, fn in mods:
+        md = aems_sim.AemsModule(mod).export()
+        with open(os.path.join(DST_SOUND, fn), "w", encoding="utf-8") as f:
+            json.dump(md, f, separators=(",", ":"))
+        print(f"  módulo {mod}: {len(md['Program'])} operaciones, {len(md['Nodes'])} nodos -> {fn}")
 
     out = os.path.join(DST_SOUND, f"sound_{car}.json")
     with open(out, "w", encoding="utf-8") as f:

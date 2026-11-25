@@ -53,7 +53,7 @@ public sealed class AemsRuntime
 {
 	const int K_CLASSDATA = 1, K_TABLE = 2, K_SCALE2 = 3, K_SCALE = 4, K_ADD = 5, K_ADDMAX = 6, K_SUBTRACTMIN = 7,
 		K_MUX = 8, K_RAMP = 9, K_RANGETRIG = 10, K_DELAYTRIG = 11, K_STATEGEN = 12, K_ENVELOPE = 13, K_OSCILLATOR = 14,
-		K_PLAYER = 15, K_RANDOMSHUFFLE = 16, K_MERGE = 17;
+		K_PLAYER = 15, K_RANDOMSHUFFLE = 16, K_MERGE = 17, K_DIVIDE = 18, K_RANDOM = 19;
 
 	AemsModuleData _d;
 	int[] _mem;
@@ -120,6 +120,8 @@ public sealed class AemsRuntime
 		if ( t == "player" ) return K_PLAYER;
 		if ( t == "randomshuffle" ) return K_RANDOMSHUFFLE;
 		if ( t == "merge" ) return K_MERGE;
+		if ( t == "divide" ) return K_DIVIDE;
+		if ( t == "random" ) return K_RANDOM;
 		return 0; // classdestructor, destroy: devuelven 0
 	}
 
@@ -145,14 +147,20 @@ public sealed class AemsRuntime
 
 	public void Tick()
 	{
-		int eax = 0;
+		// códigos de tools/aems_sim.py: 0 load, 1 add, 2 store, 3 llamada, 4 sub, 5 imul, 6 mov ecx, 7 mín, 8 máx
+		int eax = 0, ecx = 0;
 		for ( int i = 0; i < _op.Length; i++ )
 		{
 			int op = _op[i];
 			if ( op == 0 ) eax = _mem[_arg[i]];
 			else if ( op == 1 ) eax += _mem[_arg[i]];
 			else if ( op == 2 ) _mem[_arg[i]] = eax;
-			else eax = Run( _nodes[_arg[i]] );
+			else if ( op == 3 ) eax = Run( _nodes[_arg[i]] );
+			else if ( op == 4 ) eax -= _mem[_arg[i]];
+			else if ( op == 5 ) eax *= _mem[_arg[i]];
+			else if ( op == 6 ) ecx = _mem[_arg[i]];
+			else if ( op == 7 ) { if ( ecx < eax ) eax = ecx; }
+			else if ( op == 8 ) { if ( ecx > eax ) eax = ecx; }
 		}
 		foreach ( var p in Players ) ApplyPlayer( p );
 	}
@@ -207,6 +215,20 @@ public sealed class AemsRuntime
 		if ( k == K_ENVELOPE ) return Envelope( n, s );
 		if ( k == K_OSCILLATOR ) return Oscillator( n, s );
 		if ( k == K_PLAYER ) return Player( n, s );
+		if ( k == K_DIVIDE )
+		{
+			int b = M( s + 4 );
+			return b != 0 ? M( s ) / b : 0;
+		}
+		if ( k == K_RANDOM )
+		{
+			// APROXIMACIÓN: iSNDrandom (generador de AEMS) reemplazado por System.Random
+			if ( M( s + 0xC ) == 0 ) return M( s + 8 );
+			int range = M( s + 4 );
+			int o = (range > 0 ? _rnd.Next( 32768 ) % range : 0) + M( s );
+			W( s + 8, o );
+			return o;
+		}
 		if ( k == K_RANDOMSHUFFLE ) return RandomShuffle( n, s );
 		if ( k == K_MERGE )
 		{

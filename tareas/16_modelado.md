@@ -70,8 +70,29 @@ En el juego: mirar el auto de costado (costado de las ruedas con sus letras), de
 reversa; subirse y ver que su PJ queda bien sentado sin el conductor de MW.
 
 ## Estado
-- [ ] Conductor de MW fuera; PJ de s&box bien sentado
-- [ ] Costado de las ruedas visible
-- [ ] Luces de freno opacas
-- [ ] Reversa sin error (y luces de reversa si el juego las tiene)
-- [ ] Parte de abajo del auto visible
+- [x] Conductor de MW fuera (pieza `driver` aparte; `MWCarModel.ShowDriver` = false); PJ de s&box sentado:
+  `Seat` (−2, 15, −33) y `Eye` (−6, 15, 14) en el prefab, medidos con los huesos del personaje (cadera a 0,35 m y
+  cabeza en x −0,05 m del modelo, como el conductor de MW). `MWSandboxCar` fuerza tercera persona mientras se maneja
+  (en primera persona Sandbox ocultaba la cabeza propia). Límite: el personaje sentado no entra entero en el M3
+  (~55 in contra ~40 in de interior): pies ~6 in bajo el piso del auto; un sombrero alto asoma por el techo.
+- [x] Costado de las ruedas visible (TIRE_BACK = alpha test real del juego, umbral 0x5F, máscara en gris).
+- [x] Luces de freno opacas (BRAKELIGHT_ON es SRCCOPY en el juego).
+- [x] Reversa sin error: era `EngineRacer.GetMaxHorsePower` (`float? ??=`, Breen no lo asigna a `float`), pedido por
+  `MWBodyMotion` solo en reversa/neutro. **No hay textura de reversa en el juego** (revisado en PC, no solo en el
+  decomp): `CarRenderInfo::UpdateLightStateTextures` (00737e30) solo cambia faros (siempre _ON) y freno
+  (bits 8/0x10/0x20 de mLights); `PVehicle::OnTaskFX` enciende LIGHT_REVERSE (0xC0), que solo leen los flares; las dos
+  texturas de luz trasera del M3 (BRAKELIGHT_OFF/_ON) no tienen la lámpara de reversa encendida y no hay ninguna
+  textura "REVERSE" en los TPK del auto ni globales. En reversa el juego tampoco enciende el freno (`DoAutoReverse`
+  pasa el freno a gas). La textura de freno ahora sigue el estado de luz (`MWCarLights.NetBrake`).
+- [x] Parte de abajo visible (CARBOTTOM es opaca; no faltaban piezas).
+- Causa común de 2, 3 y 5: `complex` lee `TextureTranslucency` de un solo canal (rojo) y toda textura con canal alfa
+  iba a alpha test. Ahora el modo sale de `AlphaUsageType`/`AlphaBlendType` del TextureInfo (como `FUN_006c68b0` de
+  PC). WINDOW_MASK (marco) pasa a opaco negro.
+- [x] Ventanas: en la primera versión quedaron 93 % oscuras (solo el alfa de la textura): faltaba el alfa del
+  material de luz `WINDSHIELD` (shader del auto de PC: alfa = textura · (MinA + N·V·(MaxA − MinA)·0,25), con
+  MinA/MaxA = 0,3/1,0 que pone `UpdatePlatInfo` desde el exe). Ahora ≈ 36 % de opacidad. APROXIMACIÓN: N·V fijo
+  en 0,5 (en el juego va de 0,30 rasante a 0,475 de frente, × 0,93 de la textura).
+- Verificado en Play por script (capturas): costado, abajo, luz de freno forzada, reversa 2,5 s sin errores en
+  consola, huesos del PJ sentado. El cambio de ventanas y de estado de freno solo se comprobó con el análisis de los
+  `.csx` y los valores de la herramienta (el editor estaba en uso por otra prueba). Falta: que el usuario lo vea en el juego (con otro jugador mirando) y en las
+  cuatro cámaras de MW; publicar (lo hace el usuario).

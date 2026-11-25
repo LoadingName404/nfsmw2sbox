@@ -68,7 +68,10 @@ No reescribir `Ginsu.cs` ni `MWResampler.cs` salvo bugs.
   pitch 1,0 a ~60 km/h y 1,47 a 200 km/h, y durante el cambio una caída de ~3 dB con temblor (no silencio). Lo de antes
   (muestra 0 sola, pitch = Magnitude/600, silencio de 60 ms en el cambio) eran suposiciones. `MWTrannySound.cs` de
   `nfsmw_handling` quedó con la versión vieja. Falta que el usuario lo escuche (`previews/sonido/caja_*.wav`).
-- [ ] Capa AEMS — investigada, no portada: ver BITACORA "Dudas abiertas" 5. Los parámetros AEMSMix_*/AEMSVol están en el JSON y su
+- [x] Capa AEMS (addon, 2026-11-25) — el módulo `Csis::CAR` real de `CAR_66_ENG_MB_EE.abk` corre en `MWAems.csx`
+  (`CarSfxAemsEngine`), con las entradas de `SetEngineParams` de PC y la mezcla AEMS de `UpdateDualMixEng`; el corte
+  (`UpdateVolumeRedlining`) ya baja GINSU y sube la muestra 7. Falta escucharlo (`previews/sonido/motor_aems_*.wav`).
+  Antes: investigada, no portada: ver BITACORA "Dudas abiertas" 5. Los parámetros AEMSMix_*/AEMSVol están en el JSON y su
   mezcla sería la misma de `UpdateDualMixEng` (ya portada para GINSU), pero falta saber qué muestra y pitch elige el módulo x86 para cada RPM.
 - [~] Chirrido real — `MWSkidSound` reescrito: entradas de CARSFX_Skids/SFXCTL_Wheel exactas; el módulo FX_SKID
   y el mezclador dinámico siguen aproximados (volumen = entrada del mezclador). Falta probarlo en el editor.
@@ -82,7 +85,7 @@ No reescribir `Ginsu.cs` ni `MWResampler.cs` salvo bugs.
   Verificado contra el código de PC (Ghidra): corregida la interpolación de GetCurveOutput (`& 0x1E`), reverb y bASin
   desde tablas del exe. Módulos AEMS (código x86 dentro de cada .abk): `tools/aems_sim.py` los decodifica y emula, y `MWAems.csx`
   los corre en el addon. Hecho CAR_TRANNY; faltan FX_WIND, FX_SKID, FX_NITROUS, FX_TURBO_01, CAR_WHINE, CAR_SWTN,
-  FX_SHIFTING_01 y la capa AEMS del motor.
+  FX_SHIFTING_01. Hechos: CAR_TRANNY y la capa AEMS del motor.
 - [x] Addon .csx (2026-11-20) — `MWCarSound` + `MWSfxCtl`/`MWSndUtil`/`MWMixShape`/`MWMixMap`/`MWMixer`/`MWCarSfx` (.csx);
   probado en Play por script (valores de controladores, mezclador, cambios, nitro, derrape). Falta que el usuario lo
   escuche manejando y lo compare con el juego; WAV del motor del addon en `previews/sonido/addon_motor_*.wav`.

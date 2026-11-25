@@ -15,9 +15,13 @@ using System;
 [Title( "MW Sandbox Car" )]
 [Category( "NFSMW" )]
 [Icon( "directions_car" )]
-public sealed class MWSandboxCar : Component, IPlayerControllable
+public sealed class MWSandboxCar : Component, IPlayerControllable, IPhysgunEvent
 {
 	[Property] public MWVehicle Vehicle { get; set; }
+	/// APROXIMACIÓN (tarea 16): la posición del asiento del prefab (Seat -2,15,-33; Eye -6,15,14, ejes del auto en
+	/// pulgadas) no sale del juego: se midió con los huesos del personaje de Sandbox sentado (pose Chair) para que la
+	/// cadera y la cabeza queden donde las tiene el conductor de MW (KIT00_DRIVER: cadera ≈ 0,35 m, cabeza x ≈ −0,05 m
+	/// del modelo). El personaje sentado (~55 in) no entra en el interior (~40 in): los pies quedan bajo el piso.
 	[Property] public BaseChair Seat { get; set; }
 	[Property] public MWChaseCamera ChaseCamera { get; set; }
 
@@ -56,6 +60,17 @@ public sealed class MWSandboxCar : Component, IPlayerControllable
 		if ( Seat == null ) Seat = Components.Get<BaseChair>();
 		if ( ChaseCamera == null ) ChaseCamera = Components.Get<MWChaseCamera>( FindMode.EverythingInSelfAndDescendants );
 		if ( Vehicle.IsValid() ) Vehicle.ReadLocalInput = false;
+	}
+
+	// ------------------------------------------------------------------ physgun
+	// Pickup corre en el cliente que agarra y Drop en el que simula: se avisa a todos para que lo vea quien simula.
+	public void OnPhysgunPickup() { SetPhysgunHeld( true ); }
+	public void OnPhysgunDrop() { SetPhysgunHeld( false ); }
+
+	[Rpc.Broadcast]
+	void SetPhysgunHeld( bool held )
+	{
+		if ( Vehicle.IsValid() ) Vehicle.PhysgunHeld = held;
 	}
 
 	// ------------------------------------------------------------------ manejo (host)
@@ -124,10 +139,15 @@ public sealed class MWSandboxCar : Component, IPlayerControllable
 		}
 		occupant.UseLookControls = false;
 		occupant.EyeAngles = new Angles( 0f, 0f, 0f );
-		// Primera persona fija: Sandbox oculta así el cuerpo del jugador (en tercera persona la cabeza asoma por el
-		// techo; en MW el conductor es parte del modelo del auto). También anula el cambio 1.ª/3.ª persona de Sandbox,
-		// que usa la misma tecla que el cambio de cámara de MW (View = C).
-		occupant.ThirdPerson = false;
+		// Tercera persona fija (tarea 16): el conductor de MW ya no se dibuja y en su lugar va el personaje del jugador.
+		// En primera persona Sandbox dibuja el cuerpo pero oculta la cabeza (etiqueta "viewer" excluida en la cámara):
+		// en la cámara de MW se veía sin cabeza. La vista la sigue dando MWChaseCamera. Fijarla también anula el cambio
+		// 1.ª/3.ª persona de Sandbox, que usa la misma tecla que el cambio de cámara de MW (View = C).
+		occupant.ThirdPerson = true;
+		// Sin el aviso "[E] Sit": sentado, el jugador apunta a su propio asiento (Hovered = este BaseChair) y Sandbox lo
+		// lista en PlayerController.Tooltips. Solo se vacía la lista (es visual): el sistema de "presionar" sigue activo,
+		// porque bajarse depende de él (Usar sin nada que presionar → SitMoveMode FailPressing → BaseChair.AskToLeave).
+		occupant.Tooltips.Clear();
 	}
 
 	void Unlock()

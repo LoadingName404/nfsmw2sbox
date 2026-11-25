@@ -8,6 +8,8 @@ Exporta el sonido de motor de un auto de NFS:MW para s&box.
 - SweetBank (engineaudio): sweeteners de cambio (SWTN_CAR_xx) y whine de reversa (CAR_WHINE_xx).
 - turbosfx (pvehicle.TurboSND): parámetros de CARSFX_Turbo + banco SOUND/TURBO/<BankName>.
 - audiosystem/mostwanted: bancos de nitro (AEMS_NOSBanks), viento (AEMS_WNBanks) y rodadura (AEMS_RNBanks).
+- Capa AEMS del motor (engineaudio.BankName_mainRAM, p. ej. CAR_66_ENG_MB_EE.abk): CARSFX_DualGinsuEng::SetupLoadData
+  la carga con SPU_or_EE = 1; el módulo Csis::CAR de ese banco (tools/aems_sim.py) elige muestra/pitch/volumen.
 - CAR_TRANNY.abk (AEMS_MiscBanks): silbido de la caja recta, solo si engineaudio.Tranny (el M3 GTR / tvr_cerb sí).
 - simsurface.Aud_Roadnoise_LOOP: loop de rodadura de cada superficie.
 Las muestras AEMS (.abk) se decodifican a WAV (abk.py) con sus puntos de loop.
@@ -157,6 +159,10 @@ def main():
         if tb:
             tranny = export_bank(assets, tb, "tranny")
 
+    # capa AEMS del motor (CARSFX_DualGinsuEng::SetupLoadData: BankName_mainRAM)
+    aems_bank = ea.get("BankName_mainRAM") or ""
+    aems_engine = export_bank(assets, aems_bank, "engine_aems") if aems_bank else []
+
     rn = aud.get("AEMS_RNBanks")
     roadnoise = export_bank(assets, rn, "roadnoise") if rn else []
 
@@ -173,7 +179,7 @@ def main():
     out = {"EngineAudio": ea_name, "GinsuAccel": files.get("Filename_GinsuAccel"), "GinsuDecel": files.get("Filename_GinsuDecel"), "Skids": skids, "Params": keep,
            "PhysicsRPM_Map": matrix(ea["PhysicsRPM_Map"]) if isinstance(ea.get("PhysicsRPM_Map"), dict) else None,
            "Shift": shift, "Sweeteners": sweeteners, "Whine": whine, "Turbo": turbo,
-           "Nitrous": nos, "Tranny": tranny, "Wind": wind, "RoadNoise": roadnoise, "SurfaceRoadNoiseLoop": surf_loops}
+           "Nitrous": nos, "Tranny": tranny, "AemsEngineBank": aems_bank, "AemsEngine": aems_engine, "Wind": wind, "RoadNoise": roadnoise, "SurfaceRoadNoiseLoop": surf_loops}
 
     dst = os.path.join(assets, "data", "sound", "engine_%s.json" % car)
     os.makedirs(os.path.dirname(dst), exist_ok=True)

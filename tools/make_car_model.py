@@ -16,7 +16,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import bchunk  # noqa: E402
 import geometry  # noqa: E402
+import read_pc_consts  # noqa: E402
 import tpk  # noqa: E402
 import vlt_extract as v  # noqa: E402
 
@@ -46,15 +48,91 @@ def texture_aliases(car):
     }
 
 
-TRANSLUCENT = {"WINDOW_FRONT", "WINDOW_MASK"}
+# Umbral del alpha test del juego: FUN_006c68b0 (PC, preparar textura) con AlphaUsageType == 1 (PUNCHTHRU) llama a
+# FUN_006c67c0(1, 0x5f) = D3DRS_ALPHATESTENABLE 1, D3DRS_ALPHAREF 0x5F.
+ALPHA_REF = 0x5F / 255.0
 
 
-def vmat(path, texture, translucent=False, alpha_test=False, metal=0.0, rough=None, tint=None):
+def material_mode(t):
+    """
+    Modo de mezcla de una textura según su TextureInfo, como FUN_006c68b0 (PC):
+      AlphaUsageType 1 (PUNCHTHRU) -> alpha test (ref 0x5F)
+      AlphaBlendType 0 (SRCCOPY)   -> opaco (aunque la textura tenga canal alfa)
+      AlphaBlendType 1 (BLEND)     -> SRCALPHA / INVSRCALPHA = translúcido
+      2 (ADDATIVE) y otros         -> APROXIMACIÓN: translúcido (no hay texturas así en el auto)
+    """
+    if t.alpha_usage == 1:
+        return "alpha_test"
+    if t.alpha_blend == 0:
+        return "opaque"
+    return "translucent"
+
+
+# ---------------------------------------------------------------- light materials (tarea 16)
+# Alfa del color difuso por material de luz. Shader del auto de PC (vs_1_1 en speed.exe, desensamblado con
+# D3DDisassemble): oD0 = DiffuseMin + max(N·V, 0.01) · DiffuseRange, con V = dirección al ojo; el pixel shader hace
+# alfa = alfa de la textura · oD0.w. FUN_006c76e0 (PC) arma DiffuseMin.w = DiffuseMinA y
+# DiffuseRange.w = (DiffuseMaxA − DiffuseMinA) · 0.25. eLightMaterialPlatInterface::UpdatePlatInfo (PC @ 006be1b0)
+# además pisa DiffuseMinA/MaxA de algunos materiales con constantes del exe:
+LIGHT_ALPHA_OVERRIDE = {  # hash del material -> (dirección de DiffuseMinA, dirección de DiffuseMaxA)
+    0x89F23A14: (0x8F91E8, 0x8F91F8), 0x89946400: (0x8F91E8, 0x8F91F8),
+    0x3ED70C43: (0x8F91E4, 0x8F91F4), 0x12C9453C: (0x8F91E4, 0x8F91F4), 0x471A1DCA: (0x8F91E4, 0x8F91F4),
+    0x8050CA3F: (0x8F91EC, 0x8F91FC), 0x8A616C4C: (0x8F91EC, 0x8F91FC), 0xD68EA0C1: (0x8F91EC, 0x8F91FC),
+    0xD6EC76D5: (0x8F91EC, 0x8F91FC),
+    0x33A26CB6: (0x8F9204, 0x8F9208), 0xA6348EE3: (0x8F9204, 0x8F9208),
+    0x23E6A3F4: (0x8F91F0, 0x8F9200), 0x2388DD82: (0x8F91F0, 0x8F9200), 0x23E6B396: (0x8F91F0, 0x8F9200),
+    0x6CF41096: (0x8F91F0, 0x8F9200), 0x8062E2C0: (0x8F91F0, 0x8F9200), 0x8CBE3497: (0x8F91F0, 0x8F9200),
+    0x8CB694ED: (0x8F91F0, 0x8F9200), 0x8CB61DCD: (0x8F91F0, 0x8F9200), 0x8CB95E6B: (0x8F91F0, 0x8F9200),
+    0x8CBC02EC: (0x8F91F0, 0x8F9200), 0xC9D2B801: (0x8F91F0, 0x8F9200), 0xB3645F81: (0x8F91F0, 0x8F9200),
+}
+# APROXIMACIÓN: complex.vfx no tiene alfa según el ángulo de vista; se usa N·V = 0,5 (media de N·V en el hemisferio
+# visible). La diferencia entre de frente (N·V = 1) y rasante es (MaxA − MinA)·0,25 (WINDSHIELD: 0,475 / 0,30).
+LIGHT_NDOTV = 0.5
+
+
+def read_light_materials():
+    """eLightMaterial de GLOBALB.BUN (chunk 0x135200, eLight.hpp): hash -> (nombre, DiffuseMinA, DiffuseMaxA)."""
+    buf = open(os.path.join(GAME, "GLOBAL", "GLOBALB.BUN"), "rb").read()
+    out = {}
+    for c in bchunk.find_all(bchunk.parse(buf), 0x00135200):
+        o = c.data_offset
+        h, ver = struct.unpack_from("<II", buf, o + 0x0C)
+        if ver != 3:
+            continue
+        name = buf[o + 0x14:o + 0x30].split(b"\0")[0].decode("latin-1")
+        min_a, max_a = struct.unpack_from("<2f", buf, o + 0x30 + 0x20)
+        out[h] = [name, min_a, max_a]
+    data, sections = read_pc_consts.load_pe(os.path.join(GAME, "speed.exe"))
+    for h, (amin, amax) in LIGHT_ALPHA_OVERRIDE.items():
+        if h in out:
+            out[h][1] = struct.unpack_from("<f", data, read_pc_consts.va_to_off(sections, amin))[0]
+            out[h][2] = struct.unpack_from("<f", data, read_pc_consts.va_to_off(sections, amax))[0]
+    return out
+
+
+def light_alpha(lm):
+    """Alfa del color difuso del vértice (oD0.w, saturado por vs_1_1) para un material de luz."""
+    _, min_a, max_a = lm
+    return min(max(min_a + LIGHT_NDOTV * (max_a - min_a) * 0.25, 0.0), 1.0)
+
+
+def write_mask(path, w, h, rgba, k=1.0):
+    """Máscara de alfa en gris (R=G=B=A=alfa). complex.vfx arma su alfa con Box(TextureTranslucency), que de una
+    imagen RGBA toma un solo canal (el rojo): con la textura de color se recortaba lo oscuro (bajos, costado de las
+    ruedas, luces de freno). k = alfa del color difuso del material de luz (light_alpha)."""
+    m = bytearray(len(rgba))
+    for i in range(3, len(rgba), 4):
+        a = min(255, int(round(rgba[i] * k)))
+        m[i - 3:i + 1] = bytes((a, a, a, 255))
+    tpk.write_png(path, w, h, m)
+
+
+def vmat(path, texture, mode="opaque", mask=None, metal=0.0, rough=None, tint=None):
     lines = ["// generado por tools/make_car_model.py", "", "Layer0", "{", '\tshader "complex.vfx"', ""]
-    if translucent:
-        lines += ['\tF_TRANSLUCENT 1', '\tTextureTranslucency "%s"' % texture]
-    if alpha_test:
-        lines += ['\tF_ALPHA_TEST 1', '\tTextureTranslucency "%s"' % texture, '\tg_flAlphaTestReference "0.500"']
+    if mode == "translucent":
+        lines += ['\tF_TRANSLUCENT 1', '\tTextureTranslucency "%s"' % mask]
+    elif mode == "alpha_test":
+        lines += ['\tF_ALPHA_TEST 1', '\tTextureTranslucency "%s"' % mask, '\tg_flAlphaTestReference "%.3f"' % ALPHA_REF]
     lines += ['\tTextureColor "%s"' % texture]
     if tint:
         lines += ['\tg_vColorTint "[%.3f %.3f %.3f 0.000000]"' % tint]
@@ -64,6 +142,21 @@ def vmat(path, texture, translucent=False, alpha_test=False, metal=0.0, rough=No
     lines += ["}", ""]
     with open(path, "w", encoding="utf-8", newline="\r\n") as f:
         f.write("\n".join(lines))
+
+
+def export_texture(t, texdir, matdir, rel, name, matname=None, k=1.0):
+    """Escribe la PNG (y la máscara si hace falta) y el .vmat según los flags del juego. matname/k: material con
+    el alfa de un material de luz (light_alpha). Devuelve la ruta del .vmat."""
+    matname = matname or name
+    rgba = tpk.decode(t)
+    tpk.write_png(os.path.join(texdir, name + ".png"), t.width, t.height, rgba)
+    mode = material_mode(t)
+    mask = None
+    if mode != "opaque":
+        write_mask(os.path.join(texdir, matname + "_alpha.png"), t.width, t.height, rgba, k)
+        mask = rel + "tex/" + matname + "_alpha.png"
+    vmat(os.path.join(matdir, matname + ".vmat"), rel + "tex/" + name + ".png", mode, mask)
+    return rel + "mat/" + matname + ".vmat"
 
 
 def write_mwm(path, parts):
@@ -94,7 +187,8 @@ def solid_groups(s, matname, mirror=False):
     for g in s.groups:
         if g.texture_index >= len(s.textures):
             continue
-        mat = matname(s.textures[g.texture_index])
+        light = s.shaders[g.light_index] if g.light_index < len(s.shaders) else 0
+        mat = matname(s.textures[g.texture_index], light)
         if mat is None:
             continue
         verts, idx, remap = out.setdefault(mat, ([], [], {}))
@@ -153,8 +247,14 @@ def main():
 
     solids = {s.name: s for s in geometry.read(os.path.join(GAME, "CARS", CAR, "GEOMETRY.BIN"))}
     exported = {}
+    modes = {}
 
-    def material(h):
+    lights = read_light_materials()
+    default_light = next((v for v in lights.values() if v[0] == "DEFAULT"), ["DEFAULT", 1.0, 1.0])
+
+    def material(h, light=0):
+        """Material de una textura dibujada con un material de luz (hash de la tabla 0x00134013 del sólido). Un
+        hash que no está en GLOBALB.BUN da el material por defecto, como elGetLightMaterial."""
         h = aliases.get(h, h)
         if h == skin:
             name = "paint"
@@ -162,27 +262,30 @@ def main():
                 r, g, b = (int(paint[i:i + 2], 16) / 255 for i in (0, 2, 4))
                 tpk.write_png(os.path.join(texdir, "white.png"), 4, 4, bytes([255, 255, 255, 255]) * 16)
                 vmat(os.path.join(matdir, "paint.vmat"), rel + "tex/white.png", metal=0.6, rough=0.3, tint=(r, g, b))
+                modes[name] = "opaque"
                 exported[name] = rel + "mat/paint.vmat"
             return exported[name]
         t = textures.get(h)
         if t is None:
             return None
         name = t.name.lower() + ("_%08x" % t.hash if t.name.endswith("_BRAKE") or t.name.endswith("_HEADL") else "")
-        if name not in exported:
-            png = os.path.join(texdir, name + ".png")
-            tpk.write_png(png, t.width, t.height, tpk.decode(t))
-            has_alpha = t.fourcc in ("DXT3", "DXT5", "ARGB", "P8")
-            vmat(os.path.join(matdir, name + ".vmat"), rel + "tex/" + name + ".png",
-                 translucent=t.name in TRANSLUCENT, alpha_test=has_alpha and t.name not in TRANSLUCENT)
-            exported[name] = rel + "mat/" + name + ".vmat"
-        return exported[name]
+        # el alfa del material de luz solo importa si la textura usa alfa (alpha test o mezcla)
+        lm = lights.get(light, default_light)
+        k = light_alpha(lm) if material_mode(t) != "opaque" else 1.0
+        matname = name if k == 1.0 else name + "__" + lm[0].lower()
+        if matname not in exported:
+            exported[matname] = export_texture(t, texdir, matdir, rel, name, matname, k)
+            modes[matname] = "%s (alfa x%.3f, %s)" % (material_mode(t), k, lm[0]) if k != 1.0 else material_mode(t)
+        return exported[matname]
 
     def lod_a(prefix_list):
         return [solids[n] for n in solids if n.endswith("_A") and any(n.startswith(CAR + "_" + p) for p in prefix_list)]
 
     body_parts = lod_a(["BASE", "KIT00_BODY", "KIT00_FRONT_WINDOW", "KIT00_REAR_WINDOW", "KIT00_FRONT_LEFT_WINDOW",
                         "KIT00_FRONT_RIGHT_WINDOW", "KIT00_REAR_LEFT_WINDOW", "KIT00_REAR_RIGHT_WINDOW", "KIT00_INTERIOR",
-                        "KIT00_DRIVER", "KIT00_LEFT_HEADLIGHT", "KIT00_RIGHT_HEADLIGHT"])
+                        "KIT00_LEFT_HEADLIGHT", "KIT00_RIGHT_HEADLIGHT"])
+    # conductor de MW aparte (tarea 16): MWCarModel no lo dibuja (en Sandbox se ve el personaje del jugador sentado)
+    driver_parts = lod_a(["KIT00_DRIVER"])
     brake_parts = lod_a(["KIT00_LEFT_BRAKELIGHT", "KIT00_RIGHT_BRAKELIGHT"])
 
     def merged(solid_list, mirror=False):
@@ -199,6 +302,7 @@ def main():
     parts = [
         ("body", merged(body_parts)),
         ("brakelights", merged(brake_parts)),
+        ("driver", merged(driver_parts)),
         # la geometría de rueda/freno del juego es la del lado derecho (Y negativa hacia afuera); la izquierda se refleja
         ("tire_left", merged([tire], mirror=True)),
         ("tire_right", merged([tire])),
@@ -214,10 +318,8 @@ def main():
     off_mat = material(bsh(CAR + "_KIT00_BRAKELIGHT_OFF"))
     on_mat = None
     if on:
-        name = "brakelight_on"
-        tpk.write_png(os.path.join(texdir, name + ".png"), on.width, on.height, tpk.decode(on))
-        vmat(os.path.join(matdir, name + ".vmat"), rel + "tex/" + name + ".png", alpha_test=True)
-        on_mat = rel + "mat/" + name + ".vmat"
+        on_mat = export_texture(on, texdir, matdir, rel, "brakelight_on")
+        modes["brakelight_on"] = material_mode(on)
 
     names = v.Names()
     vault = v.Vault(os.path.join(GAME, "GLOBAL", "attributes.bin"), names)
@@ -242,6 +344,7 @@ def main():
 
     tris = sum(len(ix) // 3 for _, gs in parts for _, _, ix in gs)
     print("modelo:", car, "| partes", [p for p, _ in parts], "| triángulos", tris, "| materiales", sorted(exported))
+    print("modos:", ", ".join("%s=%s" % kv for kv in sorted(modes.items())))
     print("caja del modelo:", info["BoundsMin"], info["BoundsMax"])
 
 

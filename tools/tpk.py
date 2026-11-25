@@ -33,6 +33,12 @@ class Texture:
         self.fourcc = fourcc
         self.data = data  # solo el mip 0
         self.palette = b""
+        # TextureInfo +0x54..0x57: ApplyAlphaSorting, AlphaUsageType (0 nada, 1 punchthru, 2 modulado),
+        # AlphaBlendType (0 SRCCOPY, 1 BLEND, 2 ADDATIVE, 3 SUBTRACTIVE, 4 OVERBRIGHT, ...), Flags
+        self.alpha_sorting = 0
+        self.alpha_usage = 0
+        self.alpha_blend = 0
+        self.flags = 0
 
     def __repr__(self):
         return "%s %08X %dx%d %s" % (self.name, self.hash, self.width, self.height, self.fourcc)
@@ -46,6 +52,11 @@ def _info(buf, o):
     base_size, = struct.unpack_from("<I", buf, o + 0x40)
     w, hh = struct.unpack_from("<HH", buf, o + 0x44)
     return name, h, img_off, img_size, base_size, w, hh
+
+
+def _alpha(t, buf, o):
+    t.alpha_sorting, t.alpha_usage, t.alpha_blend, t.flags = struct.unpack_from("<bbbb", buf, o + 0x54)
+    return t
 
 
 def _palette(buf, o):
@@ -86,7 +97,7 @@ def read(path):
                 name, hh, _, _, base, w, ht = _info(blob, ti)
                 fcc = _fourcc(blob, ti + 124)
                 size = base or _level0_size(w, ht, fcc)
-                t = Texture(name, hh, w, ht, fcc, blob[:size])
+                t = _alpha(Texture(name, hh, w, ht, fcc, blob[:size]), blob, ti)
                 if fcc == "P8":
                     # +0x34 es el offset de la paleta en el bloque de datos del TPK (absoluto); en el blob
                     # comprimido la paleta va detrás de los píxeles: offset relativo = paleta − imagen.
@@ -119,7 +130,8 @@ def read(path):
             name, hh, img_off, img_size, base, w, ht = _info(buf, start + i * 124)
             fcc = _fourcc(buf, cstart + i * 32) if comps else "DXT1"
             size = base or _level0_size(w, ht, fcc)
-            t = Texture(name, hh, w, ht, fcc, buf[data_base + img_off:data_base + img_off + size])
+            t = _alpha(Texture(name, hh, w, ht, fcc, buf[data_base + img_off:data_base + img_off + size]),
+                       buf, start + i * 124)
             if fcc == "P8":
                 po, ps = _palette(buf, start + i * 124)
                 t.palette = buf[data_base + po:data_base + po + ps]

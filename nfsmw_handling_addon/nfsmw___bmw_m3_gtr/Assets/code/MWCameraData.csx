@@ -31,6 +31,7 @@ public sealed class MWCameraData
 	public float TweakSpeedScale { get; set; }
 	public Dictionary<string, float[]> SurfaceCameraNoise { get; set; }
 	public CamCollisionTimers CollisionTimers { get; set; }
+	public CamShakeData CameraShake { get; set; }
 
 	public static MWCameraData Load( ScriptResource res, string path ) => Json.Deserialize<MWCameraData>( MWData.Text( res, path ) );
 
@@ -145,4 +146,34 @@ public sealed class CamCollisionTimer
 {
 	public float Threshold { get; set; }
 	public float Scale { get; set; }
+}
+
+/// <summary>Sacudón por aceleración: MaybeCameraShake @ 0064c5f0 + tShaker + ApplyCameraShake @ 0064c420.</summary>
+public sealed class CamShakeData
+{
+	public float[] AccelScale { get; set; }
+	public float Threshold { get; set; }
+	public float Max { get; set; }
+	public float RangeScale { get; set; }
+	public float AmpScale { get; set; }
+	public float AmpBase { get; set; }
+	public float DurationScale { get; set; }
+	public float DurationBase { get; set; }
+	public float Frequency { get; set; }
+	public float MagScale { get; set; }
+	public float[] RotScale { get; set; }
+	public float[][] Envelope { get; set; }
+
+	/// <summary>tEnvelope::GetValue @ 0064bdf0 (+ GetIndex @ 0064bc80): 0 fuera de [x0, xÚltimo), lineal por tramos.</summary>
+	public float EnvelopeValue( float t )
+	{
+		var p = Envelope;
+		int n = p.Length;
+		if ( t < p[0][0] || p[n - 1][0] <= t ) return 0f;
+		int i = 0;
+		while ( i < n && !(t < p[i][0]) ) i++;
+		if ( 0 < i ) i--;
+		if ( i <= n - 2 ) return (t - p[i][0]) * ((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0])) + p[i][1];
+		return p[i][1];
+	}
 }

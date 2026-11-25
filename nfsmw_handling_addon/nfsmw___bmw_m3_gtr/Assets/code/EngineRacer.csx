@@ -73,8 +73,15 @@ public sealed class EngineRacer
 	/// <summary>EngineRacer::GetMinHorsePower: FTLB2HP(Torque(IDLE)·IDLE, 1).</summary>
 	public float GetMinHorsePower() => U.FTLB2HP( PhysicsInfo.Torque( EngineInfo, EngineInfo.Idle ) * EngineInfo.Idle, 1f );
 	/// <summary>EngineRacer::GetMaxHorsePower: mMaxHP = Physics::Info::MaxInductedPower.</summary>
-	public float GetMaxHorsePower() => _maxHP ??= PhysicsInfo.MaxInductedPower( EngineInfo, _spec.Induction );
-	float? _maxHP;
+	/// .csx (tarea 16): sin "float? ??=": Breen no asigna float? a float ("Cannot assign Nullable`1 to Single") y
+	/// esto tiraba un error por cuadro en MWCarModel.Update al poner reversa o neutro (MWBodyMotion lo pide ahí).
+	public float GetMaxHorsePower()
+	{
+		if ( !_hasMaxHP ) { _maxHP = PhysicsInfo.MaxInductedPower( EngineInfo, _spec.Induction ); _hasMaxHP = true; }
+		return _maxHP;
+	}
+	float _maxHP;
+	bool _hasMaxHP;
 	public float GetMinRPM() => EngineInfo.Idle;
 	public float GetMaxRPM() => EngineInfo.MaxRpm;
 

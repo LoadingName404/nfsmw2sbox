@@ -88,3 +88,5 @@ addon en el editor, prueba en seco, y recién ahí `Publicar = true`.
 - [ ] Marcas: verificar si el shader usa el alfa del color de vértice (hoy también va como `Tint` por tramo).
 - [ ] Más autos (tarea 12): generalizar `make_addon_data.py` y ver qué pasa con dos paquetes que declaran las mismas
       clases `.csx`.
+- [~] Physgun: mientras la sostiene (`IPhysgunEvent` en `MWSandboxCar` → `MWVehicle.PhysgunHeld`) se pausa la simulación
+      de MW y la detección de choques; al soltar se resincroniza. Sin probar (2026-11-25).

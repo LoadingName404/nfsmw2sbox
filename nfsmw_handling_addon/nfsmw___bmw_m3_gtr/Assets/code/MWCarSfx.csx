@@ -872,3 +872,57 @@ public sealed class CarSfxTranny
 		_aems.Update( t );
 	}
 }
+
+/// <summary>
+/// Capa AEMS del motor (Csis::CAR de CARSFX_GinsuEngine): el módulo del banco engineaudio.BankName_mainRAM
+/// (CAR_66_ENG_MB_EE en el M3 GTR, SPU_or_EE = 1) corre tal cual en <see cref="AemsRuntime"/>. Entradas como
+/// SetEngineParams de PC (004ee3e0): VOL_ENG = VOL_EXH = (m_EngVolAEMS · salida 1 del motor >> 15) − 0x7FFF,
+/// MAX_RPM = m_EngVolRedLine · salida 1 >> 15 (muestra de corte), RPM = RPM de GINSU, TORQUE = torque · 10,24 (0..0x400),
+/// PITCH_OFFSET = (salida 4 / 4096) · 16383 − 0x3FFF, ROTATION = 150 (SFXCTL_Engine::InitSFX, nadie lo cambia),
+/// AZIMUTH = salida 0, FX_DRY = seco − 0x7FFF, FX_AMOUNT = húmedo · salida 1 >> 15, FILTER = salida 5.
+/// El módulo elige muestra, pitch y volumen: acelerando las muestras 4/5/6 por bandas de RPM, soltando 0..3, corte 7.
+/// </summary>
+public sealed class CarSfxAemsEngine
+{
+	MWCarSound _c;
+	AemsRuntime _aems;
+	bool _enabled;
+
+	public AemsRuntime Module => _aems;
+	public bool IsEnabledForCar => _enabled;
+
+	public CarSfxAemsEngine( MWCarSound c, AemsModuleData module )
+	{
+		_c = c;
+		_enabled = module != null && c.Data.AemsEngine != null && c.Data.AemsEngine.Count > 0;
+		if ( !_enabled ) return;
+		_aems = new AemsRuntime( module, c.Data.AemsEngine, c );
+		_aems.SetClass( 0, Math.Clamp( (int)c.Data.P( "CarID", 0f ), 0, 99 ) );
+		_aems.SetClass( 12, 1 ); // SPU_or_EE (CARSFX_DualGinsuEng::SetupLoadData)
+	}
+
+	public void UpdateParams( float t ) { }
+
+	public void ProcessUpdate( float t )
+	{
+		if ( !_enabled ) return;
+		int obj = _c.GinsuSfxObj;
+		int dmix = _c.GetDMixOutput( obj, 1, NFSMixMap.DMX_VOL );
+		int vol = ((_c.EngVolAEMS * dmix >> 15) * 0x7FFF >> 15) - 0x7FFF;
+		float pitchMult = _c.GetDMixOutput( obj, 4, NFSMixMap.DMX_PITCH ) / 4096f;
+		int wet = _c.Mixer != null ? _c.Mixer.AEMSWetVol : 0;
+		int dry = _c.Mixer != null ? _c.Mixer.AEMSDryVol : 0x7FFF;
+		_aems.SetClass( 1, Math.Clamp( (int)_c.GinsuRpm, 0, 10000 ) );
+		_aems.SetClass( 3, Math.Clamp( (int)(_c.EngineCtl.EngTorque * 10.24f), 0, 0x400 ) );
+		_aems.SetClass( 4, Math.Clamp( vol, -0x7FFF, 0 ) );
+		_aems.SetClass( 5, Math.Clamp( vol, -0x7FFF, 0 ) );
+		_aems.SetClass( 13, Math.Clamp( dry - 0x7FFF, -0x7FFF, 0 ) );
+		_aems.SetClass( 14, Math.Clamp( wet * dmix >> 15, 0, 0x7FFF ) );
+		_aems.SetClass( 15, Math.Clamp( _c.GetDMixOutput( obj, 0, NFSMixMap.DMX_AZIM ), 0, 0x10000 ) );
+		_aems.SetClass( 16, Math.Clamp( (int)(pitchMult * 16383f) - 0x3FFF, -0x3FFF, 0x3FFF ) );
+		_aems.SetClass( 17, 150 );
+		_aems.SetClass( 21, Math.Clamp( _c.GetDMixOutput( obj, 5, NFSMixMap.DMX_FREQ ), 0, 25000 ) );
+		_aems.SetClass( 25, Math.Clamp( _c.EngVolRedLine * dmix >> 15, 0, 0x7FFF ) );
+		_aems.Update( t );
+	}
+}

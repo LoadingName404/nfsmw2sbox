@@ -86,8 +86,7 @@ public sealed class MWCollisionSound : Component
 		if ( _data == null || Fx == null || CarSound == null ) { Log.Warning( "MWCollisionSound: faltan datos o componentes" ); return; }
 		for ( int i = 0; i < MWMixer.CollisionInstances; i++ ) _slots.Add( new SndCollisionSlot { Inst = i } );
 		Fx.HitListeners.Add( OnHit );
-		CarSound.UpdateParamsHooks.Add( UpdateParams );
-		CarSound.ProcessUpdateHooks.Add( ProcessUpdate );
+		if ( !CarSound.CollisionSounds.Contains( this ) ) CarSound.CollisionSounds.Add( this );
 		_ready = true;
 	}
 
@@ -95,8 +94,7 @@ public sealed class MWCollisionSound : Component
 	{
 		if ( !_ready ) return;
 		Fx.HitListeners.Remove( OnHit );
-		CarSound.UpdateParamsHooks.Remove( UpdateParams );
-		CarSound.ProcessUpdateHooks.Remove( ProcessUpdate );
+		CarSound.CollisionSounds.Remove( this );
 		foreach ( var s in _slots ) Detach( s );
 	}
 
@@ -356,7 +354,8 @@ public sealed class MWCollisionSound : Component
 	// ------------------------------------------------------------------ paso de MWCarSound
 
 	/// <summary>cSTICH_PlayBack::Update + eventos del mundo + SFXObj_Collision::UpdateParams (antes del mezclador).</summary>
-	void UpdateParams( float t )
+	/// <summary>Lo llama MWCarSound en su paso (antes del mezclador).</summary>
+	public void UpdateParams( float t )
 	{
 		// cSTICH_PlayBack::Update: arranca las muestras en cola con los SND_Params del stitch (cSampleWarpper::Play)
 		foreach ( var s in _slots )
@@ -413,7 +412,8 @@ public sealed class MWCollisionSound : Component
 	}
 
 	/// <summary>SFXObj_Collision::ProcessUpdate (después del mezclador).</summary>
-	void ProcessUpdate( float t )
+	/// <summary>Lo llama MWCarSound en su paso (después del mezclador).</summary>
+	public void ProcessUpdate( float t )
 	{
 		foreach ( var s in _slots )
 		{

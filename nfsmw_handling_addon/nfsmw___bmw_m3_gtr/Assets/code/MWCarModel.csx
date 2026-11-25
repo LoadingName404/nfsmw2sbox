@@ -21,11 +21,16 @@ public sealed class MWCarModel : Component
 	/// <summary>Ajusta la caja de la física (MWVehicle.HalfExtentsMeters) a la caja del modelo, como hace el juego.</summary>
 	[Property] public bool FitPhysicsBox { get; set; } = true;
 
+	/// <summary>Tarea 16: dibujar el conductor de MW (pieza "driver"). Apagado: en Sandbox va sentado el personaje
+	/// del jugador.</summary>
+	[Property] public bool ShowDriver { get; set; } = false;
+
 
 	MWModelInfo _info;
 	GameObject _root;
 	GameObject _body; // pivote de la carrocería (tarea 14: lo mueve MWBodyMotion; las ruedas no son hijas)
 	MWBodyMotion _motion;
+	MWCarLights _lights; // tarea 16: estado de luces (CarRenderInfo::mLights) para la textura de freno
 	Vector3[] _wheelPos = new Vector3[4]; // centro de cada rueda en ejes del modelo (m)
 	float[] _wheelRadius = new float[4];  // radio de render (ecar.TireOffsets.w, mín. 0,1)
 
@@ -45,6 +50,7 @@ public sealed class MWCarModel : Component
 		_wheels = new Sandbox.GameObject[4];
 		if ( Vehicle == null ) Vehicle = Components.Get<MWVehicle>();
 		_motion = Components.Get<MWBodyMotion>();
+		_lights = Components.Get<MWCarLights>();
 		_info = Json.Deserialize<MWModelInfo>( MWData.Text( ModelData, ModelFile ) );
 		if ( _info is null ) { Log.Warning( $"MWCarModel: no se pudo leer {ModelFile}" ); return; }
 
@@ -72,6 +78,7 @@ public sealed class MWCarModel : Component
 		_body = new Sandbox.GameObject( _root, true, "BodyPivot" );
 		AddPart( _body, "Body", parts, "body" );
 		_brakeLights = AddPart( _body, "BrakeLights", parts, "brakelights" );
+		if ( ShowDriver ) AddPart( _body, "Driver", parts, "driver" );
 		if ( !string.IsNullOrEmpty( _info.BrakeLightOn ) ) _brakeOn = Material.Load( _info.BrakeLightOn );
 
 		string[] names = new string[] { "WheelFL", "WheelFR", "WheelRL", "WheelRR" };
@@ -154,8 +161,14 @@ public sealed class MWCarModel : Component
 		UpdateWheels( Time.Delta );
 		_motion?.EndFrame( Time.Delta, _body, i => _wheelPos[i], i => _wheelRadius[i] );
 
+		// CarRenderInfo::UpdateLightStateTextures (PC @ 00737e30): BRAKELIGHT_ON si la luz de freno está encendida y no
+		// rota (bits LIGHT_LBRAKE/RBRAKE/CBRAKE de mLights, que pone PVehicle::OnTaskFX = MWCarLights.NetBrake, también
+		// en los clientes). La reversa no cambia texturas en el juego: solo enciende sus flares (MWCarLights).
 		if ( _brakeLights is not null )
-			_brakeLights.MaterialOverride = Vehicle.Engine.Controls.Brake > 0f ? _brakeOn : null;
+		{
+			bool brake = _lights != null ? _lights.NetBrake : Vehicle.Engine.Controls.Brake > 0f;
+			_brakeLights.MaterialOverride = brake ? _brakeOn : null;
+		}
 	}
 
 	/// <summary>CarRenderConn: posición, compresión, giro y dirección de cada rueda.</summary>

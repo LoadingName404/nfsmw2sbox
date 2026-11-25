@@ -8,7 +8,7 @@
 bool Publicar = true;
 ulong WorkshopItemId = 3843708092;
 string Visibilidad = "Public"; // Private / FriendsOnly / Unlisted / Public (Sandbox.Storage.Visibility)
-string Cambios = "Respuestas a choques añadido";
+string Cambios = "- Ahora si, sacudida de camara al chocar\n- Modelado corregido\n- Modelo del jugado renderizado dentro del auto";
 // Imagen del ítem (PNG/JPG, se recorta a cuadrado). Ruta relativa a la carpeta del addon; vacía = la que ya tenga.
 string Miniatura = "thumb.png";
 string Prefab = "entity/nfsmw_bmw_m3_gtr.prefab";

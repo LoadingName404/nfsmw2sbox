@@ -141,6 +141,25 @@ def main():
             "World": {"Threshold": exe.floats(0x894820, 1)[0], "Scale": exe.floats(0x8916CC, 1)[0]},
             "Ground": {"Threshold": exe.floats(0x8945EC, 1)[0], "Scale": exe.floats(0x890EA8, 1)[0]},
         },
+        # Sacudón por aceleración (choques): MaybeCameraShake @ 0064c5f0 (lo llama CDActionDrive::Update con la
+        # aceleración del ancla), tShaker (FUN_0064c1d0 = arranque, tShaker::GetValue @ 0064c270,
+        # UpdateCameraShakers @ 0064c2d0) y ApplyCameraShake @ 0064c420. Direcciones = operandos de las instrucciones;
+        # la frecuencia es el inmediato PUSH 0x413be1e5 @ 0064c6da.
+        "CameraShake": {
+            "AccelScale": exe.floats(0x8F8380, 3),
+            "Threshold": exe.floats(0x890FC8, 1)[0],
+            "Max": exe.floats(0x891988, 1)[0],
+            "RangeScale": exe.floats(0x897188, 1)[0],
+            "AmpScale": exe.floats(0x894B58, 1)[0],
+            "AmpBase": exe.floats(0x890CD4, 1)[0],
+            "DurationScale": exe.floats(0x8A89E4, 1)[0],
+            "DurationBase": exe.floats(0x894B58, 1)[0],
+            "Frequency": struct.unpack("<f", struct.pack("<I", 0x413BE1E5))[0],
+            "MagScale": exe.floats(0x890DA8, 1)[0],
+            "RotScale": exe.floats(0x8F8370, 3),
+            # tEnvelope en 0x8f83d0 = {puntero a (x, y)[], cantidad}
+            "Envelope": (lambda p, n: [exe.floats(p + i * 8, 2) for i in range(n)])(*exe.raw(0x8F83D0, "Ii")),
+        },
         # Update: 1/71 m/s (0.014084507) para indexar las tablas de ajuste
         "TweakSpeedScale": 0.014084507,
         "SurfaceCameraNoise": surf_noise,
