@@ -407,6 +407,9 @@ public sealed class SkidSet
 		_opacity = opacity;
 		_go = new Sandbox.GameObject( true, "skid" );
 		_go.Flags |= GameObjectFlags.NotSaved;
+		// multijugador 01: objeto visual local de cada cliente (no viaja en la red ni lo borra una actualización de red)
+		_go.Flags |= GameObjectFlags.NotNetworked;
+		_go.NetworkMode = NetworkMode.Never;
 		_mr = _go.Components.Create<ModelRenderer>();
 		_mr.RenderType = ModelRenderer.ShadowRenderType.Off;
 		_mr.Enabled = false;

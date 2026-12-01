@@ -3,11 +3,13 @@ using System;
 /// <summary>
 /// Enlace del auto de MW con el modo Sandbox de Facepunch (tarea 15).
 ///
-/// - Asiento: un <see cref="BaseChair"/> (tecla de usar para subir/bajar). Mientras alguien va sentado, el
-///   ControlSystem de Sandbox llama a OnControl en el host con las teclas del conductor (<see cref="ClientInput"/>),
-///   que pasan a <see cref="MWVehicle.OverrideControls"/>.
-/// - Simulación: la corre quien tiene la autoridad del objeto (el host); los demás ven la pose por red.
-///   APROXIMACIÓN: en los clientes que no son el host, el modelo y los efectos no reciben el estado de la simulación.
+/// - Asiento: un <see cref="BaseChair"/> (tecla de usar para subir/bajar).
+/// - Red: al sentarse alguien, el host le pasa la propiedad del objeto (AssignOwnership); al bajarse vuelve al host.
+///   Así simula y lee la entrada el cliente del conductor, sin demora, y manda pose (s&box) y estado (MWNetState) a
+///   los demás. Si el conductor se desconecta, el auto vuelve al host (NetworkOrphaned.Host).
+/// - Entrada: en el cliente del conductor, con las mismas acciones (<see cref="ClientInput"/>, LocalDown/LocalPressed)
+///   → <see cref="MWVehicle.OverrideControls"/>. Bajarse también (TryLeave → BaseChair.AskToLeave, un [Rpc.Host] que
+///   exige que lo llame el dueño del jugador). El ControlSystem de Sandbox (OnControl, en el host) no se usa.
 /// - Cámara: en .csx no existe ICameraModifier. MWChaseCamera (hijo "ChaseCamera") corre solo para quien maneja y
 ///   pisa la vista del jugador en Local.IPlayerEvents.OnCameraPostSetup (posición, rotación y FOV de MW).
 /// - Sonido: sin sonido propio; lo hace MWCarSound (tarea 02).
@@ -59,7 +61,11 @@ public sealed class MWSandboxCar : Component, IPlayerControllable, IPhysgunEvent
 		if ( Vehicle == null ) Vehicle = Components.Get<MWVehicle>();
 		if ( Seat == null ) Seat = Components.Get<BaseChair>();
 		if ( ChaseCamera == null ) ChaseCamera = Components.Get<MWChaseCamera>( FindMode.EverythingInSelfAndDescendants );
-		if ( Vehicle.IsValid() ) Vehicle.ReadLocalInput = false;
+		if ( Vehicle.IsValid() )
+		{
+			Vehicle.ReadLocalInput = false;
+			Vehicle.HasDriver = IsSeatOccupied();
+		}
 	}
 
 	// ------------------------------------------------------------------ physgun
@@ -73,41 +79,96 @@ public sealed class MWSandboxCar : Component, IPlayerControllable, IPhysgunEvent
 		if ( Vehicle.IsValid() ) Vehicle.PhysgunHeld = held;
 	}
 
-	// ------------------------------------------------------------------ manejo (host)
+	// ------------------------------------------------------------------ ControlSystem (host)
 	public bool CanControl( Player player ) => true;
 
-	public void OnControl()
-	{
-		if ( !Vehicle.IsValid() || Vehicle.Engine == null ) return;
+	/// <summary>Sin uso: todo se lee en el cliente del conductor (ver ReadDriverInput y TryLeave).</summary>
+	public void OnControl() { }
 
-		Vehicle.OverrideControls = new InputControls
-		{
-			Gas = Forward.GetAnalog(),
-			Brake = Back.GetAnalog(),
-			Steering = Math.Clamp( Right.GetAnalog() - Left.GetAnalog(), -1f, 1f ),
-			HandBrake = Handbrake.Down() ? 1f : 0f,
-			Nos = Nitro.Down(),
-		};
-		if ( ShiftUp.Pressed() ) Vehicle.Shift( 1 );
-		if ( ShiftDown.Pressed() ) Vehicle.Shift( -1 );
-		if ( ResetCar.Pressed() ) Vehicle.ResetVehicle();
-		// Bajarse: con la mirada apagada (LockLook) Sandbox ya no saca al jugador con la tecla de usar, así que se
-		// hace aquí con la misma tecla.
-		if ( Leave.Pressed() && _sinceSeated > 0.5f )
-		{
-			var occupant = Seat.GetOccupant();
-			if ( occupant.IsValid() ) Seat.AskToLeave( occupant );
-		}
+	/// <summary>
+	/// Bajarse, en el cliente del conductor (multijugador 02). Con la mirada apagada (LockLook) Sandbox ya no saca al
+	/// jugador con la tecla de usar, así que se hace aquí con la misma tecla. <c>BaseChair.AskToLeave</c> es
+	/// <c>[Rpc.Host]</c> y descarta la llamada si <c>Rpc.Caller</c> no es el dueño del jugador: llamarlo desde el host
+	/// (antes, en OnControl) solo funcionaba si el que manejaba era el host. Llamado desde el cliente del conductor
+	/// viaja al host con él como Caller, igual que hace SitMoveMode.FailPressing de Sandbox.
+	/// </summary>
+	void TryLeave()
+	{
+		if ( !Leave.LocalPressed() || _sinceSeated <= 0.5f ) return;
+		var occupant = Seat.GetOccupant();
+		if ( occupant.IsValid() ) Seat.AskToLeave( occupant );
+	}
+
+	protected override void OnStart()
+	{
+		// si el conductor se desconecta, el auto queda del host (por defecto el prefab lo destruiría)
+		if ( Networking.IsHost && !IsProxy ) Network.SetOrphanedMode( NetworkOrphaned.Host );
 	}
 
 	protected override void OnFixedUpdate()
 	{
-		if ( IsProxy || !Vehicle.IsValid() ) return;
+		if ( !Vehicle.IsValid() ) return;
 		bool occ = Seat.IsValid() && Seat.IsOccupied;
 		if ( occ && !_wasOccupied ) _sinceSeated = 0;
 		_wasOccupied = occ;
-		// sin conductor: MWVehicle (ReadLocalInput apagado) deja el auto con freno de mano
-		if ( !Seat.IsValid() || !Seat.IsOccupied ) Vehicle.OverrideControls = null;
+		// multijugador 04: la simulación de MW (y sus choques) solo corre con alguien al volante; sin conductor el auto
+		// es un objeto de s&box en todos los clientes (MWVehicle.Parked). El asiento lo sincroniza Sandbox.
+		Vehicle.HasDriver = occ;
+
+		if ( Networking.IsHost ) UpdateOwner();
+		// antes del IsProxy: justo al sentarse el auto todavía puede ser del host
+		if ( IsLocalDriver ) TryLeave();
+		if ( IsProxy ) return;
+
+		// manejo: lo lee y lo simula el cliente del conductor (dueño del objeto)
+		if ( IsLocalDriver ) ReadDriverInput();
+		// sin conductor MWVehicle no simula (objeto de s&box)
+		else Vehicle.OverrideControls = null;
+	}
+
+	/// <summary>Host: el dueño del auto es el conductor; sin conductor (o si maneja el host), el host.</summary>
+	void UpdateOwner()
+	{
+		Connection want = null;
+		if ( IsSeatOccupied() )
+		{
+			var p = Seat.GetOccupant();
+			if ( p.IsValid() && p.Network.Owner != null && p.Network.Owner != Connection.Local ) want = p.Network.Owner;
+		}
+		var now = Network.Owner;
+		if ( now == Connection.Local ) now = null;
+		if ( now == want ) return;
+		if ( want == null ) Network.DropOwnership();
+		else Network.AssignOwnership( want );
+	}
+
+	bool IsSeatOccupied() => Seat.IsValid() && Seat.IsOccupied;
+
+	void ReadDriverInput()
+	{
+		if ( Vehicle.Engine == null ) return;
+		var amounts = Seat.GetOccupant().Components.Get<Player>();
+		Vehicle.OverrideControls = new InputControls
+		{
+			Gas = Analog( Forward, amounts ),
+			Brake = Analog( Back, amounts ),
+			Steering = Math.Clamp( Analog( Right, amounts ) - Analog( Left, amounts ), -1f, 1f ),
+			HandBrake = Handbrake.LocalDown() ? 1f : 0f,
+			Nos = Nitro.LocalDown(),
+		};
+		if ( ShiftUp.LocalPressed() ) Vehicle.Shift( 1 );
+		if ( ShiftDown.LocalPressed() ) Vehicle.Shift( -1 );
+		if ( ResetCar.LocalPressed() ) Vehicle.ResetVehicle();
+	}
+
+	/// <summary>Como ClientInput.GetAnalog, pero en el cliente del conductor: cuánto se aprieta (gatillos/stick, que
+	/// Sandbox anota en Player.ActionAmounts) o 1 si es una tecla.</summary>
+	static float Analog( ClientInput input, Player driver )
+	{
+		if ( !input.LocalDown() ) return 0f;
+		if ( input.HasKey || driver == null ) return 1f;
+		var a = driver.ActionAmounts;
+		return a != null && a.ContainsKey( input.Action ) ? a[input.Action] : 1f;
 	}
 
 	// ------------------------------------------------------------------ cámara (cada cliente)
@@ -163,5 +224,7 @@ public sealed class MWSandboxCar : Component, IPlayerControllable, IPhysgunEvent
 	protected override void OnDisabled()
 	{
 		Unlock();
+		// pruebas por script (tareas/00_COMUN.md): con este componente apagado se maneja con OverrideControls
+		if ( Vehicle.IsValid() ) Vehicle.HasDriver = true;
 	}
 }

@@ -71,11 +71,17 @@ public sealed class MWCarModel : Component
 	{
 		var parts = ReadMwm( MeshData, _info.Mesh );
 
+		// Multijugador 01: el auto es un objeto de red y estos hijos se crean en ejecución en cada cliente. Sin marcarlos,
+		// el dueño los mandaba en su snapshot (copias quietas, con mallas que no viajan) y una actualización de red
+		// (GameObject.NetworkRefresh) borraba los propios del cliente (hijos en modo Snapshot ausentes del snapshot):
+		// desaparecía el modelo y ruedas/carrocería/flares quedaban apuntando a objetos destruidos.
+		// NotNetworked + NetworkMode.Never: fuera del snapshot y respetados al refrescar (código del motor, GameObject.Serialize.cs).
 		_root = new Sandbox.GameObject( GameObject, true, "Model" );
-		_root.Flags |= GameObjectFlags.NotSaved;
+		MakeLocal( _root );
 		_root.LocalPosition = _modelOffset;
 
 		_body = new Sandbox.GameObject( _root, true, "BodyPivot" );
+		MakeLocal( _body );
 		AddPart( _body, "Body", parts, "body" );
 		_brakeLights = AddPart( _body, "BrakeLights", parts, "brakelights" );
 		if ( ShowDriver ) AddPart( _body, "Driver", parts, "driver" );
@@ -87,6 +93,7 @@ public sealed class MWCarModel : Component
 			bool left = i == 0 || i == 2;
 			bool front = i < 2;
 			var w = new Sandbox.GameObject( _root, true, names[i] );
+			MakeLocal( w );
 			AddPart( w, "Tire", parts, left ? "tire_left" : "tire_right" );
 			AddPart( w, "Brake", parts, (front ? "brake_front_" : "brake_rear_") + (left ? "left" : "right") );
 			_wheels[i] = w;
@@ -94,11 +101,20 @@ public sealed class MWCarModel : Component
 		UpdateWheels( 0f );
 	}
 
+	/// <summary>Multijugador 01: objeto visual solo de este cliente (ver Build).</summary>
+	static void MakeLocal( GameObject go )
+	{
+		go.Flags |= GameObjectFlags.NotSaved;
+		go.Flags |= GameObjectFlags.NotNetworked;
+		go.NetworkMode = NetworkMode.Never;
+	}
+
 	ModelRenderer AddPart( GameObject parent, string name, Dictionary<string, Model> parts, string part )
 	{
 		if ( !parts.ContainsKey( part ) ) return null;
 		var model = parts[part];
 		var go = new Sandbox.GameObject( parent, true, name );
+		MakeLocal( go );
 		var mr = go.Components.Create<ModelRenderer>();
 		mr.Model = model;
 		return mr;
@@ -155,18 +171,18 @@ public sealed class MWCarModel : Component
 
 	protected override void OnUpdate()
 	{
-		if ( _root is null || Vehicle == null || Vehicle.Suspension == null || Vehicle.Engine == null ) return;
+		if ( _root is null || !_root.IsValid() || Vehicle == null || Vehicle.Suspension == null || Vehicle.Engine == null ) return;
 		// orden de CarRenderConn::Update: UpdateTires (salto de ruedas) -> ... -> UpdateRenderMatrix
 		_motion?.BeginFrame( Time.Delta );
 		UpdateWheels( Time.Delta );
 		_motion?.EndFrame( Time.Delta, _body, i => _wheelPos[i], i => _wheelRadius[i] );
 
 		// CarRenderInfo::UpdateLightStateTextures (PC @ 00737e30): BRAKELIGHT_ON si la luz de freno está encendida y no
-		// rota (bits LIGHT_LBRAKE/RBRAKE/CBRAKE de mLights, que pone PVehicle::OnTaskFX = MWCarLights.NetBrake, también
+		// rota (bits LIGHT_LBRAKE/RBRAKE/CBRAKE de mLights, que pone PVehicle::OnTaskFX = MWCarLights.BrakeOn, también
 		// en los clientes). La reversa no cambia texturas en el juego: solo enciende sus flares (MWCarLights).
 		if ( _brakeLights is not null )
 		{
-			bool brake = _lights != null ? _lights.NetBrake : Vehicle.Engine.Controls.Brake > 0f;
+			bool brake = _lights != null ? _lights.BrakeOn : Vehicle.Engine.Controls.Brake > 0f;
 			_brakeLights.MaterialOverride = brake ? _brakeOn : null;
 		}
 	}

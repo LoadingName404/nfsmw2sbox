@@ -72,7 +72,7 @@ tapa (en `MWHudMulti`, `Texture.Create(...)` con una propiedad `Texture` resolvi
 iniciales no literales en propiedades (`[Sync] int X { get; set; } = Gear.Neutral;` → "Script class metadata requires
 literal arguments"). `static readonly string` en una clase estática tiró `TypeInitializationException` al recargar
 (usar `const`). `switch` sobre `e.Name` con `var e` de un `foreach` falló ("statically known ... value"): declarar el
-tipo (`MWHudElement e`) o pasar a una variable `string`. `float? x; ... => x ??= ...` (o `?.`/`??` que den `float?`) asignado o devuelto como `float` → "Cannot assign Nullable`1 to Single" al ejecutarse (tarea 16: `EngineRacer.GetMaxHorsePower`): usar un `float` y un `bool`.
+tipo (`MWHudElement e`) o pasar a una variable `string`. `float? x; ... => x ??= ...` (o `?.`/`??` que den `float?`) asignado o devuelto como `float` → "Cannot assign Nullable`1 to Single" al ejecutarse (tarea 16: `EngineRacer.GetMaxHorsePower`): usar un `float` y un `bool`. Multijugador 07: en una clase de script **nueva**, un arreglo `static readonly` tiró "Unexported static initializers must execute through a script" al recargar (usar un campo de instancia); `Array.IndexOf( arr, null )` no existe ("Call 'IndexOf' is unavailable": hacer el bucle).
 
 **APIs del motor que no están:** `SoundStream` y `Span` (no se puede generar audio: solo `Sound.PlayFile`);
 `Collision`/`ICollisionListener` (no hay datos de choque); `ICameraModifier` (en Sandbox se reemplaza con
@@ -95,6 +95,15 @@ Panel`, estilos con `Style.Set( "prop", "valor" )` (`transform: rotate(..deg)`, 
 `Texture.GetPixels( 0 )` (Color32[]) para leer los píxeles de un PNG; materiales `complex` (tarea 16): `TextureTranslucency` toma un solo canal (el rojo) de la imagen, así que la máscara de alfa va en una PNG aparte en gris (ver `make_car_model.py`); textura dinámica con
 `Texture.Create( w, h, ImageFormat.RGBA8888 ).WithDynamicUsage().Finish()` y `Update( Bitmap )` (`new Bitmap( w, h,
 false )` + `SetPixels( Color[] )`), ver `MWHudMulti`.
+**Objetos creados en ejecución y la red** (multijugador 01, leído en el código del motor `GameObject.Serialize.cs` /
+`GameObject.Network.cs`): un `GameObject` nuevo es `NetworkMode.Snapshot` por defecto. Colgado de un objeto de red (el
+auto), viaja en su snapshot a los demás (copias quietas; una malla hecha con `Model.Builder` no viaja), y una
+actualización de red (`NetworkRefresh`) **borra** (`DestroyImmediate`) los hijos `Snapshot` del cliente que no vengan en
+ella. En la raíz de la escena también entran en el snapshot de la escena para quien se une. Todo objeto visual creado
+por código va con `go.Flags |= GameObjectFlags.NotNetworked; go.NetworkMode = NetworkMode.Never;` (ver
+`MWCarModel.MakeLocal`): no se serializa y el refresco lo respeta. Un `GameObject` destruido no es `null`: mirar
+`IsValid()`.
+RPC del motor con chequeo de `Rpc.Caller` (multijugador 02): `BaseChair.AskToLeave`/`EnterChair` son `[Rpc.Host]` y no hacen nada si quien llama no es el dueño del jugador: llamarlos desde el cliente de ese jugador, no desde el host.
 Tarea 05: `Scene.Trace.Sweep( rigidbody, desde, hasta )` (barre las formas del cuerpo), `[Rpc.Broadcast]` y listas de `Action<T>` como oyentes funcionan.
 Flares / sprites sueltos (tarea 11, `MWCarLights`): un `ParticleEffect` + `ParticleSpriteRenderer` (`Additive = true`,
 `Lighting = false`, `DepthFeather = 0`) con `Emit`/`Terminate` cada cuadro sirve como "quad que mira a la cámara"; el

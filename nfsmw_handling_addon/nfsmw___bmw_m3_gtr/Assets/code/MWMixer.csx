@@ -8,19 +8,28 @@ using System.Collections.Generic;
 ///   1. CARSFX/SFXCTL UpdateParams + UpdateMixerOutputs (SetDMIX_Input),
 ///   2. NFSMixMaster::ProcessMixMap — <see cref="Process"/>,
 ///   3. CARSFX ProcessUpdate (GetDMixOutput).
-/// Estados del mapa: eMM_MAIN y eMM_PLAYERCAR con 1 instancia; el resto con 0. APROXIMACIÓN: cada cliente mezcla cada
-/// auto como si fuera el suyo (el juego mezcla los de otros con eMM_AIRACECAR).
+/// Estados del mapa: eMM_MAIN y eMM_PLAYERCAR con 1 instancia; el resto con 0.
+/// Multijugador 07: un segundo mezclador por cliente (<see cref="MWAiCarSound"/>) lleva los autos ajenos como el juego
+/// lleva los de IA: eMM_MAIN + eMM_AIRACECAR con <see cref="AiInstances"/> instancias y sin eMM_PLAYERCAR.
+/// APROXIMACIÓN: el juego tiene un solo mezclador para todo; aquí, si además manejas, eMM_MAIN se procesa dos veces
+/// (los dos con las mismas entradas, así que dan lo mismo).
 /// </summary>
 public sealed class MWMixer
 {
 	// eMAINMAPSTATES
 	const int eMM_MAIN = 0;
 	const int eMM_PLAYERCAR = 2;
+	/// <summary>Autos de IA (multijugador 07: autos de otros jugadores).</summary>
+	public const int eMM_AIRACECAR = 3;
+	/// <summary>CSTATEMGR_AICar::EnterWorld (PC 004f3000): min(rivales, 4) estados.</summary>
+	public const int AiInstanceCount = 4;
 	/// <summary>Estado de los choques (tarea 05): SFXObj_Collision + SFXCTL_3DColPos/3DScrapePos por instancia.</summary>
 	public const int eMM_COLLISION = 7;
 	/// <summary>CSTATEMGR_Collision::EnterWorld crea 10 estados.</summary>
 	public const int CollisionInstances = 10;
 	// eSFXOBJ_PLAYER_TYPES / DEFINE_CREATABLE(0x20xx0, SFXCTL_*)
+	/// <summary>CARSFX_AEMSEngine: motor solo AEMS de los autos de IA (CSTATEMGR_AICar sin GINSU).</summary>
+	public const int eCARSFX_AEMS_ENGINE = 0;
 	public const int eCARSFX_SINGLE_GINSU = 1;
 	public const int eCARSFX_DUAL_GINSU = 2;
 	public const int eCARSFX_SHIFTS = 3;
@@ -64,15 +73,67 @@ public sealed class MWMixer
 	static int Key( int type, int state, int num ) => type | (state << 16) | (num << 4);
 	static int KeyOf( int sfxid ) => sfxid & -520093712; // 0xE0FFFFF0
 
+	/// <summary>Mezclador del auto propio (eMM_PLAYERCAR + choques).</summary>
 	public MWMixer( MWCarSound car, int[] words, List<ReverbModule> reverb, float[][] basin )
 	{
+		Setup( car, 0, null, words, reverb, basin );
+	}
+
+	/// <summary>Multijugador 07: mezclador de los autos ajenos (eMM_AIRACECAR con <paramref name="aiInstances"/> instancias).</summary>
+	public MWMixer( int aiInstances, Scene scene, int[] words, List<ReverbModule> reverb, float[][] basin )
+	{
+		Setup( null, aiInstances, scene, words, reverb, basin );
+	}
+
+	/// <summary>Instancias de eMM_AIRACECAR (0 en el mezclador del auto propio).</summary>
+	public int AiInstances { get; private set; }
+	Scene _scene;
+	/// <summary>
+	/// Mezclador de autos ajenos: el "auto del jugador" de GenerateSinglePlayerMix (distancias y ángulos al auto). Lo
+	/// pone MWAiCarSound: el auto que maneja este cliente; si va a pie, nulo (APROXIMACIÓN: se usa la cámara).
+	/// </summary>
+	public GameObject RefCar;
+
+	void Setup( MWCarSound car, int aiInstances, Scene scene, int[] words, List<ReverbModule> reverb, float[][] basin )
+	{
 		_car = car;
+		AiInstances = aiInstances;
+		_scene = car != null ? car.Scene : scene;
 		_reverb = reverb != null ? reverb : new List<ReverbModule>();
 		_bASinTable = basin;
 
 		// objetos que existen en el port (EAXSound::GetSndBase_Object); los demás reciben g_DMIX_DummyInputBlock
 		AddObj( Key( 0x60000000, eMM_MAIN, SFXCTL_MASTERVOL ) );
 		AddObj( Key( 0x60000000, eMM_MAIN, SFXCTL_GAMESTATE ) );
+		if ( car != null ) SetupPlayerObjs( car );
+
+		// multijugador 07: CSTATEMGR_AICar, EAXAITunerCar con SFX 0x91/0x92 (motor AEMS o GINSU simple, turbo, chirrido)
+		// y controladores SFXCTL_AIPhysics..3DCarPos; la instancia va en los bits 11..15 como en los choques
+		for ( int i = 0; i < aiInstances; i++ )
+		{
+			foreach ( int o in new int[] { eCARSFX_AEMS_ENGINE, eCARSFX_SINGLE_GINSU, eCARSFX_DUAL_GINSU, eCARSFX_TURBOS, eCARSFX_NITRO, eCARSFX_SKIDS } )
+				AddObj( Key( 0x40000000, eMM_AIRACECAR, o ) | (i << 11) );
+			for ( int c = 0; c <= SFXCTL_3DCARPOS; c++ ) AddObj( Key( 0x60000000, eMM_AIRACECAR, c ) | (i << 11) );
+			_aiPos.Add( new MixPos3D { Ctl = SFXCTL_3DCARPOS, State = eMM_AIRACECAR, Inst = i } );
+		}
+
+		_map = new NFSMixMap( words, this );
+		_map.InitMixMap();
+
+		// EAXSound::MixMapReadyCallback -> SafeConnectOrphanObjects: los objetos sin bloque reciben los ficticios.
+		NFSMixMap.g_DMIX_DummyInputBlock[15] = 1;
+		foreach ( var o in _objs.Values )
+		{
+			if ( o.OutPutBlock == null ) o.OutPutBlock = new int[16];
+			if ( o.InputBlock == null ) { o.InputBlock = new int[16]; o.InputBlock[15] = 1; }
+		}
+		if ( car != null )
+			foreach ( int c in new int[] { SFXCTL_3DCARPOS, SFXCTL_3DREARPOS, SFXCTL_3DRIGHTWHEELPOS, SFXCTL_3DLEFTWHEELPOS, SFXCTL_3DLEFTWINDPOS, SFXCTL_3DRIGHTWINDPOS } )
+				_pos3d[c] = new MixPos3D { Ctl = c };
+	}
+
+	void SetupPlayerObjs( MWCarSound car )
+	{
 		var sfx = new int[] { car.GinsuSfxObj, eCARSFX_SHIFTS, eCARSFX_TURBOS, eCARSFX_NITRO, eCARSFX_SKIDS, eCARSFX_ROADNZ, eCARSFX_WINDNZ };
 		foreach ( int o in sfx ) AddObj( Key( 0x40000000, eMM_PLAYERCAR, o ) );
 		var ctls = new int[] { SFXCTL_PHYSICS, SFXCTL_WHEEL, SFXCTL_SHIFTING, SFXCTL_ENGINE, SFXCTL_HYBRIDMOTOR, SFXCTL_TUNNEL,
@@ -89,19 +150,6 @@ public sealed class MWMixer
 				_colPos.Add( new MixPos3D { Ctl = c, State = eMM_COLLISION, Inst = i } );
 			}
 		}
-
-		_map = new NFSMixMap( words, this );
-		_map.InitMixMap();
-
-		// EAXSound::MixMapReadyCallback -> SafeConnectOrphanObjects: los objetos sin bloque reciben los ficticios.
-		NFSMixMap.g_DMIX_DummyInputBlock[15] = 1;
-		foreach ( var o in _objs.Values )
-		{
-			if ( o.OutPutBlock == null ) o.OutPutBlock = new int[16];
-			if ( o.InputBlock == null ) { o.InputBlock = new int[16]; o.InputBlock[15] = 1; }
-		}
-		foreach ( int c in new int[] { SFXCTL_3DCARPOS, SFXCTL_3DREARPOS, SFXCTL_3DRIGHTWHEELPOS, SFXCTL_3DLEFTWHEELPOS, SFXCTL_3DLEFTWINDPOS, SFXCTL_3DRIGHTWINDPOS } )
-			_pos3d[c] = new MixPos3D { Ctl = c };
 	}
 
 	void AddObj( int key ) { _objs[key] = new MixSndObj(); }
@@ -136,7 +184,14 @@ public sealed class MWMixer
 	}
 
 	/// <summary>EAXSound::GetStateRefCount.</summary>
-	public int GetStateRefCount( int nstate ) => nstate == eMM_MAIN || nstate == eMM_PLAYERCAR ? 1 : (nstate == eMM_COLLISION ? CollisionInstances : 0);
+	public int GetStateRefCount( int nstate )
+	{
+		if ( nstate == eMM_MAIN ) return 1;
+		if ( nstate == eMM_PLAYERCAR ) return _car != null ? 1 : 0;
+		if ( nstate == eMM_COLLISION ) return _car != null ? CollisionInstances : 0;
+		if ( nstate == eMM_AIRACECAR ) return AiInstances;
+		return 0;
+	}
 
 	// -------- tarea 05: SFXObj_Collision (eMM_COLLISION, instancia inst)
 	List<MixPos3D> _colPos = new List<MixPos3D>();
@@ -168,6 +223,46 @@ public sealed class MWMixer
 		c.Pos = posMeters;
 		c.HasVel = has;
 		c.Vel = vel;
+	}
+
+	// -------- multijugador 07: EAXAITunerCar (eMM_AIRACECAR, instancia inst)
+	List<MixPos3D> _aiPos = new List<MixPos3D>();
+
+	MixSndObj AiObj( int inst, int sfxObj ) => Find( Key( 0x40000000, eMM_AIRACECAR, sfxObj ) | (inst << 11) );
+
+	/// <summary>SndBase::SetDMIX_Input de un SFXOBJ del auto de IA inst.</summary>
+	public void SetAiInput( int inst, int sfxObj, int index, int value )
+	{
+		var o = AiObj( inst, sfxObj );
+		if ( o != null && o.OutPutBlock != null ) o.OutPutBlock[index] = value;
+	}
+
+	public int GetAiInputValue( int inst, int sfxObj, int index )
+	{
+		var o = AiObj( inst, sfxObj );
+		return o != null && o.OutPutBlock != null ? o.OutPutBlock[index] : 0;
+	}
+
+	/// <summary>SndBase::GetDMixOutput de un SFXOBJ del auto de IA inst.</summary>
+	public int GetAiOutput( int inst, int sfxObj, int idx, int type )
+	{
+		var o = AiObj( inst, sfxObj );
+		return BlockOutput( o != null ? o.InputBlock : null, idx, type );
+	}
+
+	/// <summary>
+	/// SFXCTL_3DCarPos del auto de IA inst (SFXCTL_Engine::UpdateParams: auto + adelante·0,2 m); has = false con la
+	/// instancia libre (Detach). Posición en metros (s&amp;box/39,37) y velocidad en m/s.
+	/// </summary>
+	public void SetAiPos( int inst, bool has, Vector3 posMeters, Vector3 vel )
+	{
+		if ( inst < 0 || inst >= _aiPos.Count ) return;
+		var c = _aiPos[inst];
+		c.HasPos = has;
+		c.Pos = posMeters;
+		c.HasVel = has;
+		c.Vel = vel;
+		c.HasDir = has;
 	}
 
 	// ---------------------------------------------------------------- API para los sonidos (SndBase)
@@ -232,10 +327,13 @@ public sealed class MWMixer
 		if ( !IsReady ) return;
 		UpdateCamera( t );
 		UpdateMasterVol();
-		UpdatePhysicsMixerOutputs();
-		UpdateShiftingMixerOutputs();
-		UpdateEngineMixerOutputs();
-		UpdateHybridMixerOutputs();
+		if ( _car != null )
+		{
+			UpdatePhysicsMixerOutputs();
+			UpdateShiftingMixerOutputs();
+			UpdateEngineMixerOutputs();
+			UpdateHybridMixerOutputs();
+		}
 		UpdateTunnelMixerOutputs();
 		Update3DPositions( t );
 		_map.ProcessMixMap( t, CamState );
@@ -340,9 +438,21 @@ public sealed class MWMixer
 	{
 		UpdateReverb();
 		// APROXIMACIÓN: sin túneles ni oclusión: entradas 0..4 = 0.
-		for ( int i = 0; i <= 4; i++ ) SetCtl( eMM_PLAYERCAR, SFXCTL_TUNNEL, i, 0 );
-		SetCtl( eMM_PLAYERCAR, SFXCTL_TUNNEL, 5, AEMSDryVol );
-		SetCtl( eMM_PLAYERCAR, SFXCTL_TUNNEL, 6, AEMSWetVol );
+		if ( _car != null )
+		{
+			for ( int i = 0; i <= 4; i++ ) SetCtl( eMM_PLAYERCAR, SFXCTL_TUNNEL, i, 0 );
+			SetCtl( eMM_PLAYERCAR, SFXCTL_TUNNEL, 5, AEMSDryVol );
+			SetCtl( eMM_PLAYERCAR, SFXCTL_TUNNEL, 6, AEMSWetVol );
+		}
+		// multijugador 07: SFXCTL_Tunnel de cada auto de IA (mismo seco/húmedo: no hay zonas de reverb)
+		for ( int n = 0; n < AiInstances; n++ )
+		{
+			var o = Find( Key( 0x60000000, eMM_AIRACECAR, SFXCTL_TUNNEL ) | (n << 11) );
+			if ( o == null || o.OutPutBlock == null ) continue;
+			for ( int i = 0; i <= 4; i++ ) o.OutPutBlock[i] = 0;
+			o.OutPutBlock[5] = AEMSDryVol;
+			o.OutPutBlock[6] = AEMSWetVol;
+		}
 	}
 
 	// ---------------------------------------------------------------- SFXCTL_3DObjPos y derivados
@@ -363,14 +473,26 @@ public sealed class MWMixer
 	/// <summary>SndCamera::UpdateCameras (posiciones en metros; s&box tiene Z arriba como el mundo de MW).</summary>
 	void UpdateCamera( float t )
 	{
-		_carPos = _car.WorldPosition * MWSpace.InchesToMeters;
-		_carFwd = _car.WorldRotation.Forward;
-		_carLeft = _car.WorldRotation.Left;
+		var cam = _scene != null ? _scene.Camera : null;
+		// multijugador 07: en el mezclador de autos ajenos el "auto del jugador" es el que maneja este cliente; a pie,
+		// la cámara (APROXIMACIÓN: en MW siempre hay auto del jugador)
+		GameObject refObj = _car != null ? _car.GameObject : (RefCar.IsValid() ? RefCar : null);
+		if ( refObj != null )
+		{
+			_carPos = refObj.WorldPosition * MWSpace.InchesToMeters;
+			_carFwd = refObj.WorldRotation.Forward;
+			_carLeft = refObj.WorldRotation.Left;
+		}
+		else if ( cam != null )
+		{
+			_carPos = cam.WorldPosition * MWSpace.InchesToMeters;
+			_carFwd = cam.WorldRotation.Forward;
+			_carLeft = cam.WorldRotation.Left;
+		}
 		_carVel = _hasPrevCar && t > 0f ? (_carPos - _prevCar) / t : Vector3.Zero;
 		_prevCar = _carPos;
 		_hasPrevCar = true;
 
-		var cam = _car.Scene.Camera;
 		if ( cam == null ) { _camPos = _carPos; _camDir = _carFwd; return; }
 		_camPos = cam.WorldPosition * MWSpace.InchesToMeters;
 		_camDir = cam.WorldRotation.Forward;
@@ -381,6 +503,9 @@ public sealed class MWMixer
 
 	void Update3DPositions( float t )
 	{
+		foreach ( var c in _aiPos ) UpdateParams3D( c );
+		if ( _car == null ) return;
+
 		// SFXCTL_Engine::UpdateParams: posición del motor = auto + adelante·0,2 (2,0 con la cámara del capó)
 		var p = _pos3d[SFXCTL_3DCARPOS];
 		p.SetPos( _carPos + _carFwd * (POV != 1 ? 0.2f : 2.0f) );

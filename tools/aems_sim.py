@@ -107,6 +107,13 @@ def decode_module(b, pcode):
                 kind = {0x89: "store", 0x8B: "load", 0x03: "addm", 0x2B: "subm"}[o]
             ops.append((kind, esi + d))
             pc = q + n
+        elif o == 0xC6 and b[pc + 1] in (0x46, 0x86):  # mov byte ptr [esi+d], imm8 (borra un disparador)
+            if b[pc + 1] == 0x46:
+                d, q = struct.unpack_from("<b", b, pc + 2)[0], pc + 3
+            else:
+                d, q = struct.unpack_from("<i", b, pc + 2)[0], pc + 6
+            ops.append(("setbyte", esi + d, b[q]))
+            pc = q + 1
         elif o == 0x83 and b[pc + 1] == 0xC6:
             esi += struct.unpack_from("<b", b, pc + 2)[0]
             pc += 3
@@ -134,18 +141,44 @@ def patch_files(bank):
     return [order.index(x) if x else -1 for x in pts]
 
 
+def module_list(bank):
+    """Módulos del banco: (offset, nombre de la clase Csis). Cada Module (0x3C) va seguido de un int por reproductor y
+    por controlador de clase (SNDAEMS_removemodulebank: pModule = &poffset[numPlayers + numClassControllers]). La clase
+    sale de las referencias de interfaz (InterfaceFixupHeader): la que apunta al classHandle del módulo (+4)."""
+    nm = struct.unpack_from("<H", bank, 0xA)[0]
+    o = struct.unpack_from("<i", bank, 0x1C)[0]
+    iface = struct.unpack_from("<i", bank, 0x38)[0]
+    names = {}
+    for i in range(struct.unpack_from("<i", bank, iface)[0]):
+        h, ido = struct.unpack_from("<ii", bank, iface + 4 + 12 * i)
+        names[h] = bank[ido + 4:bank.index(b"\0", ido + 4)].decode()
+    mods = []
+    for _ in range(nm):
+        mods.append((o, names.get(o + 4, "")))
+        o += 0x3C + 4 * (bank[o + 0x24] + bank[o + 0x27])
+    return mods
+
+
 class AemsModule:
-    def __init__(self, name, module=0):
+    def __init__(self, name, module=0, cls=None):
         """module: índice del módulo en bancos con varios (ABKC+0x0A = cantidad; entradas de 0x44 bytes desde +0x1C).
         Ej.: FX_Misc_MB tiene FX_UVES (0), FX_Scrape (1), FX_Radar (2)."""
         self.name = name if module == 0 else "%s_%d" % (name, module)
         self.bank = open(find_abk(name), "rb").read()
-        modoff = struct.unpack_from("<i", self.bank, 0x1C)[0] + 0x44 * module
+        mods = module_list(self.bank)
+        if cls is not None:
+            module = next((i for i, m in enumerate(mods) if m[1] == cls), None)
+            if module is None:
+                raise SystemExit("%s no tiene la clase %s (tiene %s)" % (name, cls, [m[1] for m in mods]))
+            self.name = cls
+        modoff, self.cls = mods[module]
+        self.destroy_off = struct.unpack_from("<i", self.bank, modoff + 0x34)[0]
         self.pcode, self.pdata, self.dsize = struct.unpack_from("<iii", self.bank, modoff + 0x28)
         self.mem = bytearray(self.bank[self.pdata:self.pdata + self.dsize]) + bytearray(64)
         self.ops = decode_module(self.bank, self.pcode)
         self.players = {}
         self.time = 0.0
+        self.finished = False
         import random
         self.rng = random.Random(1)
 
@@ -176,7 +209,15 @@ class AemsModule:
         return struct.unpack_from("<i", self.bank, a)[0]
 
     def class_base(self):
-        return 0x18 + 0x14 + 0x14  # ClassDataState en instancia+0x14, outputs.value[] en +0x14
+        """outputs.value[] del ClassDataState: nodo de UpdateClassData + 0x14 (tras el destructor, si lo hay)."""
+        node = next((op[2] for op in self.ops if op[0] == "call" and op[1] == "UpdateClassData"), 0x18 + 0x14)
+        return node + 0x14
+
+    @property
+    def destructor_addr(self):
+        """ClassDestructorSettings.triggered (nodo de UpdateClassDestructor + 0x10); -1 si el módulo no tiene."""
+        node = next((op[2] for op in self.ops if op[0] == "call" and op[1] == "UpdateClassDestructor"), None)
+        return node + 0x10 if node is not None else -1
 
     def set_class(self, values):
         for i, v in enumerate(values):
@@ -398,6 +439,52 @@ class AemsModule:
         self.w32(s + 8, out)
         return out
 
+    def p_max(self, s):
+        """updatemax: MAXSETTINGS numinputs u8, input[] desde +4."""
+        return max(self.i32(s + 4 + 4 * i) for i in range(max(self.u8(s), 1)))
+
+    def p_counter(self, s):
+        """updatecounter: COUNTERSETTINGS min, max, value, direction (s8 en +0xC); triggered +0x10, override +0x14."""
+        mn, mx, ov = self.i32(s), self.i32(s + 4), self.i32(s + 0x14)
+        if mn <= ov <= mx:
+            return ov
+        v = self.i32(s + 8)
+        if self.i32(s + 0x10) > 0:
+            v += self.s8(s + 0xC)
+            if v > mx:
+                v = mn
+            elif v < mn:
+                v = mx
+            self.w32(s + 8, v)
+        return v
+
+    def p_delayline(self, s):
+        """updatedelayline: DELAYLINESETTINGS inputoffset, maxslots, inputslot, outputslot (u16), prevdelaytime,
+        delayline[] desde +0xC; entradas (inputvalue, delaytime) en +inputoffset."""
+        off, maxs, ins, outs = struct.unpack_from("<HHHH", self.mem, s)
+        inp, dt = self.i32(s + off), self.i32(s + off + 4)
+        if dt != self.i32(s + 8):
+            self.w32(s + 8, dt)
+            if dt < 0:
+                dt = 0
+                self.w32(s + off + 4, 0)
+            k = int(dt / TIMER_PERIOD + 0.5)
+            if k >= maxs:
+                k = maxs - 1
+            ins = outs + k
+        if ins >= maxs:
+            ins -= maxs
+        if outs >= maxs:
+            outs = 0
+        self.w32(s + 0xC + 4 * ins, inp)
+        o = self.i32(s + 0xC + 4 * outs)
+        struct.pack_into("<HH", self.mem, s + 4, (ins + 1) & 0xFFFF, (outs + 1) & 0xFFFF)
+        return o
+
+    def release(self):
+        """~Csis::Clase -> Class::Release: dispara el destructor de clase del módulo (SNDAEMSI_ClassDestructor)."""
+        self.w32(self.destructor_addr, 1)
+
     def p_merge(self, s):
         """updatemerge: 1 si alguna entrada disparó (MERGETRIGSETTINGS: numinputs u8, triggered[] desde +4)."""
         return 1 if any(self.i32(s + 4 + 4 * i) != 0 for i in range(self.u8(s))) else 0
@@ -433,7 +520,8 @@ class AemsModule:
              "updateramp": "p_ramp", "updaterangetrig": "p_rangetrig", "updatedelaytrig": "p_delaytrig",
              "updatestategen": "p_stategen", "updateenvelope": "p_envelope", "updateoscillator": "p_oscillator",
              "updateplayer": "p_player", "updatemerge": "p_merge",
-             "updaterandomshuffle": "p_randomshuffle", "updatedivide": "p_divide", "updaterandom": "p_random"}
+             "updaterandomshuffle": "p_randomshuffle", "updatedivide": "p_divide", "updaterandom": "p_random",
+             "updatemax": "p_max", "updatecounter": "p_counter", "updatedelayline": "p_delayline"}
 
     def tick(self):
         eax = ecx = 0
@@ -454,9 +542,18 @@ class AemsModule:
                 eax = max(eax, ecx)
             elif op[0] == "store":
                 self.w32(op[1], eax)
+            elif op[0] == "setbyte":
+                self.mem[op[1]] = op[2]
             elif op[1] == "UpdateClassData":
                 eax = self.i32(op[2] + 0x14)
-            elif op[1] in ("UpdateClassDestructor", "updatedestroy"):
+            elif op[1] == "UpdateClassDestructor":
+                eax = self.i32(op[2] + 0x10)
+                self.w32(op[2] + 0x10, 0)
+            elif op[1] == "updatedestroy":
+                if self.i32(op[2] + 0xC) != 0:
+                    self.finished = True
+                    for p in self.players.values():
+                        p.playing = -1
                 eax = 0
             else:
                 eax = getattr(self, self.PRIMS[op[1]])(op[2])
@@ -482,7 +579,11 @@ class AemsModule:
 
         f32, i32, s8 = self.f32, self.i32, self.s8
         for op in self.ops:
-            # códigos: 0 load, 1 addm, 2 store, 3 call, 4 subm, 5 imulm, 6 loadc (ECX), 7 min, 8 max
+            # códigos: 0 load, 1 addm, 2 store, 3 call, 4 subm, 5 imulm, 6 loadc (ECX), 7 min, 8 max,
+            # 9 setbyte [byte, valor]
+            if op[0] == "setbyte":
+                prog.append([9, op[1], op[2]])
+                continue
             if op[0] in ("min", "max"):
                 prog.append([7 if op[0] == "min" else 8, 0])
                 continue
@@ -510,7 +611,11 @@ class AemsModule:
                 n.update(N=u8(s), F=f32(s + 4))
             elif t == "randomshuffle":
                 n.update(Off=u16(s), N=u8(s + 2))
-            elif t in ("add", "mux", "merge"):
+            elif t == "delayline":
+                n.update(Off=u16(s), N=u16(s + 2))
+            elif t == "counter":
+                n.update(B=s8(s + 0xC))
+            elif t in ("add", "mux", "merge", "max"):
                 n.update(N=u8(s))
             elif t == "addmax":
                 n.update(N=u8(s), I=i32(s + 4))
@@ -539,7 +644,7 @@ class AemsModule:
             nodes.append(n)
             prog.append([3, len(nodes) - 1])
         return {"Module": self.name, "Source": "tools/aems_sim.py", "TimerPeriodMs": TIMER_PERIOD,
-                "ClassBase": self.class_base() // 4, "Mem": words, "Program": prog, "Nodes": nodes}
+                "Class": self.cls, "DestructorAddr": self.destructor_addr, "ClassBase": self.class_base() // 4, "Mem": words, "Program": prog, "Nodes": nodes}
 
 
 def main():

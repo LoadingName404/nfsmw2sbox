@@ -28,11 +28,12 @@ Proyecto: `nfsmw_handling_addon/nfsmw___bmw_m3_gtr/` (plantilla "Sandbox Game Ad
     `MWBodyMotion`. Efectos: `TireFxData`, `MWParticles`, `MWTireEffects`.
   - Propios del addon: `MWSandboxCar` (asiento, entrada, cámara), `MWSimpleSound`, `MWData` (lee datos
     empaquetados), `MWAddonFiles` (lista de archivos para que el prefab dependa de ellos).
-- **Entrada:** `MWSandboxCar` implementa `IPlayerControllable`; el `ControlSystem` de Sandbox llama a `OnControl` en el
-  host con las teclas del conductor (`ClientInput`: Forward, Backward, Left, Right, Jump = freno de mano, Run = nitro,
-  SlotNext/SlotPrev = cambios, Reload = reiniciar) → `MWVehicle.OverrideControls`. `MWVehicle.ReadLocalInput = false`;
-  sin conductor queda con freno de mano.
-- **Red:** simula el host (`if ( IsProxy ) return;` en `MWVehicle`); los demás reciben la pose por red.
+- **Entrada:** en el cliente del conductor, `MWSandboxCar` lee sus `ClientInput` (Forward, Backward, Left, Right, Jump =
+  freno de mano, Run = nitro, SlotNext/SlotPrev = cambios, Reload = reiniciar) con `LocalDown`/`LocalPressed` →
+  `MWVehicle.OverrideControls`. Bajarse (Use) también, en el cliente del conductor (`TryLeave`, multijugador 02); `OnControl` no se usa.
+  `MWVehicle.ReadLocalInput = false`; sin conductor queda con freno de mano.
+- **Red:** simula el dueño del objeto: el conductor (el host se lo asigna al sentarse) o el host sin conductor. Los demás
+  reciben la pose de s&box y el estado de `MWNetState`.
 - **Cámara:** no existe `ICameraModifier` en `.csx`, pero `MWChaseCamera` implementa `Local.IPlayerEvents` de Sandbox:
   `OnCameraPostSetup` corre al final de la cámara del jugador local y ahí pisa posición, rotación y FOV con los de MW
   (tarea 07). `MWSandboxCar` la enciende solo para quien maneja, apaga la mirada del jugador (`UseLookControls`,
@@ -79,9 +80,10 @@ addon en el editor, prueba en seco, y recién ahí `Publicar = true`.
 - [x] Asiento, entrada del conductor, cámara de MW con la mirada bloqueada
 - [x] Sonido simple (motor por bucles, derrape, viento)
 - [x] Publicación con scripts; probado en el juego real (2026-11-20)
-- [ ] **Red**: en los clientes que no son el host no se simula: el modelo (ruedas, carrocería), marcas, humo y sonido
-      no reciben RPM/deslizamiento/compresión. Falta un componente con `[Sync]` que el host llene y los proxies usen.
-      Sin probar con 2 clientes.
+- [~] **Red** (2026-11-30): el conductor es dueño del auto y lo simula en su cliente (sin demora); el host le pasa la
+      propiedad al sentarse y la recupera al bajarse o si se desconecta. `MWNetState` (`[Sync]`) manda motor, controles,
+      velocidades y ruedas; los demás lo cargan en sus objetos de simulación sin simular (modelo, carrocería, marcas,
+      humo, sonido y efectos funcionan igual). Probado en el editor solo como host; **falta probar con 2 clientes**.
 - [x] FOV de la cámara de MW y no dibujar el auto en paragolpes (tarea 07, 2026-11-20).
 - [ ] Asiento/ojos estimados a ojo; las manos del conductor no van al volante.
 - [x] Frecuencia del paso fijo: Sandbox va a 50 Hz; `MWVehicle` subdivide a 1/60 s como el juego (tarea 14, 2026-11-20).

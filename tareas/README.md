@@ -26,6 +26,7 @@ funciones de `speed.exe` que le sirven.
 | [14_suspension.md](14_suspension.md) | Suspensión: física vs PC y movimiento visual de la carrocería | 04 (`Probe`), 10/11 (`MWCarModel.csx`) |
 | [15_addon_sandbox.md](15_addon_sandbox.md) | El addon: entidad, asiento, red, cámara, publicación | 01, 02, 05, 07 |
 | [16_modelado.md](16_modelado.md) | Errores del modelo: conductor, transparencias, luces, reversa | 10, 11 (`MWCarModel.csx`), 15 (asiento) |
+| [multijugador/](multijugador/README.md) | Tarea 17: multijugador (subtareas 01–06: objetos locales, bajarse, ruedas remotas, simular con conductor, sonido, luces) | 02, 05, 11, 15, 16 |
 
 Descartadas: speedbreaker (s&box es multijugador) y pista de prueba (el usuario tiene su circuito).
 

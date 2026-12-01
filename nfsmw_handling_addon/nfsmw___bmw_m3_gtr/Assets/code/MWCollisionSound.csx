@@ -100,12 +100,26 @@ public sealed class MWCollisionSound : Component
 
 	bool IsLocalDriver => SandboxCar.IsValid() && SandboxCar.IsLocalDriver;
 
+	/// <summary>
+	/// Multijugador 05: MWCarSound se apagó (auto sin conductor). Corta golpes y roce y suelta los estados, para que al
+	/// volver a subirse no quede nada en cola. No es del juego (en MW no hay autos vacíos).
+	/// </summary>
+	public void StopAll()
+	{
+		if ( !_ready ) return;
+		ReleaseScrape();
+		_scrapeName = null;
+		_scrapeSilent = false;
+		foreach ( var s in _slots ) Detach( s );
+	}
+
 	// ------------------------------------------------------------------ eventos (WorldConn / SoundCollision)
 
 	/// <summary>World_OneShotEffect, parte de audio (todos los clientes, por la RPC de MWCollisionFx).</summary>
 	void OnHit( CollisionFxHit h )
 	{
 		if ( !_ready || Fx.Data == null || !Fx.Data.Effects.ContainsKey( h.Effect ) ) return;
+		if ( !CarSound.IsRunning ) return; // multijugador 05: sin conductor el sonido está apagado
 		var e = Fx.Data.Effects[h.Effect];
 		float distance = DistanceToView( h.Position );
 		if ( distance > e.AudioCullDist ) return;

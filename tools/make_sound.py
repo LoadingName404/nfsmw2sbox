@@ -167,19 +167,31 @@ def main():
     roadnoise = export_bank(assets, rn, "roadnoise") if rn else []
 
     surf_loops = {}
+    surf_skid = {}
     ss = v.hash32("simsurface")
     for (c, k) in vault.collections:
         if c == ss:
             r = vault.resolved(c, k)
             if "Aud_Roadnoise_LOOP" in r:
                 surf_loops[names(k)] = struct.unpack("<i", bytes.fromhex(r["Aud_Roadnoise_LOOP"]["hex"]))[0]
+            if "Aud_Skid_Type" in r:
+                val = r["Aud_Skid_Type"]
+                surf_skid[names(k)] = struct.unpack("<i", bytes.fromhex(val["hex"]))[0] if isinstance(val, dict) else int(val)
 
     keep = {k: val for k, val in ea.items() if isinstance(val, (int, float)) and not k.startswith("_")}
     keep["Master_Vol"] = int.from_bytes(bytes.fromhex(ea["Master_Vol"]["hex"]), "little") if isinstance(ea.get("Master_Vol"), dict) else 32767
     out = {"EngineAudio": ea_name, "GinsuAccel": files.get("Filename_GinsuAccel"), "GinsuDecel": files.get("Filename_GinsuDecel"), "Skids": skids, "Params": keep,
            "PhysicsRPM_Map": matrix(ea["PhysicsRPM_Map"]) if isinstance(ea.get("PhysicsRPM_Map"), dict) else None,
            "Shift": shift, "Sweeteners": sweeteners, "Whine": whine, "Turbo": turbo,
-           "Nitrous": nos, "Tranny": tranny, "AemsEngineBank": aems_bank, "AemsEngine": aems_engine, "Wind": wind, "RoadNoise": roadnoise, "SurfaceRoadNoiseLoop": surf_loops}
+           "Nitrous": nos, "Tranny": tranny, "AemsEngineBank": aems_bank, "AemsEngine": aems_engine,
+           "SurfaceSkidType": surf_skid,
+           # bancos de cada módulo AEMS (los usa tools/make_engine_loops.py para exportar los módulos)
+           "Banks": {"Shift": shift.get("BankName", ""), "Sweet": sweet[0] if sweet else "",
+                     "Whine": sweet[1] if len(sweet) > 1 else "",
+                     "Nitrous": (aud.get("AEMS_NOSBanks") or [""])[0], "Wind": (aud.get("AEMS_WNBanks") or [""])[0],
+                     "RoadNoise": aud.get("AEMS_RNBanks") or "", "Skid": (aud.get("AEMS_SkidBanks") or [""])[0],
+                     "Tranny": next((b for b in aud.get("AEMS_MiscBanks", []) if b.upper().startswith("CAR_TRANNY")), "") if ea.get("Tranny") else "",
+                     "Engine": aems_bank}, "Wind": wind, "RoadNoise": roadnoise, "SurfaceRoadNoiseLoop": surf_loops}
 
     dst = os.path.join(assets, "data", "sound", "engine_%s.json" % car)
     os.makedirs(os.path.dirname(dst), exist_ok=True)

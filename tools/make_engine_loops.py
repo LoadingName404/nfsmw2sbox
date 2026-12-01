@@ -17,7 +17,7 @@ Salida (Assets del addon):
   mw_addon/engine/{accel,decel}_<rpm>.wav         bucles GINSU
   mw_addon/sound/<tipo>/<nombre>.wav               muestras de los CARSFX
   mw_addon/sound/sound_<auto>.json                 engine_<auto>.json con las rutas nuevas + "Ginsu" (bucles)
-  mw_addon/sound/aems_car_tranny.json, aems_engine_<auto>.json   módulos AEMS (tools/aems_sim.py)
+  mw_addon/sound/aems_modules_<auto>.json         módulos AEMS de cada sonido (tools/aems_sim.py)
   mw_addon/sound/mixmap.json                       mezclador: palabras de mixmap_mapoutput.json (tools/mixmap.py),
                                                    g_REVERBFXMODULES (reverbfx.json) y bASinTable (basin_table.json)
 
@@ -274,17 +274,16 @@ def main():
 
     if d.get("Shift"):
         d["Shift"]["Bank"] = conv_list(d["Shift"].get("Bank"), "shifting")
-    # SWTN: CARSFX_Shift solo pide las muestras 0 (soltar) y 1 (enganchar)
-    d["Sweeteners"] = conv_list(d.get("Sweeteners"), "sweeteners", {0, 1})
+    # bancos completos: cada módulo AEMS elige la muestra (tools/aems_sim.py)
+    d["Sweeteners"] = conv_list(d.get("Sweeteners"), "sweeteners")
     d["Whine"] = conv_list(d.get("Whine"), "sweeteners")
     # CAR_TRANNY: el módulo mezcla las dos muestras según la velocidad (tools/aems_sim.py)
     d["Tranny"] = conv_list(d.get("Tranny"), "tranny")
     # capa AEMS del motor (todas las muestras: el módulo Csis::CAR elige cuál suena)
     d["AemsEngine"] = conv_list(d.get("AemsEngine"), "engine_aems")
-    # ROADNOISE_00_MB: 0..6 = loops FXROADNOISE_LOOP; 7..14 = transiciones de superficie (no portadas)
-    d["RoadNoise"] = conv_list(d.get("RoadNoise"), "roadnoise", set(range(7)))
-    # Nitrous_00 entero; de Nitrous_01 solo la purga (muestra 1)
-    d["Nitrous"] = [conv_list(b, "nos", None if i == 0 else {1}) for i, b in enumerate(d.get("Nitrous") or [])]
+    d["RoadNoise"] = conv_list(d.get("RoadNoise"), "roadnoise")
+    # CARSFX_Nitrous::SetupLoadData carga un solo banco (de serie Nitrous_00: FX_NITROUS y FX_PURGE)
+    d["Nitrous"] = [conv_list(b, "nos") if i == 0 else [] for i, b in enumerate(d.get("Nitrous") or [])]
     d["Wind"] = [conv_list(b, "wind") for b in d.get("Wind") or []]
     if d.get("Turbo") and d["Turbo"].get("Bank"):
         d["Turbo"]["Bank"] = conv_list(d["Turbo"]["Bank"], "turbo")
@@ -293,6 +292,15 @@ def main():
 
     # mezclador dinámico (mapa de circuito / libre, como MWMixer)
     snd = os.path.join(SRC_ASSETS, "data", "sound")
+    if not os.path.exists(os.path.join(snd, "mixmap_mapoutput.json")):
+        print("  sin mixmap_mapoutput.json en el origen (tools/mixmap.py): se deja mw_addon/sound/mixmap.json como está")
+        snd = None
+    if snd:
+        write_mixmap(snd)
+    write_modules_and_data(d, car)
+
+
+def write_mixmap(snd):
     with open(os.path.join(snd, "mixmap_mapoutput.json"), encoding="utf-8") as f:
         mm = json.load(f)
     with open(os.path.join(snd, "reverbfx.json"), encoding="utf-8") as f:
@@ -305,17 +313,29 @@ def main():
     with open(os.path.join(DST_SOUND, "mixmap.json"), "w", encoding="utf-8") as f:
         json.dump(mix, f, separators=(",", ":"))
 
-    # módulos AEMS (código x86 de los .abk) para MWAems.csx: CAR_TRANNY y el Csis::CAR del motor
+
+def write_modules_and_data(d, car):
+    # módulos AEMS (código x86 de los .abk) para MWAems.csx, todos en un JSON: papel -> (banco, clase Csis)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I no agrega la carpeta del script
     import aems_sim
-    mods = [("CAR_TRANNY", "aems_car_tranny.json")]
-    if d.get("AemsEngineBank"):
-        mods.append((os.path.splitext(d["AemsEngineBank"])[0], f"aems_engine_{car}.json"))
-    for mod, fn in mods:
-        md = aems_sim.AemsModule(mod).export()
-        with open(os.path.join(DST_SOUND, fn), "w", encoding="utf-8") as f:
-            json.dump(md, f, separators=(",", ":"))
-        print(f"  módulo {mod}: {len(md['Program'])} operaciones, {len(md['Nodes'])} nodos -> {fn}")
+    banks = d.get("Banks") or {}
+    roles = [("Engine", "Engine", "CAR"), ("Tranny", "Tranny", "CAR_TRANNY"), ("Shift", "Shift", "FX_SHIFTING_01"),
+             ("Sweet", "Sweet", "CAR_SWTN"), ("Whine", "Whine", "CAR_WHINE"), ("Nitrous", "Nitrous", "FX_NITROUS"),
+             ("Purge", "Nitrous", "FX_PURGE"), ("Wind", "Wind", "FX_WIND"), ("RoadNoise", "RoadNoise", "FX_ROADNOISE"),
+             ("Skid", "Skid", "FX_SKID")]
+    modules = {}
+    for role, bank_key, cls in roles:
+        bank = banks.get(bank_key)
+        if not bank:
+            continue
+        md = aems_sim.AemsModule(os.path.splitext(bank)[0], cls=cls).export()
+        modules[role] = md
+        print(f"  módulo {role}: {bank} {cls}, {len(md['Program'])} operaciones, {len(md['Nodes'])} nodos")
+    for old in ("aems_car_tranny.json", f"aems_engine_{car}.json"):  # formato anterior (un archivo por módulo)
+        if os.path.exists(os.path.join(DST_SOUND, old)):
+            os.remove(os.path.join(DST_SOUND, old))
+    with open(os.path.join(DST_SOUND, f"aems_modules_{car}.json"), "w", encoding="utf-8") as f:
+        json.dump({"Modules": modules}, f, separators=(",", ":"))
 
     out = os.path.join(DST_SOUND, f"sound_{car}.json")
     with open(out, "w", encoding="utf-8") as f:

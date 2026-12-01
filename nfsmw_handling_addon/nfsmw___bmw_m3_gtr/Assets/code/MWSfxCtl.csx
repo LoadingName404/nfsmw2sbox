@@ -461,6 +461,12 @@ public sealed class SfxEngine
 	/// <summary>Valor de EAXCar::SetFinalAudioRPM (0..1): la aguja del tacómetro en el juego.</summary>
 	public float FinalAudioRPM { get; private set; }
 
+	/// <summary>
+	/// Estado de un auto de IA (eMM_AIRACECAR, multijugador 07): sin embrague (ShouldTurnOnClutch solo en
+	/// CONTEXT_PLAYER, PC 004bc420) y sin corte de inyección (UpdateRedlining sale si el estado es eMM_AIRACECAR, PC 004bc6a0).
+	/// </summary>
+	public bool IsAI;
+
 	/// <summary>EAXCar::GetCurGear (para la tabla de torque al enganchar).</summary>
 	public int CurGearForShift => _phys.CurGear;
 
@@ -491,7 +497,7 @@ public sealed class SfxEngine
 
 	public void UpdateParams( float t )
 	{
-		ClutchStateOn = EngRPM <= CLUTCH_MODEL_RPM_THRESHOLD; // ShouldTurnOnClutch (jugador local, sin AccelTrans)
+		ClutchStateOn = !IsAI && EngRPM <= CLUTCH_MODEL_RPM_THRESHOLD; // ShouldTurnOnClutch (jugador local, sin AccelTrans)
 		UpdateEngineLFO_FX( t );
 		UpdateCompression( t );
 		UpdateRPM( t );
@@ -515,6 +521,7 @@ public sealed class SfxEngine
 	void UpdateRedlining( float t )
 	{
 		WasRedlining = IsRedlining;
+		if ( IsAI ) return;
 		if ( !IsRedlining )
 		{
 			if ( !_shift.IsActive && EngRPM > REDLINING_RPM )

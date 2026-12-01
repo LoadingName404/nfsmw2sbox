@@ -14,6 +14,10 @@ using System.Collections.Generic;
 public sealed class AemsModuleData
 {
 	public string Module { get; set; }
+	/// <summary>Clase Csis del módulo (FX_SKID, CAR_SWTN...).</summary>
+	public string Class { get; set; }
+	/// <summary>Byte de ClassDestructorSettings.triggered (-1 si el módulo no tiene destructor de clase).</summary>
+	public int DestructorAddr { get; set; } = -1;
 	public float TimerPeriodMs { get; set; }
 	public int ClassBase { get; set; }
 	public List<int> Mem { get; set; }
@@ -47,19 +51,34 @@ public sealed class AemsNode
 	public int Playing = -1;
 	public bool Paused;
 	public SndVoice Voice;
+
+	/// <summary>Copia del estado para una instancia nueva (cada `new Csis::Clase` arranca con los datos del módulo).</summary>
+	public AemsNode Copy()
+	{
+		return new AemsNode { Type = Type, Addr = Addr, N = N, I = I, Off = Off, B = B, B2 = B2, F = F, F2 = F2, F3 = F3, F4 = F4,
+			Min = Min, Max = Max, Ints = Ints, Floats = Floats, Samples = Samples };
+	}
 }
 
 public sealed class AemsRuntime
 {
 	const int K_CLASSDATA = 1, K_TABLE = 2, K_SCALE2 = 3, K_SCALE = 4, K_ADD = 5, K_ADDMAX = 6, K_SUBTRACTMIN = 7,
 		K_MUX = 8, K_RAMP = 9, K_RANGETRIG = 10, K_DELAYTRIG = 11, K_STATEGEN = 12, K_ENVELOPE = 13, K_OSCILLATOR = 14,
-		K_PLAYER = 15, K_RANDOMSHUFFLE = 16, K_MERGE = 17, K_DIVIDE = 18, K_RANDOM = 19;
+		K_PLAYER = 15, K_RANDOMSHUFFLE = 16, K_MERGE = 17, K_DIVIDE = 18, K_RANDOM = 19, K_CLASSDESTRUCTOR = 20,
+		K_DESTROY = 21, K_MAX = 22, K_COUNTER = 23, K_DELAYLINE = 24;
 
 	AemsModuleData _d;
 	int[] _mem;
 	int[] _op;
 	int[] _arg;
+	int[] _arg2;
 	List<AemsNode> _nodes;
+	MWCarSound _car;
+
+	/// <summary>
+	/// La instancia se destruyó (updatedestroy): el juego la ve con GetRefCount() &lt; 2 y la borra. Sus voces ya pararon.
+	/// </summary>
+	public bool Finished { get; private set; }
 	float _period;
 	float _acc;
 	List<SndSample> _bank;
@@ -71,6 +90,7 @@ public sealed class AemsRuntime
 	public AemsRuntime( AemsModuleData d, List<SndSample> bank, MWCarSound car )
 	{
 		Setup( d, bank );
+		_car = car;
 		foreach ( var p in Players ) car.AddVoice( p.Voice );
 	}
 
@@ -88,8 +108,15 @@ public sealed class AemsRuntime
 		_period = d.TimerPeriodMs > 0f ? d.TimerPeriodMs : 20f;
 		_op = new int[d.Program.Count];
 		_arg = new int[d.Program.Count];
-		for ( int i = 0; i < d.Program.Count; i++ ) { _op[i] = d.Program[i][0]; _arg[i] = d.Program[i][1]; }
-		_nodes = d.Nodes;
+		_arg2 = new int[d.Program.Count];
+		for ( int i = 0; i < d.Program.Count; i++ )
+		{
+			_op[i] = d.Program[i][0];
+			_arg[i] = d.Program[i][1];
+			if ( d.Program[i].Count > 2 ) _arg2[i] = d.Program[i][2];
+		}
+		_nodes = new List<AemsNode>();
+		foreach ( var src in d.Nodes ) _nodes.Add( src.Copy() );
 		foreach ( var n in _nodes )
 		{
 			n.Kind = KindOf( n.Type );
@@ -122,17 +149,46 @@ public sealed class AemsRuntime
 		if ( t == "merge" ) return K_MERGE;
 		if ( t == "divide" ) return K_DIVIDE;
 		if ( t == "random" ) return K_RANDOM;
-		return 0; // classdestructor, destroy: devuelven 0
+		if ( t == "classdestructor" ) return K_CLASSDESTRUCTOR;
+		if ( t == "destroy" ) return K_DESTROY;
+		if ( t == "max" ) return K_MAX;
+		if ( t == "counter" ) return K_COUNTER;
+		if ( t == "delayline" ) return K_DELAYLINE;
+		return 0;
 	}
 
 	/// <summary>Valor i de los datos de la clase Csis (CAR_TRANNY: car_class, Magnitude, VOL, AZIMUTH, ...).</summary>
 	public void SetClass( int i, int v ) { _mem[_d.ClassBase + i] = v; }
 
+	/// <summary>
+	/// ~Csis::Clase → Class::Release: dispara el destructor de clase del módulo (el grafo suele soltar la muestra y
+	/// llamar a updatedestroy). Sin destructor la instancia se destruye ya.
+	/// </summary>
+	public void Release()
+	{
+		if ( Finished ) return;
+		if ( _d.DestructorAddr >= 0 ) W( _d.DestructorAddr, 1 );
+		else Destroy();
+	}
+
+	/// <summary>SNDAEMSI_updatedestroy: para los reproductores y saca la instancia.</summary>
+	void Destroy()
+	{
+		Finished = true;
+		foreach ( var p in Players )
+		{
+			p.Voice.Stop();
+			p.Playing = -1;
+			if ( _car != null ) _car.RemoveVoice( p.Voice );
+		}
+	}
+
 	/// <summary>Avanza el temporizador de AEMS: un paso del grafo cada TimerPeriodMs.</summary>
 	public void Update( float dt )
 	{
+		if ( Finished ) return;
 		_acc = MathF.Min( _acc + dt * 1000f, _period * 10f );
-		while ( _acc >= _period )
+		while ( _acc >= _period && !Finished )
 		{
 			_acc -= _period;
 			Tick();
@@ -147,7 +203,8 @@ public sealed class AemsRuntime
 
 	public void Tick()
 	{
-		// códigos de tools/aems_sim.py: 0 load, 1 add, 2 store, 3 llamada, 4 sub, 5 imul, 6 mov ecx, 7 mín, 8 máx
+		// códigos de tools/aems_sim.py: 0 load, 1 add, 2 store, 3 llamada, 4 sub, 5 imul, 6 mov ecx, 7 mín, 8 máx,
+		// 9 mov byte [esi+d], imm
 		int eax = 0, ecx = 0;
 		for ( int i = 0; i < _op.Length; i++ )
 		{
@@ -161,6 +218,8 @@ public sealed class AemsRuntime
 			else if ( op == 6 ) ecx = _mem[_arg[i]];
 			else if ( op == 7 ) { if ( ecx < eax ) eax = ecx; }
 			else if ( op == 8 ) { if ( ecx > eax ) eax = ecx; }
+			else if ( op == 9 ) SetU8( _arg[i], _arg2[i] );
+			if ( Finished ) return;
 		}
 		foreach ( var p in Players ) ApplyPlayer( p );
 	}
@@ -170,6 +229,26 @@ public sealed class AemsRuntime
 		int s = n.Addr;
 		int k = n.Kind;
 		if ( k == K_CLASSDATA ) return M( s + 0x14 );
+		if ( k == K_CLASSDESTRUCTOR )
+		{
+			// SNDAEMSI_UpdateClassDestructor: devuelve triggered y lo borra
+			int v = M( s + 0x10 );
+			W( s + 0x10, 0 );
+			return v;
+		}
+		if ( k == K_DESTROY )
+		{
+			if ( M( s + 0xC ) != 0 ) Destroy();
+			return 0;
+		}
+		if ( k == K_MAX )
+		{
+			int o = M( s + 4 );
+			for ( int j = 1; j < n.N; j++ ) { int v = M( s + 4 + 4 * j ); if ( v > o ) o = v; }
+			return o;
+		}
+		if ( k == K_COUNTER ) return Counter( n, s );
+		if ( k == K_DELAYLINE ) return DelayLine( n, s );
 		if ( k == K_TABLE ) return Table( n, s );
 		if ( k == K_SCALE2 ) return Ftoi( (float)M( s + 4 ) * (float)M( s + 8 ) * n.F );
 		if ( k == K_SCALE )
@@ -346,6 +425,47 @@ public sealed class AemsRuntime
 		SetU16( s + 8, idx );
 		SetU8( s + 3, avoid );
 		W( s + 0xC, o );
+		return o;
+	}
+
+	/// <summary>SNDAEMSI_updatecounter (min, max, value en memoria; B = direction; triggered +0x10, override +0x14).</summary>
+	int Counter( AemsNode n, int s )
+	{
+		int mn = M( s ), mx = M( s + 4 ), ov = M( s + 0x14 );
+		if ( ov >= mn && ov <= mx ) return ov;
+		int v = M( s + 8 );
+		if ( M( s + 0x10 ) > 0 )
+		{
+			v += n.B;
+			if ( v > mx ) v = mn;
+			else if ( v < mn ) v = mx;
+			W( s + 8, v );
+		}
+		return v;
+	}
+
+	/// <summary>
+	/// SNDAEMSI_updatedelayline: Off = inputoffset, N = maxslots; inputslot/outputslot (u16 en +4/+6), prevdelaytime (+8)
+	/// y la línea (desde +0xC) en la memoria; entradas (valor, tiempo en ms) en +Off.
+	/// </summary>
+	int DelayLine( AemsNode n, int s )
+	{
+		int ins = U16( s + 4 ), outs = U16( s + 6 );
+		int dt = M( s + n.Off + 4 );
+		if ( dt != M( s + 8 ) )
+		{
+			W( s + 8, dt );
+			if ( dt < 0 ) { dt = 0; W( s + n.Off + 4, 0 ); }
+			int k = (int)(dt / _period + 0.5f);
+			if ( k >= n.N ) k = n.N - 1;
+			ins = outs + k;
+		}
+		if ( ins >= n.N ) ins -= n.N;
+		if ( outs >= n.N ) outs = 0;
+		W( s + 0xC + 4 * ins, M( s + n.Off ) );
+		int o = M( s + 0xC + 4 * outs );
+		SetU16( s + 4, ins + 1 );
+		SetU16( s + 6, outs + 1 );
 		return o;
 	}
 

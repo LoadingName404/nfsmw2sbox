@@ -51,7 +51,17 @@ public sealed class MWResetCar : Component
 
 	protected override void OnFixedUpdate()
 	{
-		if ( IsProxy || Vehicle == null || Vehicle.Suspension == null ) return;
+		if ( Vehicle == null || Vehicle.Suspension == null ) return;
+		// multijugador 04: sin conductor no hay reinicio; las migas viejas se borran (en todos los clientes: el que se
+		// suba no debe volver a donde lo dejó otro, ni a donde estaba antes de que lo empujaran)
+		if ( !Vehicle.HasDriver )
+		{
+			_cookies.Clear();
+			FlippedOver = 0f;
+			_taskTime = 0f;
+			return;
+		}
+		if ( IsProxy ) return;
 		float dt = Time.Delta;
 		_simTime += dt;
 		if ( _invulnerable > 0f ) _invulnerable = MathF.Max( _invulnerable - dt, 0f );

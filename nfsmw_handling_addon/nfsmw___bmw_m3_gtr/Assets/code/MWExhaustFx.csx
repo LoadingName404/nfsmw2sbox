@@ -17,7 +17,7 @@ using System.Collections.Generic;
 /// La matriz del emisor es la del marcador × la matriz de render del auto (el pivote de la carrocería de
 /// MWCarModel, que ya lleva el balanceo de MWBodyMotion). Partículas: MWParticleRenderer (EmitterSystem).
 ///
-/// Red: el host (dueño de la simulación) copia nitro y cambio a propiedades [Sync]; todos los clientes dibujan.
+/// Red (multijugador 06): cada cliente lee nitro y cambio del motor (en los demás lo carga MWNetState) y dibuja.
 /// </summary>
 [Title( "MW Exhaust FX" )]
 [Category( "NFSMW" )]
@@ -31,10 +31,10 @@ public sealed class MWExhaustFx : Component
 	[Property] public string ModelFile { get; set; } = "mw/cars/bmwm3gtre46/bmwm3gtre46.json";
 	[Property] public ScriptResource ModelData { get; set; }
 
-	/// <summary>Pkt_Car_Service.mNos (lo escribe el host).</summary>
-	[Sync] public bool NetNos { get; set; }
-	/// <summary>CF_BLOWOFF && mShifting != 0 (lo escribe el host).</summary>
-	[Sync] public bool NetBlowoff { get; set; }
+	/// <summary>Pkt_Car_Service.mNos.</summary>
+	public bool NosOn { get; private set; }
+	/// <summary>CF_BLOWOFF && mShifting != 0.</summary>
+	public bool BlowoffOn { get; private set; }
 
 	CarFxData _data;
 	MWBodyMotion _motion;
@@ -121,11 +121,13 @@ public sealed class MWExhaustFx : Component
 	{
 		if ( _data is null ) return;
 
-		// ---- host: Pkt_Car_Service.mNos y CF_BLOWOFF && mShifting != 0
-		if ( !IsProxy && Vehicle != null && Vehicle.Engine != null )
+		// ---- Pkt_Car_Service.mNos y CF_BLOWOFF && mShifting != 0, en cada cliente. Multijugador 06: el nitro y la
+		// marcha llegan a los demás por MWNetState.ApplyTo (NosOn, Gear) y MWBodyMotion saca mShifting del cambio de
+		// marcha en cada cliente: no hacen falta [Sync] propios.
+		if ( Vehicle != null && Vehicle.Engine != null )
 		{
-			NetNos = Vehicle.Engine.IsNOSEngaged;
-			NetBlowoff = _data.Car != null && _data.Car.Blowoff && _motion != null && _motion.Shifting != 0f;
+			NosOn = Vehicle.Engine.IsNOSEngaged;
+			BlowoffOn = _data.Car != null && _data.Car.Blowoff && _motion != null && _motion.Shifting != 0f;
 		}
 
 		float dt = Time.Delta;
@@ -149,7 +151,7 @@ public sealed class MWExhaustFx : Component
 		}
 
 		var pivot = CarModel != null ? CarModel.BodyPivot : null;
-		bool on = visible && pivot != null && (NetNos || NetBlowoff);
+		bool on = visible && pivot != null && (NosOn || BlowoffOn);
 		Emitting = on && _pipes.Count > 0;
 
 		if ( on )

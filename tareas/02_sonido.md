@@ -86,6 +86,10 @@ No reescribir `Ginsu.cs` ni `MWResampler.cs` salvo bugs.
   desde tablas del exe. Módulos AEMS (código x86 dentro de cada .abk): `tools/aems_sim.py` los decodifica y emula, y `MWAems.csx`
   los corre en el addon. Hecho CAR_TRANNY; faltan FX_WIND, FX_SKID, FX_NITROUS, FX_TURBO_01, CAR_WHINE, CAR_SWTN,
   FX_SHIFTING_01. Hechos: CAR_TRANNY y la capa AEMS del motor.
+- [~] Resto de módulos AEMS (2026-11-30) — FX_SHIFTING_01, CAR_SWTN, CAR_WHINE, FX_NITROUS, FX_PURGE, FX_WIND,
+  FX_ROADNOISE y FX_SKID corren el módulo real (`aems_modules_<auto>.json`, `MWCarSound.NewModule`). Emulados en
+  Python; **falta compilar y probar en el editor** (estaba cerrado) y que el usuario lo escuche. Turbo sin portar (el M3
+  no tiene).
 - [x] Addon .csx (2026-11-20) — `MWCarSound` + `MWSfxCtl`/`MWSndUtil`/`MWMixShape`/`MWMixMap`/`MWMixer`/`MWCarSfx` (.csx);
   probado en Play por script (valores de controladores, mezclador, cambios, nitro, derrape). Falta que el usuario lo
   escuche manejando y lo compare con el juego; WAV del motor del addon en `previews/sonido/addon_motor_*.wav`.

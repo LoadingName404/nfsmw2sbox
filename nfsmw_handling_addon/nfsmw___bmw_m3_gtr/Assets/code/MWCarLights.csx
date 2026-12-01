@@ -17,7 +17,8 @@ using System.Collections.Generic;
 ///   |v| > 0,2 m/s, dibuja las luces de freno (renderFlareFlags 2) en FlareDiv puntos entre ellas: la estela.
 ///
 /// Dibujo: un ParticleEffect por textura (sprites que miran a la cámara, aditivos), recreados cada cuadro.
-/// Red: el host copia freno, reversa y nitro a [Sync]; cada cliente dibuja con su cámara.
+/// Red (multijugador 06): cada cliente lee freno, reversa y nitro del motor (en los demás lo carga MWNetState) y dibuja
+/// con su cámara.
 /// </summary>
 [Title( "MW Car Lights" )]
 [Category( "NFSMW" )]
@@ -32,12 +33,12 @@ public sealed class MWCarLights : Component
 	[Property] public string ModelFile { get; set; } = "mw/cars/bmwm3gtre46/bmwm3gtre46.json";
 	[Property] public ScriptResource ModelData { get; set; }
 
-	/// <summary>Luces de freno encendidas (IsGlareOn(LIGHT_BRAKELIGHTS)); lo escribe el host.</summary>
-	[Sync] public bool NetBrake { get; set; }
-	/// <summary>Luces de reversa (LIGHT_REVERSE); lo escribe el host.</summary>
-	[Sync] public bool NetReverse { get; set; }
-	/// <summary>CarRenderInfo::NOSstate (Pkt_Car_Service.mNos); lo escribe el host.</summary>
-	[Sync] public bool NetNos { get; set; }
+	/// <summary>Luces de freno encendidas (IsGlareOn(LIGHT_BRAKELIGHTS)). La lee MWCarModel (textura de freno).</summary>
+	public bool BrakeOn { get; private set; }
+	/// <summary>Luces de reversa (LIGHT_REVERSE).</summary>
+	public bool ReverseOn { get; private set; }
+	/// <summary>CarRenderInfo::NOSstate (Pkt_Car_Service.mNos).</summary>
+	public bool NosOn { get; private set; }
 
 	// VehicleFX::ID
 	const int LIGHT_LHEAD = 1, LIGHT_RHEAD = 2, LIGHT_LBRAKE = 8, LIGHT_RBRAKE = 16, LIGHT_CBRAKE = 32;
@@ -136,19 +137,21 @@ public sealed class MWCarLights : Component
 	{
 		if ( _lf is null || _batches is null ) return;
 
-		// ---- host: PVehicle::OnTaskFX
-		if ( !IsProxy && Vehicle != null && Vehicle.Engine != null )
+		// ---- PVehicle::OnTaskFX, en cada cliente. Multijugador 06: el motor y los controles los tiene el dueño por la
+		// simulación y los demás por MWNetState.ApplyTo / ApplyParked (Brake, Gear, NosOn), así que no hacen falta
+		// [Sync] propios: un solo lugar con el estado de red.
+		if ( Vehicle != null && Vehicle.Engine != null )
 		{
 			var engine = Vehicle.Engine;
 			bool braking = engine.Controls != null && engine.Controls.Brake > 0f;
 			// APROXIMACIÓN: en Sandbox todo auto es de un jugador (ISimable::IsPlayer): luces de freno en el acto.
 			// El retardo de 0,5 s de los autos sin jugador queda en _brakeTime por si hace falta.
 			_brakeTime = braking ? _brakeTime + Time.Delta : 0f;
-			NetBrake = braking;
-			NetReverse = engine.CurrentGear == Gear.Reverse;
-			NetNos = engine.IsNOSEngaged;
+			BrakeOn = braking;
+			ReverseOn = engine.CurrentGear == Gear.Reverse;
+			NosOn = engine.IsNOSEngaged;
 		}
-		_lights = LIGHT_HEADLIGHTS | (NetBrake ? LIGHT_BRAKELIGHTS : 0) | (NetReverse ? LIGHT_REVERSE : 0);
+		_lights = LIGHT_HEADLIGHTS | (BrakeOn ? LIGHT_BRAKELIGHTS : 0) | (ReverseOn ? LIGHT_REVERSE : 0);
 
 		foreach ( var b in _batches ) b.Begin();
 		FlaresDrawn = 0;
@@ -184,7 +187,7 @@ public sealed class MWCarLights : Component
 
 		// APROXIMACIÓN (igual que el juego): la estela cubre los 2 últimos cuadros de render, así que su largo depende
 		// de los cuadros por segundo.
-		if ( _lf.StreakMinSpeed < speed && NetNos )
+		if ( _lf.StreakMinSpeed < speed && NosOn )
 		{
 			int div = _lf.FlareDiv;
 			for ( int i = 3; i > 0; --i )
@@ -367,6 +370,9 @@ public sealed class FlareBatch
 		GameObject = scene.CreateObject();
 		GameObject.Name = "fx_" + name;
 		GameObject.Flags |= GameObjectFlags.NotSaved;
+		// multijugador 01: objeto visual local de cada cliente (no viaja en la red ni lo borra una actualización de red)
+		GameObject.Flags |= GameObjectFlags.NotNetworked;
+		GameObject.NetworkMode = NetworkMode.Never;
 
 		_effect = GameObject.Components.Create<ParticleEffect>();
 		_effect.MaxParticles = 512;

@@ -30,8 +30,7 @@ DATA = [
     ("MWCarModel", "MeshData", f"mw_addon/{CAR}.mwm.json"),
     ("MWCarSound", "SoundData", f"mw_addon/sound/sound_{CAR}.json"),
     ("MWCarSound", "MixMapData", "mw_addon/sound/mixmap.json"),
-    ("MWCarSound", "TrannyModuleData", "mw_addon/sound/aems_car_tranny.json"),
-    ("MWCarSound", "AemsEngineModuleData", f"mw_addon/sound/aems_engine_{CAR}.json"),
+    ("MWCarSound", "AemsModulesData", f"mw_addon/sound/aems_modules_{CAR}.json"),
     ("MWChaseCamera", "CameraData", f"data/camera/camera_{CAR}.json"),
     ("MWHud", "HudData", "data/hud/hud_singlerace.json"),
     # tarea 11: flares de luces y llamas del escape (marcadores del modelo + carfx de make_fx.py)

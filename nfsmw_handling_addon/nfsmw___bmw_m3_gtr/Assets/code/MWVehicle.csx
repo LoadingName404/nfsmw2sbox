@@ -59,6 +59,25 @@ public sealed class MWVehicle : Component
 	/// resincroniza desde la pose de s&amp;box. No es del juego (en MW no hay physgun).
 	/// </summary>
 	public bool PhysgunHeld { get; set; }
+	/// <summary>Depuración (multijugador 03): el dueño hace como un cliente que mira el auto de otro (no simula y
+	/// aplica MWNetState). Sirve para ver desde el editor, que es el host, el camino de los proxies.</summary>
+	public bool DebugAsProxy { get; set; }
+
+	/// <summary>
+	/// Hay alguien al volante (multijugador 04). Lo pone MWSandboxCar en todos los clientes según el asiento; sin
+	/// MWSandboxCar (juego de pruebas) queda en true. Sin conductor el auto es un objeto físico normal de s&amp;box
+	/// (<see cref="Parked"/>): no corre la simulación de MW, ni la detección de choques, ni MWNetState.Capture.
+	/// No es del juego (en MW no hay autos vacíos que se puedan empujar).
+	/// </summary>
+	public bool HasDriver { get; set; } = true;
+	/// <summary>Sin conductor: el Rigidbody está en modo s&amp;box (gravedad y amortiguación del prefab).</summary>
+	public bool IsParked => _parked;
+	/// <summary>
+	/// Al bajarse con el auto casi quieto (&lt; 1 m/s), segundos que queda inmóvil (Rigidbody.MotionEnabled apagado). El
+	/// jugador de Sandbox sale desde dentro de la caja del auto (el asiento queda bajo el piso, ver MWSandboxCar) y lo
+	/// empujaba al separarse: el auto se mecía hasta ~15°. APROXIMACIÓN: no es del juego.
+	/// </summary>
+	[Property] public float ExitHoldSeconds { get; set; } = 0.5f;
 
 	/// <summary>Velocidad en km/h (para HUD).</summary>
 	public float SpeedKph => Context is null ? 0f : U.MPS2KPH( Context.Speed );
@@ -87,11 +106,32 @@ public sealed class MWVehicle : Component
 	/// <summary>Distancia (pulgadas) entre la pose pedida al Rigidbody y la que quedó, en el último paso (depuración).</summary>
 	public float PoseError { get; private set; }
 	Vector3 _expectedPos;
+	MWNetState _net;
+	bool _wasProxy;
+	bool _takeNetVelocity;
 	Rotation _expectedRot;
+
+	// multijugador 04: auto sin conductor
+	bool _parked;
+	bool _parkedOwner;         // en el último paso estacionado este cliente era el dueño
+	bool _rbParkedMode;        // el Rigidbody está en modo s&box
+	bool _sboxGravity;         // valores del Rigidbody en el prefab (los de s&box)
+	float _sboxLinearDamping;
+	float _sboxAngularDamping;
+	bool _wasDriven;           // tuvo conductor desde la última vez que se estacionó (para la espera al bajarse)
+	float _exitHold;           // segundos que el auto vacío queda inmóvil mientras sale el jugador
+	bool _resumeFromSbox;      // al volver a simular: reiniciar motor y suspensión desde la pose y velocidad estimada
+	// velocidad estimada mientras no se simula aquí (ejes MW): del Rigidbody si es dueño, si no de la pose recibida
+	Vector3 _estLinVel;
+	Vector3 _estAngVel;
+	bool _hasEstPose;
+	Vector3 _estPos;
+	Rotation _estRot;
 
 	protected override void OnStart()
 	{
 		Spec = CarSpec.Load( CarData, CarFile );
+		_net = Components.Get<MWNetState>();
 
 		Context = new VehicleContext { AutomaticShift = AutomaticShift, StabilityControl = StabilityControl };
 		Body = new MWBody { Gravity = Spec.Gravity };
@@ -116,6 +156,9 @@ public sealed class MWVehicle : Component
 		_collider.Center = Vector3.Zero;
 
 		_rb = Components.GetOrCreate<Rigidbody>();
+		_sboxGravity = _rb.Gravity;
+		_sboxLinearDamping = _rb.LinearDamping;
+		_sboxAngularDamping = _rb.AngularDamping;
 		_rb.Gravity = false;
 		_rb.LinearDamping = 0f;
 		_rb.AngularDamping = 0f;
@@ -143,8 +186,29 @@ public sealed class MWVehicle : Component
 	protected override void OnFixedUpdate()
 	{
 		if ( Spec is null || !_rb.IsValid() ) return;
-		// en red simula solo quien tiene la autoridad del objeto (en Sandbox, el host); los demás reciben la pose
-		if ( IsProxy ) return;
+		// Multijugador 04: sin conductor no hay simulación de MW (ni choques, ni reinicio, ni estado de red)
+		if ( !HasDriver ) { Parked( Time.Delta ); return; }
+		if ( _parked ) LeaveParked();
+		_wasDriven = true;
+		// Red (tarea 15): simula solo el dueño del objeto (quien maneja; sin conductor, el host). Los demás reciben la
+		// pose de s&box y el estado de MWNetState, que se carga en los objetos de simulación sin simular.
+		if ( IsProxy || DebugAsProxy )
+		{
+			_wasProxy = true;
+			TrackPoseVelocity( Time.Delta );
+			if ( _net.IsValid() ) _net.ApplyTo( this, Time.Delta );
+			return;
+		}
+		_hasEstPose = false;
+		if ( _wasProxy )
+		{
+			// recién recibió la propiedad (alguien se subió): arranca desde la pose de s&box y la velocidad estimada de la
+			// pose recibida mientras era proxy (el Rigidbody de un proxy no la tiene, y MWNetState trae la del auto vacío)
+			_wasProxy = false;
+			_synced = false;
+			_takeNetVelocity = true;
+			if ( _net.IsValid() ) _net.ResetSmoothing();
+		}
 		if ( PhysgunHeld ) { _synced = false; _hasLastSetVel = false; return; }
 
 		float dT = Time.Delta;
@@ -153,7 +217,17 @@ public sealed class MWVehicle : Component
 		// queda inclinado como frenó). La simulación de MW corre siempre: se mantiene despierto (tarea 14).
 		if ( _rb.Sleeping ) _rb.Sleeping = false;
 
-		if ( !_synced ) SyncFromSbox();
+		if ( !_synced )
+		{
+			SyncFromSbox();
+			if ( _takeNetVelocity )
+			{
+				Body.LinearVel = _prevLinearVel = _estLinVel;
+				Body.AngularVel = _prevAngularVel = _estAngVel;
+			}
+			_takeNetVelocity = false;
+			if ( _resumeFromSbox ) ResumeSimulation();
+		}
 		else if ( !DetectCollision() ) DetectTeleport();
 
 		HandlePressedInput();
@@ -175,6 +249,7 @@ public sealed class MWVehicle : Component
 		_interp = steps > 0 ? (SimTimeStep + _simDebt) / SimTimeStep : 1f;
 
 		DriveRigidbody( dT );
+		if ( _net.IsValid() ) _net.Capture( this );
 	}
 
 	/// <summary>
@@ -207,6 +282,136 @@ public sealed class MWVehicle : Component
 		// el contacto de carrocería con el suelo de DetectCollision vale para el primer paso después del choque
 		// (antes se borraba en UpdateBodyGroundNormal antes de que la suspensión lo leyera)
 		Body.InGroundContact = false;
+	}
+
+	// ------------------------------------------------------------------ sin conductor (multijugador 04)
+	/// <summary>
+	/// Auto vacío: objeto físico normal de s&amp;box. El Rigidbody vuelve a la gravedad y la amortiguación del prefab y
+	/// s&amp;box lo mueve (empujones, otros autos, physgun, autos apilados). Aquí solo se carga un estado de reposo en los
+	/// objetos de simulación para que el modelo, las ruedas y los efectos lo lean (MWNetState.ApplyParked, igual en todos
+	/// los clientes, sin red). Al pasar a ser dueño (el host, cuando se baja el conductor) se le da al Rigidbody la
+	/// última velocidad que mandó el conductor y se escribe una vez el estado de reposo en MWNetState.
+	/// APROXIMACIÓN: no es del juego (en MW un auto sin conductor no existe como objeto físico).
+	/// </summary>
+	void Parked( float dT )
+	{
+		bool owner = !IsProxy;
+		if ( !_parked )
+		{
+			_parked = true;
+			_parkedOwner = false;
+			_synced = false;
+			_hasLastSetVel = false;
+			_simDebt = 0f;
+			OverrideControls = null;
+		}
+		SetRigidbodyParked( true );
+		if ( owner && !_parkedOwner )
+		{
+			// recién es dueño del auto vacío: si lo simulaba otro, el Rigidbody de aquí no tiene su velocidad
+			if ( _wasProxy && _net.IsValid() )
+			{
+				_rb.Velocity = MWSpace.ToSbox( _net.LinVel );
+				_rb.AngularVelocity = MWSpace.AngularToSbox( _net.AngVel );
+			}
+			_wasProxy = false;
+			if ( _net.IsValid() ) _net.WriteParked( this );
+			if ( _wasDriven && _rb.Velocity.Length * MWSpace.InchesToMeters < 1f ) _exitHold = ExitHoldSeconds;
+			_wasDriven = false;
+		}
+		if ( owner && _exitHold > 0f )
+		{
+			_exitHold -= dT;
+			bool hold = _exitHold > 0f;
+			if ( hold ) { _rb.Velocity = Vector3.Zero; _rb.AngularVelocity = Vector3.Zero; }
+			_rb.MotionEnabled = !hold;
+		}
+		_parkedOwner = owner;
+		if ( !owner ) _wasProxy = true;
+
+		if ( owner )
+		{
+			_estLinVel = MWSpace.ToMW( _rb.Velocity );
+			_estAngVel = MWSpace.AngularToMW( _rb.AngularVelocity );
+			_hasEstPose = false;
+		}
+		else TrackPoseVelocity( dT );
+
+		if ( _net.IsValid() ) _net.ApplyParked( this, _estLinVel, _estAngVel, dT );
+	}
+
+	/// <summary>Se subió alguien: el Rigidbody vuelve al modo de MW y la simulación arranca desde s&amp;box.</summary>
+	void LeaveParked()
+	{
+		_parked = false;
+		_parkedOwner = false;
+		SetRigidbodyParked( false );
+		if ( _exitHold > 0f ) { _exitHold = 0f; _rb.MotionEnabled = true; }
+		_synced = false;
+		_takeNetVelocity = true;
+		_resumeFromSbox = true;
+		if ( _net.IsValid() ) _net.ResetSmoothing();
+	}
+
+	void SetRigidbodyParked( bool parked )
+	{
+		if ( _rbParkedMode == parked ) return;
+		_rbParkedMode = parked;
+		_rb.Gravity = parked ? _sboxGravity : false;
+		_rb.LinearDamping = parked ? _sboxLinearDamping : 0f;
+		_rb.AngularDamping = parked ? _sboxAngularDamping : 0f;
+		if ( !parked && _rb.Sleeping ) _rb.Sleeping = false;
+	}
+
+	/// <summary>
+	/// Primer paso simulado tras el auto vacío: la suspensión toma la compresión del suelo (SuspensionRacer::Reset) y
+	/// motor y ruedas la velocidad actual (MatchSpeed, como PVehicle::SetSpeed), no lo que quedó de antes.
+	/// </summary>
+	void ResumeSimulation()
+	{
+		_resumeFromSbox = false;
+		Suspension.Reset();
+		float speed = V3.Dot( Body.LinearVel, Body.Matrix.Forward );
+		Context.Speed = speed;
+		Context.AbsoluteSpeed = Body.LinearVel.Length;
+		Engine.MatchSpeed( speed );
+		Suspension.MatchSpeed( speed );
+	}
+
+	/// <summary>
+	/// Velocidad (MW) de la pose recibida, para cuando este cliente pase a simular el auto (el Rigidbody de un proxy no
+	/// la tiene). APROXIMACIÓN: diferencia de poses entre pasos fijos, suavizada (~100 ms).
+	/// </summary>
+	void TrackPoseVelocity( float dT )
+	{
+		var pos = WorldPosition;
+		var rot = WorldRotation;
+		if ( _hasEstPose && dT > 0f )
+		{
+			var lin = MWSpace.ToMW( (pos - _estPos) / dT );
+			var ang = MWSpace.AngularToMW( AngularVelocityBetween( _estRot, rot, dT ) );
+			float k = 1f - MathF.Exp( -dT * 10f );
+			_estLinVel = Vector3.Lerp( _estLinVel, lin, k );
+			_estAngVel = Vector3.Lerp( _estAngVel, ang, k );
+		}
+		_estPos = pos;
+		_estRot = rot;
+		_hasEstPose = true;
+	}
+
+	/// <summary>Velocidad angular (s&amp;box, rad/s) que lleva de una rotación a otra en dT.</summary>
+	static Vector3 AngularVelocityBetween( Rotation from, Rotation to, float dT )
+	{
+		var dq = to * from.Inverse;
+		float qw = dq.w;
+		float qx = dq.x;
+		float qy = dq.y;
+		float qz = dq.z;
+		if ( qw < 0f ) { qw = -qw; qx = -qx; qy = -qy; qz = -qz; }
+		float sinHalf = MathF.Sqrt( qx * qx + qy * qy + qz * qz );
+		if ( sinHalf <= 1e-7f ) return Vector3.Zero;
+		float angle = 2f * MathF.Atan2( sinHalf, qw );
+		return new Vector3( qx, qy, qz ) * (angle / sinHalf / dT);
 	}
 
 	/// <summary>Toma pose y velocidades del Rigidbody como estado de MW (al aparecer, reiniciar o tras un choque).</summary>
@@ -245,19 +450,7 @@ public sealed class MWVehicle : Component
 		var vel = (targetCom - curCom) / dT;
 
 		// rotación que falta (mundo) -> eje·ángulo / dT
-		var dq = targetRot * curRot.Inverse;
-		float qw = dq.w;
-		float qx = dq.x;
-		float qy = dq.y;
-		float qz = dq.z;
-		if ( qw < 0f ) { qw = -qw; qx = -qx; qy = -qy; qz = -qz; }
-		float sinHalf = MathF.Sqrt( qx * qx + qy * qy + qz * qz );
-		var ang = Vector3.Zero;
-		if ( sinHalf > 1e-7f )
-		{
-			float angle = 2f * MathF.Atan2( sinHalf, qw );
-			ang = new Vector3( qx, qy, qz ) * (angle / sinHalf / dT);
-		}
+		var ang = AngularVelocityBetween( curRot, targetRot, dT );
 
 		_rb.Velocity = vel;
 		_rb.AngularVelocity = ang;
@@ -488,7 +681,8 @@ public sealed class MWVehicle : Component
 
 	/// <summary>
 	/// Oyentes de choques (Sim::Collision::AddListener → ECollision): SuspensionRacer y los componentes que se registran
-	/// (efectos, sonido). Se llaman en el host, dentro del paso fijo.
+	/// (efectos, sonido). Se llaman en el cliente que simula (el del conductor), dentro del paso fijo; sin conductor no
+	/// hay choques de MW (multijugador 04).
 	/// </summary>
 	public List<Action<CollisionInfo>> CollisionListeners { get; private set; } = new List<Action<CollisionInfo>>();
 

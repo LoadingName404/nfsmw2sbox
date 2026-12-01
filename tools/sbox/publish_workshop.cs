@@ -8,7 +8,15 @@
 bool Publicar = true;
 ulong WorkshopItemId = 3843708092;
 string Visibilidad = "Public"; // Private / FriendsOnly / Unlisted / Public (Sandbox.Storage.Visibility)
-string Cambios = "- Ahora si, sacudida de camara al chocar\n- Modelado corregido\n- Modelo del jugado renderizado dentro del auto";
+string Cambios = @"Multiplayer
+- The driver now simulates the car on their own PC: no more input delay when you are not the host
+- Players watching from outside now see the wheels turn and steer, the suspension, tire smoke, skid marks, lights and flames, and hear the engine
+- MW chase camera and crash camera shake now work for drivers who are not the host
+- If the driver disconnects, the car stays in the world
+
+Sound
+- All car sounds now run MW's original AEMS sound modules: gear shifts, nitrous and purge, wind, road noise, tire screech, reverse whine and engine sweeteners
+- Fixed the nitrous purge using the wrong sound bank";
 // Imagen del ítem (PNG/JPG, se recorta a cuadrado). Ruta relativa a la carpeta del addon; vacía = la que ya tenga.
 string Miniatura = "thumb.png";
 string Prefab = "entity/nfsmw_bmw_m3_gtr.prefab";

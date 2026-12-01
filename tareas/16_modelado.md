@@ -83,7 +83,7 @@ reversa; subirse y ver que su PJ queda bien sentado sin el conductor de MW.
   (bits 8/0x10/0x20 de mLights); `PVehicle::OnTaskFX` enciende LIGHT_REVERSE (0xC0), que solo leen los flares; las dos
   texturas de luz trasera del M3 (BRAKELIGHT_OFF/_ON) no tienen la lámpara de reversa encendida y no hay ninguna
   textura "REVERSE" en los TPK del auto ni globales. En reversa el juego tampoco enciende el freno (`DoAutoReverse`
-  pasa el freno a gas). La textura de freno ahora sigue el estado de luz (`MWCarLights.NetBrake`).
+  pasa el freno a gas). La textura de freno ahora sigue el estado de luz (`MWCarLights.BrakeOn`; multijugador 06).
 - [x] Parte de abajo visible (CARBOTTOM es opaca; no faltaban piezas).
 - Causa común de 2, 3 y 5: `complex` lee `TextureTranslucency` de un solo canal (rojo) y toda textura con canal alfa
   iba a alpha test. Ahora el modo sale de `AlphaUsageType`/`AlphaBlendType` del TextureInfo (como `FUN_006c68b0` de

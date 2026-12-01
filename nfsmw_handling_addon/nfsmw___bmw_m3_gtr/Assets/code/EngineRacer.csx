@@ -100,6 +100,21 @@ public sealed class EngineRacer
 
 	float GetShiftDelay( int gear ) => TranyInfo.ShiftSpeed * GearRatio( gear );
 
+	/// <summary>
+	/// Red (tarea 15, no es del juego): en los clientes que no simulan este auto, MWNetState carga aquí el estado que
+	/// manda el dueño, para que sonido, HUD y efectos lo lean como si se simulara.
+	/// </summary>
+	public void SetNetState( float rpm, int gear, float throttle, bool shifting, bool nos, float nosCapacity, float psi )
+	{
+		RPM = rpm;
+		CurrentGear = gear;
+		Throttle = throttle;
+		_gearShiftTimer = shifting ? 1f : 0f;
+		_nosEngaged = nos ? 1f : 0f;
+		NOSCapacity = nosCapacity;
+		PSI = psi;
+	}
+
 	public void Reset()
 	{
 		DriveTorque = 0f;

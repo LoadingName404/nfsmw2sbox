@@ -125,9 +125,10 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 
 	protected override void OnStart()
 	{
-		// Los choques se detectan solo en el host (MWVehicle.CollisionListeners); se reenvían a todos con
-		// CameraCollision para que la cámara del conductor los tenga aunque no sea el host.
-		if ( !IsProxy && Target.IsValid() && Target.CollisionListeners != null )
+		// Los choques se detectan solo donde se simula el auto (MWVehicle.CollisionListeners: su dueño, que cambia al
+		// subirse alguien, tarea 15); se reenvían a todos con CameraCollision. Se escucha en todos los clientes: solo
+		// dispara en el que simula.
+		if ( Target.IsValid() && Target.CollisionListeners != null )
 		{
 			Target.CollisionListeners.Add( OnVehicleCollision );
 			_listening = true;
@@ -198,7 +199,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		// CDActionDrive::Update baja los temporizadores antes de todo lo demás. APROXIMACIÓN: acá bajan también
 		// cuando la cámara no corre (en el juego la acción de cámara existe solo mientras se maneja).
 		if ( Time.Delta > 0f ) TickCollisionTimers( Time.Delta );
-		if ( !RunCamera || !Target.IsValid() || Target.IsProxy )
+		if ( !RunCamera || !Target.IsValid() )
 		{
 			_hasView = false;
 			if ( _hidingCar ) SetCarHidden( false );

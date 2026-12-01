@@ -26,6 +26,9 @@ public sealed class MWParticleRenderer
 		GameObject = scene.CreateObject();
 		GameObject.Name = "fx_" + name;
 		GameObject.Flags |= GameObjectFlags.NotSaved;
+		// multijugador 01: objeto visual local de cada cliente (no viaja en la red ni lo borra una actualización de red)
+		GameObject.Flags |= GameObjectFlags.NotNetworked;
+		GameObject.NetworkMode = NetworkMode.Never;
 
 		_effect = GameObject.Components.Create<ParticleEffect>();
 		_effect.MaxParticles = 1024;

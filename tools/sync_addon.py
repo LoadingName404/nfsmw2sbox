@@ -32,7 +32,20 @@ def skip(name):
     return name in SKIP_FILES or any(name.endswith(s) for s in SKIP_EXT)
 
 
-def sync(dry):
+MAX_REMOVE = 20  # protección: el 2026-11-30 el origen estaba casi vacío y la copia borró 137 archivos del addon
+
+
+def sync(dry, force=False):
+    if not dry and not force:
+        # primero en seco: si hay que borrar muchos archivos del addon, probablemente falta el origen
+        import io
+        import contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            n = sync(True, True)
+        if n > MAX_REMOVE:
+            raise SystemExit(f"sync_addon: borraría {n} archivos del addon (¿falta {SRC}?). Revisa con --dry; "
+                             "si es a propósito, usa --force.")
     copied = removed = 0
     for src_rel, dst_rel, exts in DIRS:
         src = os.path.join(SRC, src_rel)
@@ -68,7 +81,8 @@ def sync(dry):
                         if not dry:
                             os.remove(os.path.join(dst, rel))
     print(f"{copied} copiados, {removed} borrados{' (simulado)' if dry else ''}")
+    return removed
 
 
 if __name__ == "__main__":
-    sync("--dry" in sys.argv)
+    sync("--dry" in sys.argv, "--force" in sys.argv)
