@@ -8,17 +8,15 @@
 bool Publicar = true;
 ulong WorkshopItemId = 3843708092;
 string Visibilidad = "Public"; // Private / FriendsOnly / Unlisted / Public (Sandbox.Storage.Visibility)
-string Cambios = @"Multiplayer fixes
-- Fixed the car model sometimes disappearing (leaving the player sitting in the air)
-- Fixed wheels not spinning or steering, and the body not moving, when seen by other players
-- Headlights, taillights, brake and reverse lights, exhaust smoke and flames are now visible to everyone
-- Other players' wheels now rest on the ground (and hang down when the car is in the air)
-- Clients can now get out of the car
-- An empty car is now a regular physics prop: MW driving physics and crash effects only run while someone is driving
+string Cambios = @"Settings page
+- New page in the Sandbox menu: NFS Most Wanted > BMW M3 GTR
+- All car controls can be rebound: throttle, brake, steering, handbrake, nitrous, gear up/down, reset, get out, change camera and look back
+- Warns when two actions share the same key; a Reset button restores the defaults
+- Settings are saved per player and kept between sessions
 
-Sound
-- The car's sound only runs while someone is inside, and each player computes it on their own PC from the received data
-- Other players' cars now sound like MW's AI racers (as in the original game), cheaper to run with many cars and fading out past ~130 m";
+Manual transmission
+- New Manual Transmission option, ported from MW: gears only change when you shift, the car holds the rev limiter and you can shift down to neutral
+- Can be turned on or off while driving";
 // Imagen del ítem (PNG/JPG, se recorta a cuadrado). Ruta relativa a la carpeta del addon; vacía = la que ya tenga.
 string Miniatura = "thumb.png";
 string Prefab = "entity/nfsmw_bmw_m3_gtr.prefab";
