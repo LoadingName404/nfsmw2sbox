@@ -34,10 +34,10 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 	/// Por defecto PSC_DEFAULT = 2 (cerca), como el juego.</summary>
 	[Property, Range( 0, 6 )] public int PovType { get; set; } = 2;
 
-	/// <summary>Acción de cambio de cámara (ScrollDriveCam +1: pasa a la siguiente cámara SELECTABLE).</summary>
-	[Property] public string ChangeCameraAction { get; set; } = "View";
-	/// <summary>Acción de mirar atrás (CubicCameraMover +0xA1: invierte X/Y del ojo y la mira).</summary>
-	[Property] public string LookBackAction { get; set; } = "Duck";
+	/// <summary>Teclas del jugador local (tarea 18, controles 02), elegidas en la página del menú (MWSettingsPage):
+	/// <c>MWControls.ChangeCamera</c> (ScrollDriveCam +1: pasa a la siguiente cámara SELECTABLE; por defecto la acción
+	/// View) y <c>MWControls.LookBack</c> (CubicCameraMover +0xA1: invierte X/Y del ojo y la mira; por defecto Duck).</summary>
+	MWControls _controls;
 
 	/// <summary>Superficie para CAMERA_NOISE (simsurface). APROXIMACIÓN: hasta que haya superficies (tarea 04) se usa
 	/// siempre esta; en asfalto el juego no tiene CAMERA_NOISE (= 0), así que no hay ruido de terreno.</summary>
@@ -208,8 +208,9 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		if ( !EnsureData() ) { Log.Warning( $"MWChaseCamera: no se pudo leer {CameraFile}" ); return; }
 		if ( _rb == null ) _rb = Target.Components.Get<Rigidbody>();
 
-		if ( !string.IsNullOrEmpty( ChangeCameraAction ) && Input.Pressed( ChangeCameraAction ) ) ScrollDriveCam( +1 );
-		_lookBack = !string.IsNullOrEmpty( LookBackAction ) && Input.Down( LookBackAction );
+		if ( _controls == null ) _controls = new MWControls();
+		if ( _controls.Get( MWControls.ChangeCamera ).LocalPressed() ) ScrollDriveCam( +1 );
+		_lookBack = _controls.Get( MWControls.LookBack ).LocalDown();
 
 		float dT = Time.Delta;
 		if ( dT <= 0f ) return;

@@ -7,8 +7,8 @@ using System;
 /// - Red: al sentarse alguien, el host le pasa la propiedad del objeto (AssignOwnership); al bajarse vuelve al host.
 ///   Así simula y lee la entrada el cliente del conductor, sin demora, y manda pose (s&box) y estado (MWNetState) a
 ///   los demás. Si el conductor se desconecta, el auto vuelve al host (NetworkOrphaned.Host).
-/// - Entrada: en el cliente del conductor, con las mismas acciones (<see cref="ClientInput"/>, LocalDown/LocalPressed)
-///   → <see cref="MWVehicle.OverrideControls"/>. Bajarse también (TryLeave → BaseChair.AskToLeave, un [Rpc.Host] que
+/// - Entrada: en el cliente del conductor, con las teclas que ese jugador eligió en el menú (<see cref="MWControls"/>:
+///   un <see cref="ClientInput"/> por acción, LocalDown/LocalPressed) → <see cref="MWVehicle.OverrideControls"/>. Bajarse también (TryLeave → BaseChair.AskToLeave, un [Rpc.Host] que
 ///   exige que lo llame el dueño del jugador). El ControlSystem de Sandbox (OnControl, en el host) no se usa.
 /// - Cámara: en .csx no existe ICameraModifier. MWChaseCamera (hijo "ChaseCamera") corre solo para quien maneja y
 ///   pisa la vista del jugador en Local.IPlayerEvents.OnCameraPostSetup (posición, rotación y FOV de MW).
@@ -27,16 +27,10 @@ public sealed class MWSandboxCar : Component, IPlayerControllable, IPhysgunEvent
 	[Property] public BaseChair Seat { get; set; }
 	[Property] public MWChaseCamera ChaseCamera { get; set; }
 
-	[Property, Group( "Input" )] public ClientInput Forward { get; set; } = new ClientInput { Action = "Forward" };
-	[Property, Group( "Input" )] public ClientInput Back { get; set; } = new ClientInput { Action = "Backward" };
-	[Property, Group( "Input" )] public ClientInput Left { get; set; } = new ClientInput { Action = "Left" };
-	[Property, Group( "Input" )] public ClientInput Right { get; set; } = new ClientInput { Action = "Right" };
-	[Property, Group( "Input" )] public ClientInput Handbrake { get; set; } = new ClientInput { Action = "Jump" };
-	[Property, Group( "Input" )] public ClientInput Nitro { get; set; } = new ClientInput { Action = "Run" };
-	[Property, Group( "Input" )] public ClientInput ShiftUp { get; set; } = new ClientInput { Action = "SlotNext" };
-	[Property, Group( "Input" )] public ClientInput ShiftDown { get; set; } = new ClientInput { Action = "SlotPrev" };
-	[Property, Group( "Input" )] public ClientInput ResetCar { get; set; } = new ClientInput { Action = "Reload" };
-	[Property, Group( "Input" )] public ClientInput Leave { get; set; } = new ClientInput { Action = "Use" };
+	/// <summary>Teclas del jugador local (tarea 18, controles 02): las elige cada uno en la página del menú
+	/// (MWSettingsPage) y se leen de su archivo en FileSystem.Data, con caché. Ids y valores por defecto (las acciones
+	/// de Sandbox de antes: Forward, Backward, Left, Right, Jump, Run, SlotNext/Prev, Reload, Use) en MWControls.</summary>
+	MWControls _controls;
 
 	TimeSince _sinceSeated; // para no bajarse con la misma tecla con que se subió
 	bool _wasOccupied;
@@ -58,6 +52,7 @@ public sealed class MWSandboxCar : Component, IPlayerControllable, IPhysgunEvent
 
 	protected override void OnAwake()
 	{
+		_controls = new MWControls();
 		if ( Vehicle == null ) Vehicle = Components.Get<MWVehicle>();
 		if ( Seat == null ) Seat = Components.Get<BaseChair>();
 		if ( ChaseCamera == null ) ChaseCamera = Components.Get<MWChaseCamera>( FindMode.EverythingInSelfAndDescendants );
@@ -94,7 +89,7 @@ public sealed class MWSandboxCar : Component, IPlayerControllable, IPhysgunEvent
 	/// </summary>
 	void TryLeave()
 	{
-		if ( !Leave.LocalPressed() || _sinceSeated <= 0.5f ) return;
+		if ( !_controls.Get( MWControls.Leave ).LocalPressed() || _sinceSeated <= 0.5f ) return;
 		var occupant = Seat.GetOccupant();
 		if ( occupant.IsValid() ) Seat.AskToLeave( occupant );
 	}
@@ -148,21 +143,27 @@ public sealed class MWSandboxCar : Component, IPlayerControllable, IPhysgunEvent
 	{
 		if ( Vehicle.Engine == null ) return;
 		var amounts = Seat.GetOccupant().Components.Get<Player>();
+		var c = _controls;
+		// Caja (controles 03): InputPlayer::IsAutomaticShift (PC @ 0068d090) lee PlayerSettings::Transmission del
+		// jugador en cada llamada, así que el cambio en el menú vale al momento. Aquí, el ajuste del que maneja (su
+		// archivo, releído cada ~1 s); solo lo usa este cliente, que es el que simula.
+		Vehicle.AutomaticShift = !c.ManualTransmission;
 		Vehicle.OverrideControls = new InputControls
 		{
-			Gas = Analog( Forward, amounts ),
-			Brake = Analog( Back, amounts ),
-			Steering = Math.Clamp( Analog( Right, amounts ) - Analog( Left, amounts ), -1f, 1f ),
-			HandBrake = Handbrake.LocalDown() ? 1f : 0f,
-			Nos = Nitro.LocalDown(),
+			Gas = Analog( c.Get( MWControls.Gas ), amounts ),
+			Brake = Analog( c.Get( MWControls.Brake ), amounts ),
+			Steering = Math.Clamp( Analog( c.Get( MWControls.SteerRight ), amounts ) - Analog( c.Get( MWControls.SteerLeft ), amounts ), -1f, 1f ),
+			HandBrake = c.Get( MWControls.Handbrake ).LocalDown() ? 1f : 0f,
+			Nos = c.Get( MWControls.Nitro ).LocalDown(),
 		};
-		if ( ShiftUp.LocalPressed() ) Vehicle.Shift( 1 );
-		if ( ShiftDown.LocalPressed() ) Vehicle.Shift( -1 );
-		if ( ResetCar.LocalPressed() ) Vehicle.ResetVehicle();
+		if ( c.Get( MWControls.ShiftUp ).LocalPressed() ) Vehicle.Shift( 1 );
+		if ( c.Get( MWControls.ShiftDown ).LocalPressed() ) Vehicle.Shift( -1 );
+		if ( c.Get( MWControls.ResetCar ).LocalPressed() ) Vehicle.ResetVehicle();
 	}
 
 	/// <summary>Como ClientInput.GetAnalog, pero en el cliente del conductor: cuánto se aprieta (gatillos/stick, que
-	/// Sandbox anota en Player.ActionAmounts) o 1 si es una tecla.</summary>
+	/// Sandbox anota en Player.ActionAmounts) o 1 si es una tecla. Con una tecla suelta (HasKey) vale 1; si el jugador
+	/// deja una acción de Sandbox, el mando sigue siendo progresivo (tarea 13).</summary>
 	static float Analog( ClientInput input, Player driver )
 	{
 		if ( !input.LocalDown() ) return 0f;

@@ -143,6 +143,46 @@ Escena `minimal`: suelo 400×, auto "BMW M3 GTR" con MWVehicle, MWCarModel, MWTi
 
 Controles: W/S gas/freno (reversa automática), A/D, Espacio freno de mano, Shift nitro, R reiniciar, rueda del ratón = cambios.
 
+Ajustes del jugador (tarea 18, controles 01, 2026-12-03): página en el menú de utilidades de Sandbox, **NFS Most Wanted →
+BMW M3 GTR** (`MWSettingsPage.csx`, hereda `UtilityPage`; Sandbox la encuentra por tipo, no va en el prefab). Un
+`UISheet` de Sandbox dibuja `MWControlsSettings.csx` (`PropertiesAndButtons`): un selector de teclas del juego por
+acción (12: gas, freno, izq., der., freno de mano, nitro, subir/bajar marcha, cámara, mirar atrás, reiniciar,
+bajarse), el interruptor **Manual Transmission** y el botón **Reset to Defaults** (borra el archivo; la página rearma
+la hoja porque los controles no releen el valor solos). Se guarda por jugador en `FileSystem.Data`,
+`nfsmw_bmw_m3_gtr_controls.txt` (`<id>.key`, `<id>.action`, `opt.manual`). `MWControls.csx` es el lado del auto y el
+**único lugar** con ids y valores por defecto (las acciones de Sandbox que tenía `MWSandboxCar`/`MWChaseCamera`:
+Forward, Backward, Left, Right, Jump, Run, SlotNext, SlotPrev, View, Duck, Reload, Use; caja manual = no): instancia con
+caché que relee el archivo como mucho cada 1 s (`Get( MWControls.Gas )`, `ManualTransmission`, `Invalidate()`). Sin
+campos `static` (todo por instancia). Textos solo en inglés (los títulos son atributos y la carpeta `Localization` del
+addon no se publica). La caja (`ManualTransmission`) la conecta la subtarea 03.
+Probado en el editor (Play): la página arma sus 12 selectores + interruptor + botón, guardar/leer/restablecer andan y
+`MWControls` ve el cambio.
+Controles 02 (2026-12-03): **el auto y la cámara leen las teclas de `MWControls`**. `MWSandboxCar` perdió sus 10
+propiedades `ClientInput` (los valores por defecto viven solo en `MWControls`) y `MWChaseCamera` sus `ChangeCameraAction`/
+`LookBackAction` (también quitadas del prefab); cada uno tiene su instancia de `MWControls` y lee con
+`LocalDown`/`LocalPressed` en el cliente del conductor (un cambio en la página llega en ≤ 1 s). Mando: si la asignación
+es una acción de Sandbox, gatillos y stick siguen siendo progresivos (`Player.ActionAmounts`); una tecla suelta vale 1.
+Teclas repetidas: no se bloquean (las dos acciones se activan juntas); la página muestra "Same key: …" arriba de la
+hoja (`MWControls.Duplicates`: compara la tecla, o la tecla que Sandbox tiene en esa acción por
+`Input.GetButtonOrigin`, así `W` choca con `Forward`). Bajarse: `TryLeave` sigue exigiendo 0,5 s sentado, así la tecla
+con que se sube (Use de Sandbox) no baja al instante si se deja igual. `MWVehicle.ReadInput` (camino viejo, apagado en el
+addon) quedó con sus teclas fijas. Probado en el editor (Play): con `nitro.key=w` y `leave.key=q` en el archivo, el auto
+y la cámara cargan esas asignaciones y la página avisa "Accelerate, Nitrous". Falta probar manejando (teclas y mando).
+Controles 03 (2026-12-03): **caja manual**. En MW la opción es `PlayerSettings::Transmission` (`TRANSMISSION_MANUAL`) y
+solo la lee `InputPlayer::IsAutomaticShift` (PC @ 0068d090: IA al mando → automática; ajuste manual → manual; estilo
+drag → manual), en cada llamada (cambiarla en pausa vale al momento). Efectos, todos ya en el port: `EngineRacer::
+DoShifting` (PC @ 006af670) no llama a `AutoShift` (ni pasa solo de N a 1.ª; en el corte se queda cortando), e
+`InputPlayer::DoShifting` (PC @ 0069ce20) usa `ITransmission::Shift` = `DoGearChange` sin las restricciones de
+`SportShift` (se puede bajar de 1.ª a N). La reversa es la misma `DoAutoReverse` en los dos modos. El evento
+`EPlayerShift` (su `automatic` no lo lee nadie; el manejador @ 0063a890 solo avisa al render de subida/bajada) y la luz
+de cambio con cambio perfecto/fallido son de `EngineDragster` (drag), no de `EngineRacer`: en circuito no cambian con
+la caja. Nada de sonido ni cámara depende de la caja. Lo nuevo: `MWSandboxCar.ReadDriverInput` pone
+`MWVehicle.AutomaticShift = !MWControls.ManualTransmission` en el cliente del conductor (el ajuste de quien maneja; al
+cambiar de conductor vale el del nuevo; un cambio en la página llega en ≤ 1 s), y `MWVehicle.Shift` agrega el tope de
+la largada de `DoShifting` (staging: no pasa de 1.ª). Probado en Play por script: en manual, 1.ª a fondo se queda en
+8500 rpm con potencial Up sin cambiar; `Shift(+1)` → 2.ª; `Shift(−1)` ×2 → N; freno parado → R y a −30 m/s; `Shift(+1)`
+en R no hace nada; gas → sale a 1.ª; archivo en automática → `AutomaticShift` vuelve a true.
+
 ## Operar el editor (sbox-cli)
 
 - `"C:/Program Files (x86)/Steam/steamapps/common/sbox/bin/managed/sbox-cli.exe"`, ejecutar desde la carpeta del proyecto abierto en el editor (hoy el addon). Cómo probar en Play dentro de Sandbox y los problemas conocidos (prefab en caché, no usar `Game.Scripting.LoadFiles`): `tareas/00_COMUN.md`.
@@ -176,3 +216,13 @@ Controles: W/S gas/freno (reversa automática), A/D, Espacio freno de mano, Shif
 14. Modelo (tarea 16): conductor de MW fuera (`MWCarModel.ShowDriver`, apagado); en su lugar va el personaje de Sandbox: asiento `Seat` (−2, 15, −33) y `Eye` (−6, 15, 14) en el prefab, medidos con los huesos del personaje (cadera y cabeza donde las tiene el conductor de MW) y `MWSandboxCar` fuerza **tercera persona** mientras se maneja (en primera persona Sandbox oculta la cabeza propia). El personaje sentado mide ~55 in y el interior ~40 in: se priorizó la cabeza (coronilla ≈ 19 in, techo 20,8 in); los pies quedan ~6 in por debajo del piso del auto y un sombrero alto asoma por el techo. La textura de freno sigue el estado de luz (`MWCarLights.BrakeOn`, como `UpdateLightStateTextures`), así también la ven los demás jugadores. APROXIMACIONES: posición del asiento (medida, no hay dato del juego) y alfa de ventanas con N·V fijo. Falta que el usuario lo vea en el juego (ventanas contra el original), con otros jugadores mirando y en las cuatro cámaras de MW.
 15. Auto vacío (multijugador 04): es un objeto de s&box y desliza como una caja al empujarlo (sin rodar ni freno de mano). Si molesta: más fricción del `BoxCollider` o amortiguación propia en modo vacío. Falta probar con 2 clientes subirse/bajarse, la physgun y el traspaso de velocidad al bajarse andando.
 16. Sonido de autos ajenos: desde la multijugador 07 suenan como autos de IA de MW (EAXAITunerCar, eMM_AIRACECAR). Falta escucharlo con 2 jugadores y compararlo con un rival de IA del juego (volumen a distancia, RPM inventada, cambios). Encontrado de paso: en PC `SFXCTL_Engine::UpdateRedlining` (004bc6a0) solo entra en corte si la marcha no es la última (`CurGear != mTopGear`); el port del auto propio (`SfxEngine.UpdateRedlining`) no tiene esa condición.
+17. Ajustes (controles 01): falta ver la página en el juego real con el addon publicado y con 2 jugadores. Los
+    `.csx` nuevos los sube `publish_sent_with_scripts.cs` (carpeta `code`); `make_addon_data.py` no se pudo correr
+    (Python 3.15 de esta PC roto: `C:\Python315` sin `Lib`, `Programs\Python\Python315` sin `python.exe`), así que la
+    lista `MWAddonFiles.Scripts` del prefab todavía no tiene los tres archivos nuevos.
+    Controles 02: si el jugador cambia "Exit Car" a otra tecla, puede que la tecla de usar de Sandbox también lo baje
+    (`SitMoveMode` → `FailPressing` → `AskToLeave`, ver tarea 15); no es nuestra y no se puede quitar sin apagar
+    `EnablePressing`. Probar en el juego. Al recargar `MWSettingsPage.csx` con el editor abierto, el hotload del menú
+    tira "GetUninitializedObject … MWSettingsPage" (sin efecto visible; la página nueva se arma bien).
+    Controles 03: falta manejar en manual en el juego real (teclas, limitador, reversa) y actualizar a mano la
+    descripción del Workshop (no está en el repo). Con la rueda del ratón en manual es fácil saltarse marchas.

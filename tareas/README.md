@@ -27,6 +27,7 @@ funciones de `speed.exe` que le sirven.
 | [15_addon_sandbox.md](15_addon_sandbox.md) | El addon: entidad, asiento, red, cámara, publicación | 01, 02, 05, 07 |
 | [16_modelado.md](16_modelado.md) | Errores del modelo: conductor, transparencias, luces, reversa | 10, 11 (`MWCarModel.csx`), 15 (asiento) |
 | [multijugador/](multijugador/README.md) | Tarea 17: multijugador (subtareas 01–06: objetos locales, bajarse, ruedas remotas, simular con conductor, sonido, luces) | 02, 05, 11, 15, 16 |
+| [controles/](controles/README.md) | Tarea 18: página de ajustes en el menú de Sandbox, controles reasignables y caja manual (subtareas 01–03) | 08, 13, 15, 17 (`MWSandboxCar`, `MWVehicle`) |
 
 Descartadas: speedbreaker (s&box es multijugador) y pista de prueba (el usuario tiene su circuito).
 

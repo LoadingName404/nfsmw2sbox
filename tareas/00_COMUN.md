@@ -73,6 +73,16 @@ iniciales no literales en propiedades (`[Sync] int X { get; set; } = Gear.Neutra
 literal arguments"). `static readonly string` en una clase estática tiró `TypeInitializationException` al recargar
 (usar `const`). `switch` sobre `e.Name` con `var e` de un `foreach` falló ("statically known ... value"): declarar el
 tipo (`MWHudElement e`) o pasar a una variable `string`. `float? x; ... => x ??= ...` (o `?.`/`??` que den `float?`) asignado o devuelto como `float` → "Cannot assign Nullable`1 to Single" al ejecutarse (tarea 16: `EngineRacer.GetMaxHorsePower`): usar un `float` y un `bool`. Multijugador 07: en una clase de script **nueva**, un arreglo `static readonly` tiró "Unexported static initializers must execute through a script" al recargar (usar un campo de instancia); `Array.IndexOf( arr, null )` no existe ("Call 'IndexOf' is unavailable": hacer el bucle).
+Controles 01 (2026-12-03, motor 26.12.02): en una clase de prueba nueva **sí** analizaron y corrieron, también tras
+recargar el archivo: `TryGetValue( k, out var v )`, `int.TryParse( s, out var n )`, propiedad `=> 7` y un
+`public static readonly X Instance = new X()` + `static readonly Dictionary`. Al abrir el editor, en cambio, el hotload
+del menú (`[hotload/GameMenu]`) avisa "The script type is not published" en el inicializador estático de toda clase de
+script con campos static (las nuestras y las de Junior), sin efecto visible. Breen parece haber cambiado: puede que ya
+valgan, pero el código del addon sigue con las alternativas de siempre hasta probarlo en el juego real. Menú de
+Sandbox: una clase de script que hereda de `UtilityPage` (con constructor y `override Tick()`) aparece sola en el menú
+de utilidades; `UISheet` + `UISheet.PropertiesAndButtons` + `[Property]`/`[Button]` andan; los controles del `UISheet`
+no releen el valor si cambia por fuera (llamar `UISheet.Rebuild()`). `FileSystem.Data` (`FileExists`, `ReadAllText`,
+`WriteAllText`, `DeleteFile`) anda.
 
 **APIs del motor que no están:** `SoundStream` y `Span` (no se puede generar audio: solo `Sound.PlayFile`);
 `Collision`/`ICollisionListener` (no hay datos de choque); `ICameraModifier` (en Sandbox se reemplaza con

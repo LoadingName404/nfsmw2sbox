@@ -537,10 +537,18 @@ public sealed class MWVehicle : Component
 		return c;
 	}
 
+	/// <summary>
+	/// InputPlayer::DoShifting (PC @ 0069ce20, igual al decomp). La marcha deseada va de punto muerto a la última: en
+	/// manual (ITransmission::Shift = EngineRacer::DoGearChange) se puede bajar de 1.ª a N; en automática
+	/// (ITiptronic::SportShift) no. En reversa no hace nada (de R se sale con DoAutoReverse, igual en los dos modos), y
+	/// en la largada (staging) no deja pasar de 1.ª. La caja la elige cada jugador (tarea 18, controles 03): la pone
+	/// MWSandboxCar en AutomaticShift; EngineRacer.DoShifting solo llama a AutoShift con automática.
+	/// </summary>
 	public void Shift( int dir )
 	{
 		int desired = Math.Clamp( Engine.CurrentGear + dir, Gear.Neutral, Engine.TopGear );
 		if ( Engine.CurrentGear == Gear.Reverse || desired == Engine.CurrentGear ) return;
+		if ( Context != null && Context.IsStaging && desired > Gear.First ) return;
 		if ( AutomaticShift ) Engine.SportShift( desired );
 		else Engine.DoGearChange( desired );
 	}

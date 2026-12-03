@@ -8,15 +8,17 @@
 bool Publicar = true;
 ulong WorkshopItemId = 3843708092;
 string Visibilidad = "Public"; // Private / FriendsOnly / Unlisted / Public (Sandbox.Storage.Visibility)
-string Cambios = @"Multiplayer
-- The driver now simulates the car on their own PC: no more input delay when you are not the host
-- Players watching from outside now see the wheels turn and steer, the suspension, tire smoke, skid marks, lights and flames, and hear the engine
-- MW chase camera and crash camera shake now work for drivers who are not the host
-- If the driver disconnects, the car stays in the world
+string Cambios = @"Multiplayer fixes
+- Fixed the car model sometimes disappearing (leaving the player sitting in the air)
+- Fixed wheels not spinning or steering, and the body not moving, when seen by other players
+- Headlights, taillights, brake and reverse lights, exhaust smoke and flames are now visible to everyone
+- Other players' wheels now rest on the ground (and hang down when the car is in the air)
+- Clients can now get out of the car
+- An empty car is now a regular physics prop: MW driving physics and crash effects only run while someone is driving
 
 Sound
-- All car sounds now run MW's original AEMS sound modules: gear shifts, nitrous and purge, wind, road noise, tire screech, reverse whine and engine sweeteners
-- Fixed the nitrous purge using the wrong sound bank";
+- The car's sound only runs while someone is inside, and each player computes it on their own PC from the received data
+- Other players' cars now sound like MW's AI racers (as in the original game), cheaper to run with many cars and fading out past ~130 m";
 // Imagen del ítem (PNG/JPG, se recorta a cuadrado). Ruta relativa a la carpeta del addon; vacía = la que ya tenga.
 string Miniatura = "thumb.png";
 string Prefab = "entity/nfsmw_bmw_m3_gtr.prefab";
