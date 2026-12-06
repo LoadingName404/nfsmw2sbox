@@ -13,7 +13,7 @@ El plan por fases y su estado están en [PLAN.md](PLAN.md). El trabajo pendiente
 | `tools/` | Extractores en Python (ver abajo). Ejecutar con `python -I`. |
 | `data/` | Salidas intermedias de `vlt_extract.py` (autos completos). |
 | **`nfsmw_handling_addon/nfsmw___bmw_m3_gtr/`** | **Proyecto principal (desde 2026-11-20):** addon de Sandbox. Código en `Assets/code/*.csx`, entidad `Assets/entity/bmw_m3_gtr.sent`. Publicado como `azx.bmw_m3_gtr` (oculto); funciona en el juego. |
-| `nfsmw_handling/nfsmw_handling/` | Versión anterior (template "Game - Empty", C# compilado en `Code/MW/`): referencia (sonido completo) y destino de las herramientas de datos (`Assets/`). |
+| ~~`nfsmw_handling/nfsmw_handling/`~~ | Versión anterior en C# compilado. **Borrada el 2026-12-03** (sigue en el historial de git); las herramientas escriben directo en el addon. |
 | `previews/` | Imágenes de inspección (p. ej. textura de marcas ampliada). |
 
 Auto de referencia: **BMW M3 GTR de la historia = colección `bmwm3gtre46`** (`bmwm3gtr` es una versión más débil).
@@ -22,19 +22,18 @@ Auto de referencia: **BMW M3 GTR de la historia = colección `bmwm3gtre46`** (`b
 
 ```
 python -I tools/vlt_extract.py "nfsmw original compiled/GLOBAL/attributes.bin" --car bmwm3gtre46 --out data/bmwm3gtre46.json
-python -I tools/make_carspec.py data/bmwm3gtre46.json nfsmw_handling/nfsmw_handling/Assets/data/cars/bmwm3gtre46.json
-python -I tools/make_car_model.py nfsmw_handling/nfsmw_handling/Assets bmwm3gtre46 [color_hex]
-python -I tools/make_fx.py nfsmw_handling/nfsmw_handling/Assets bmwm3gtre46
-python -I tools/make_sound.py nfsmw_handling/nfsmw_handling/Assets bmwm3gtre46
+python -I tools/make_carspec.py data/bmwm3gtre46.json nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets/data/cars/bmwm3gtre46.json
+python -I tools/make_car_model.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bmwm3gtre46 [color_hex]
+python -I tools/make_fx.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bmwm3gtre46
+python -I tools/make_sound.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bmwm3gtre46
 python -I tools/sound_previews.py bmwm3gtre46            (opcional: WAV de prueba en previews/sonido/)
-python -I tools/mixmap.py nfsmw_handling/nfsmw_handling/Assets
-python -I tools/make_skid_tex.py nfsmw_handling/nfsmw_handling/Assets
-python -I tools/make_camera.py nfsmw_handling/nfsmw_handling/Assets bmwm3gtre46
-python -I tools/make_body_motion.py nfsmw_handling/nfsmw_handling/Assets bmwm3gtre46
-python -I tools/make_hud.py nfsmw_handling/nfsmw_handling/Assets      # HUD: texturas mw/textures/hud + data/hud/hud_singlerace.json
+python -I tools/mixmap.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets
+python -I tools/make_skid_tex.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets
+python -I tools/make_camera.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bmwm3gtre46
+python -I tools/make_body_motion.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bmwm3gtre46
+python -I tools/make_hud.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets      # HUD: texturas mw/textures/hud + data/hud/hud_singlerace.json
 python -I tools/ghidra/ghidra_decomp.py build     # código de PC decompilado en re/speed_decomp/ (lento)
-# addon de Sandbox (después de lo anterior):
-python -I tools/sync_addon.py                     # copia data/, mw/, materials/ al addon
+# addon de Sandbox (después de lo anterior; desde 2026-12-03 todo escribe directo en el addon):
 python -I tools/make_mwm_json.py bmwm3gtre46      # modelo .mwm -> JSON (los .csx no leen binarios)
 python -I tools/make_collision_sound.py          # sonido de choques (después de make_fx.py): stitches, FX_Scrape, mw_addon/sound/collision/
 python -I tools/make_engine_loops.py              # (también exporta los módulos AEMS con aems_sim.py) sonido del addon: bucles GINSU acel./desacel., muestras CARSFX a 48 kHz, mw_addon/sound/*.json (después de make_sound.py y mixmap.py)
@@ -55,9 +54,7 @@ python -I tools/make_addon_data.py                # JSON -> mw_addon/data/*.csx 
 | `make_mwm_json.py` | `.mwm` → JSON para el addon (los `.csx` no leen binarios). |
 | `make_engine_loops.py` | Sonido del addon (`MWCarSound.csx`): bucles GINSU cortos (ciclos completos ≥ 45 ms desde la posición de la RPM, cruce de 0,5 ms en la unión como el salto de GINSU) cada 3 % de RPM para las grabaciones de aceleración (61) y desaceleración (46) → `mw_addon/engine/{accel,decel}_<rpm>.wav`; muestras de los CARSFX que se usan, remuestreadas a 48 kHz con bucle en el `.meta` → `mw_addon/sound/<tipo>/`; `sound_<auto>.json` (engine_<auto>.json con rutas nuevas + `Ginsu`) y `mixmap.json` (palabras del `.mxb`, reverb y bASin). |
 | `make_addon_data.py` | Empaqueta los JSON del addon en `.csx` de comentario y rellena el prefab (`MWAddonFiles`, propiedades `ScriptResource`). |
-| `make_addon_csx.py` | Primera conversión mecánica de `Code/MW` a `.csx` (no sobrescribe; el resto fue a mano). |
 | `tools/sbox/publish_sent_with_scripts.cs` | (C# para `run_csharp`) Publica el `.sent` del addon agregando los `.csx` y todo lo que lista `MWAddonFiles` en el prefab (texturas de partículas y HUD, sonidos, materiales), que la publicación normal no sube. Prueba en seco por defecto. |
-| `sync_addon.py` | Copia `Assets/{data,mw,materials}` del proyecto de pruebas al addon de Sandbox (tarea 15). Correr tras cada cambio. Desde 2026-11-30 se niega a borrar más de 20 archivos del addon sin `--force` (con `nfsmw_handling/` casi vacío borró 137; se restauraron desde git). |
 | `ealz.py` | Descompresores EA: JDLZ (v2), HUFF, RAWW, COMP. Portados de `Misc/LZCompress.cpp`. Cabecera LZHeader 16 bytes. |
 | `tpk.py` | Texturas TPK (0xB3300000). Variante comprimida (autos: 0x33310003 entradas de 24 bytes → blob JDLZ/HUFF = píxeles + TextureInfo 124 + formato 32) y normal (GLOBAL: 0x33310004 TextureInfo[124], 0x33310005 formato[32], datos 0x33320002). Formatos DXT1/3/5, ARGB(0x15), P8(0x29, paleta en +0x34/+0x3C; en la variante comprimida +0x34 es absoluto y la paleta va detrás de los píxeles del blob: offset − imagen, corregido 2026-11-20). Solo mip 0. `write_png` propio. Tarea 16: lee también `ApplyAlphaSorting`, `AlphaUsageType`, `AlphaBlendType` y `Flags` del TextureInfo (+0x54..0x57). `geometry.py` (tarea 16): `Group.light_index` (+0x1D del grupo). |
 | `geometry.py` | GEOMETRY.BIN (0x80134000 → solids 0x80134010). SolidInfo = 12 bytes plataforma + eSolid (nombre en +0x94). Vértices 36 bytes (pos 3f, normal 3f, color BGRA, uv 2f) tras relleno 0x11. Índices u16 globales, lista de triángulos. Grupos 0x68 bytes: +0x18 índice de textura, +0x3C nº vértices, +0x40 nº triángulos, +0x5C nº índices. Ejes del modelo: X adelante, Y izquierda, Z arriba, metros. Marcadores de posición (tarea 11): chunk 0x0013401A, `ePositionMarker` de 0x50 bytes tras relleno 0x11 (hash `bStringHash` del nombre, i32, 2 floats, bMatrix4 en filas, v3 = posición) → `Solid.markers`. |

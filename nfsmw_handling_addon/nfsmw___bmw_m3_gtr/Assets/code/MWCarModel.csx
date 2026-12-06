@@ -21,10 +21,6 @@ public sealed class MWCarModel : Component
 	/// <summary>Ajusta la caja de la física (MWVehicle.HalfExtentsMeters) a la caja del modelo, como hace el juego.</summary>
 	[Property] public bool FitPhysicsBox { get; set; } = true;
 
-	/// <summary>Tarea 16: dibujar el conductor de MW (pieza "driver"). Apagado: en Sandbox va sentado el personaje
-	/// del jugador.</summary>
-	[Property] public bool ShowDriver { get; set; } = false;
-
 
 	MWModelInfo _info;
 	GameObject _root;
@@ -84,7 +80,6 @@ public sealed class MWCarModel : Component
 		MakeLocal( _body );
 		AddPart( _body, "Body", parts, "body" );
 		_brakeLights = AddPart( _body, "BrakeLights", parts, "brakelights" );
-		if ( ShowDriver ) AddPart( _body, "Driver", parts, "driver" );
 		if ( !string.IsNullOrEmpty( _info.BrakeLightOn ) ) _brakeOn = Material.Load( _info.BrakeLightOn );
 
 		string[] names = new string[] { "WheelFL", "WheelFR", "WheelRL", "WheelRR" };

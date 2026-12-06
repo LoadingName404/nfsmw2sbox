@@ -18,7 +18,7 @@ organización del usuario). Funciona en el juego real (2026-11-20).
 | `nfsmw original compiled/` | Copia limpia del juego. Fuente de todos los datos. **No se modifica.** |
 | `tools/` | Extractores en Python (ver tabla en BITACORA). |
 | **`nfsmw_handling_addon/nfsmw___bmw_m3_gtr/`** | **Proyecto principal**: addon de Sandbox. Código en `Assets/code/*.csx`, entidad en `Assets/entity/`. |
-| `nfsmw_handling/nfsmw_handling/` | Versión anterior en C# compilado (juego de pruebas). Queda como **referencia** (tiene el sonido completo GINSU + mezclador, que no cabe en `.csx`) y como **origen de los datos** que generan las herramientas. Ya no es donde se desarrolla. |
+| ~~`nfsmw_handling/nfsmw_handling/`~~ | Versión anterior en C# compilado. **Borrada el 2026-12-03** (queda en el historial de git, commit `f123bbe` y anteriores). |
 | `tareas/` | Estas instrucciones. |
 
 ## Reglas
@@ -144,8 +144,8 @@ Cuando el decomp de `nfsmw-main` no tiene una función, está marcada NonMatchin
 
 ## Datos del addon (regenerar)
 
-Las herramientas de datos siguen escribiendo en `nfsmw_handling/nfsmw_handling/Assets/`. Para llevarlos al addon:
-`python -I tools/sync_addon.py` (copia `data/`, `mw/`, `materials/`) → `tools/make_mwm_json.py` (modelo a JSON) →
+Las herramientas escriben **directo en el addon** (`nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets/`; desde 2026-12-03,
+ya no existe `nfsmw_handling/` ni `sync_addon.py`). Después: `tools/make_mwm_json.py` (modelo a JSON) →
 `tools/make_engine_loops.py` (bucles de sonido) → `tools/make_addon_data.py` (empaqueta los JSON y rellena el
 prefab). `make_addon_data.py` hay que correrlo también cuando agregas un `.csx`, un material, una textura o un sonido
 que el código carga por ruta (si no, no se publica).

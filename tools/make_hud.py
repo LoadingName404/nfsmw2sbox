@@ -18,7 +18,7 @@ posición absoluta (suma de los grupos; ninguno de estos grupos gira ni escala),
 PivotRot.z grados alrededor de (PivotRot.x, PivotRot.y) de la máscara (rotate_uvs).
 
 Salida: <Assets>/mw/textures/hud/*.png y <Assets>/data/hud/hud_singlerace.json.
-Uso: python -I tools/make_hud.py nfsmw_handling/nfsmw_handling/Assets
+Uso: python -I tools/make_hud.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets
 """
 import json
 import math

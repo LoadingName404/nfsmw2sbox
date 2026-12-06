@@ -5,8 +5,9 @@ traduciendo el decomp comunitario con los datos reales del juego. Responde siemp
 
 - Estado técnico completo: [BITACORA.md](BITACORA.md). Plan por fases: [PLAN.md](PLAN.md).
 - **Proyecto principal: el addon de Sandbox** `nfsmw_handling_addon/nfsmw___bmw_m3_gtr/`, código en
-  `Assets/code/*.csx` (C# recortado; reglas en `tareas/00_COMUN.md`). `nfsmw_handling/` es la versión anterior en
-  C# compilado: solo referencia y origen de datos.
+  `Assets/code/*.csx` (C# recortado; reglas en `tareas/00_COMUN.md`). `nfsmw_handling/` (versión anterior en C#
+  compilado) se borró el 2026-12-03; sigue en el historial de git. Las herramientas que escribían ahí hay que
+  apuntarlas al addon.
 - Trabajo repartido en un chat por tarea: [tareas/README.md](tareas/README.md). Si el usuario te asigna una tarea,
   lee su `.md`.
 - **Código de PC decompilado** (Ghidra, con los nombres de `symbols.json`): `re/speed_decomp/`, un `.c` por función

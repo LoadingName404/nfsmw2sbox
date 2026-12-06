@@ -31,7 +31,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC_ASSETS = os.path.join(ROOT, "nfsmw_handling", "nfsmw_handling", "Assets")
+SRC_ASSETS = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets")  # los datos viven en el addon (2026-12-03)
 DST_ASSETS = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets")
 DST_ENGINE = os.path.join(DST_ASSETS, "mw_addon", "engine")
 DST_SOUND = os.path.join(DST_ASSETS, "mw_addon", "sound")

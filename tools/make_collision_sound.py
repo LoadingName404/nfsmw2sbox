@@ -34,7 +34,7 @@ import vlt_extract as v  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 GAME = os.path.join(ROOT, "nfsmw original compiled")
-SRC_ASSETS = os.path.join(ROOT, "nfsmw_handling", "nfsmw_handling", "Assets")
+SRC_ASSETS = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets")  # los datos viven en el addon (2026-12-03)
 DST_SOUND = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets", "mw_addon", "sound")
 DST_COL = os.path.join(DST_SOUND, "collision")
 

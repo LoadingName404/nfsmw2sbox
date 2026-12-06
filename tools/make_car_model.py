@@ -284,8 +284,7 @@ def main():
     body_parts = lod_a(["BASE", "KIT00_BODY", "KIT00_FRONT_WINDOW", "KIT00_REAR_WINDOW", "KIT00_FRONT_LEFT_WINDOW",
                         "KIT00_FRONT_RIGHT_WINDOW", "KIT00_REAR_LEFT_WINDOW", "KIT00_REAR_RIGHT_WINDOW", "KIT00_INTERIOR",
                         "KIT00_LEFT_HEADLIGHT", "KIT00_RIGHT_HEADLIGHT"])
-    # conductor de MW aparte (tarea 16): MWCarModel no lo dibuja (en Sandbox se ve el personaje del jugador sentado)
-    driver_parts = lod_a(["KIT00_DRIVER"])
+    # el conductor de MW (KIT00_DRIVER) no se exporta: en Sandbox va sentado el personaje del jugador (tarea 16)
     brake_parts = lod_a(["KIT00_LEFT_BRAKELIGHT", "KIT00_RIGHT_BRAKELIGHT"])
 
     def merged(solid_list, mirror=False):
@@ -302,7 +301,6 @@ def main():
     parts = [
         ("body", merged(body_parts)),
         ("brakelights", merged(brake_parts)),
-        ("driver", merged(driver_parts)),
         # la geometría de rueda/freno del juego es la del lado derecho (Y negativa hacia afuera); la izquierda se refleja
         ("tire_left", merged([tire], mirror=True)),
         ("tire_right", merged([tire])),

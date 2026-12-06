@@ -8,7 +8,7 @@ materiales, texturas y sonidos que el código carga por ruta lo son. Este script
 2. Rellena el prefab: esas propiedades (MWVehicle.CarData, MWCarModel.ModelData/MeshData, ...) y el componente
    MWAddonFiles con todos los scripts, materiales, texturas y sonidos del addon.
 
-Correr después de tools/sync_addon.py, tools/make_mwm_json.py y tools/make_engine_loops.py.
+Correr después de tools/make_mwm_json.py y tools/make_engine_loops.py.
 Uso: python -I tools/make_addon_data.py
 """
 import glob

@@ -59,7 +59,7 @@ def read_mwm(path):
 
 def main():
     car = sys.argv[1] if len(sys.argv) > 1 else "bmwm3gtre46"
-    src = os.path.join(ROOT, "nfsmw_handling", "nfsmw_handling", "Assets", "mw", "cars", car, car + ".mwm")
+    src = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets", "mw", "cars", car, car + ".mwm")
     dst_dir = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets", "mw_addon")
     os.makedirs(dst_dir, exist_ok=True)
     dst = os.path.join(dst_dir, car + ".mwm.json")

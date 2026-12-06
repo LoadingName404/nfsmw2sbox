@@ -237,7 +237,7 @@ def main():
     test_turbo = sys.argv[2] if len(sys.argv) > 2 else "turbo_sml1_00"
     os.makedirs(OUT, exist_ok=True)
     addon_engine(car)
-    snd = os.path.join(HERE, "..", "nfsmw_handling", "nfsmw_handling", "Assets", "data", "sound", "engine_%s.json" % car)
+    snd = os.path.join(HERE, "..", "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets", "data", "sound", "engine_%s.json" % car)
     import json
     bank = json.load(open(snd, encoding="utf-8")).get("AemsEngineBank")
     if bank:
