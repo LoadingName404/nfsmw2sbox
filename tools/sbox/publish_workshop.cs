@@ -8,15 +8,21 @@
 bool Publicar = true;
 ulong WorkshopItemId = 3843708092;
 string Visibilidad = "Public"; // Private / FriendsOnly / Unlisted / Public (Sandbox.Storage.Visibility)
-string Cambios = @"Settings page
-- New page in the Sandbox menu: NFS Most Wanted > BMW M3 GTR
-- All car controls can be rebound: throttle, brake, steering, handbrake, nitrous, gear up/down, reset, get out, change camera and look back
-- Warns when two actions share the same key; a Reset button restores the defaults
-- Settings are saved per player and kept between sessions
+string Cambios = @"Now a vehicle base
+- This addon is now the base for NFS Most Wanted cars, like simfphys in Garry's Mod. The BMW M3 GTR is still included
+- More MW cars are coming as separate addons that need this one: subscribe to both (the host needs both)
+- Car data, model, sound and effects are now read per car, so every car uses the same handling, sound and camera code
 
-Manual transmission
-- New Manual Transmission option, ported from MW: gears only change when you shift, the car holds the rev limiter and you can shift down to neutral
-- Can be turned on or off while driving";
+Settings
+- The settings page moved to Sandbox menu > MW Vehicle Base > Settings and works for every car of the base
+- Your key bindings and manual transmission setting are kept (moved to the new settings file automatically)
+
+For modders
+- New cars can use their own s&box model: wheels, lights and exhausts are child objects of the prefab
+- Car stats are checked when the car loads: a broken or missing value shows a clear message in the console
+
+Other
+- Internal clean-up (all classes now use the MW prefix to avoid clashes with other addons)";
 // Imagen del ítem (PNG/JPG, se recorta a cuadrado). Ruta relativa a la carpeta del addon; vacía = la que ya tenga.
 string Miniatura = "thumb.png";
 string[] Prefabs = { "entity/nfsmw_bmw_m3_gtr.prefab", "entity/mw_base_files.prefab" }; // el del auto + el manifiesto de la base

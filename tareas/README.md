@@ -83,6 +83,8 @@ y lecciones: `C:\Users\wilia\proyectos\proyecto_de_prueba\RESULTADOS_QWEN.md` y 
 | [10](10_segundo_auto_mw.md) | Segundo auto de MW completo (datos, sonido, modelo) y arreglar lo que falle | sonnet / high | 09 |
 | [11](11_auto_ejemplo_propio.md) | Auto de ejemplo con modelo que no es de MW, usando solo la base | sonnet / high | 06, 07 |
 | [12](12_guia_y_publicacion.md) | Guía "cómo hacer tu auto", descripción del Workshop y publicador para base + autos | sonnet / medium | 02, 10, 11 |
+| [tuneo/](tuneo/README.md) | Tarea 13: color de serie y tuneo con C (pintura, rendimiento, piezas, vinilos), subtareas 01–08 | cada subtarea dice el suyo | 04, 06 |
+| [14](14_colisiones_sbox.md) | Que la física de s&box no pelee con los choques de MW (una sola respuesta al manejar) | opus / high | — |
 
 Tareas que tocan los mismos archivos (mira `toca:`) no se corren a la vez. Todas usan el mismo editor de s&box: solo
 un chat en Play a la vez. Publicar lo hace solo el usuario.

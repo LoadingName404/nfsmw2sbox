@@ -722,6 +722,8 @@ Workshop (proyecto personal, por copyright), que usa la base. Herramientas: `too
 - Sin probar: publicar de verdad, que Steam marque el ítem requerido, y un auto aparte montado desde el Workshop junto a
   la base en el juego real (sí se probó con `mwtest_rx8`).
 - Miniatura: todos usan la de la base hasta que haya capturas por auto (`thumb.png` del proyecto).
+- Publicación real (2026-12-07, el usuario): 35 de 37 publicados (no listados); en los 35 el envoltorio dijo "base marcada como ítem requerido; descripción puesta". Fallaron `punto` y `camaro` con "Couldn't create a workshop item" (`ProjectPublisher.CompleteWorkshopUpload`, al crear el ítem en Steam; el addon no tiene que ver). Reintentar solo esos: `python -I tools/sbox/publish_cars.py punto camaro --publicar --solo-nuevos`. Antes, mirar en Steam (Workshop > Tus archivos) que no hayan quedado ítems vacíos a medio crear.
+- Tuneo y color de serie: tarea 13 (`tareas/tuneo/`). Hoy todos salen grises porque `make_car_model.py` usa un gris fijo (`B9BCC2`).
 
 ## Dudas abiertas / pendientes
 
@@ -774,6 +776,7 @@ Workshop (proyecto personal, por copyright), que usa la base. Herramientas: `too
     tomar las llamas). Falta probar un modelo con ruedas de origen fuera del eje y ruedas izquierdas giradas 180°, y un
     `Body` con varios `ModelRenderer`/`SkinnedModelRenderer`. El buggy de prueba trae sus ruedas en la malla: el generador
     las esconde achicando sus huesos `wheel_*` (`ProceduralBone`, escala 0,01; la copia local los conserva). `Seat`/`Eye` no se corren con `PrefabShift` (el autor tiene que centrar el prefab).
+23. Choques de s&box contra los de MW (2026-12-07, el usuario): al manejar el auto recibe dos respuestas (la del `Rigidbody`/`BoxCollider` y la de `Moment` de MW) y la detección depende de que s&box choque primero. Tarea nueva: `tareas/14_colisiones_sbox.md` (incluye el pendiente 10 y las cajas `CollisionGeometry`).
 
 ## Herramientas por auto (tarea 05, 2026-12-06)
 
