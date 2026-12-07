@@ -1,0 +1,21 @@
+{
+  "Title": "NFSMW - Mazda RX-7",
+  "Type": "addon",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "nfsmw_rx7",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "ParentPackage": "facepunch.sandbox"
+  }
+}

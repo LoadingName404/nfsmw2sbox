@@ -1,0 +1,21 @@
+{
+  "Title": "NFSMW - Audi A4 3.2 FSI quattro",
+  "Type": "addon",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "nfsmw_a4",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "ParentPackage": "facepunch.sandbox"
+  }
+}

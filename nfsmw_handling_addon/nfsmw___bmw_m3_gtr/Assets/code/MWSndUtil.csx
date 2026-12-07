@@ -3,21 +3,21 @@ using System;
 // Utilidades del sonido de NFS:MW (tarea 02), port de nfsmw_handling/Code/MW/MWSndUtil.cs a .csx.
 
 /// <summary>eCURVETYPE (SFXObj_EnumAttributes.hpp).</summary>
-public enum SndCurve { Linear = 0, Parabolic = 1, InvParabolic = 2, Sinusoid = 3, Power = 4, EqPwrSq = 5 }
+public enum MWSndCurve { Linear = 0, Parabolic = 1, InvParabolic = 2, Sinusoid = 3, Power = 4, EqPwrSq = 5 }
 
 /// <summary>cInterpLine (EAXSndUtil.cpp): interpolación de Start a Finish en Length milisegundos.</summary>
-public sealed class InterpLine
+public sealed class MWInterpLine
 {
 	float _elapsed;
 	float _length;
 	float _start;
 	float _finish;
-	SndCurve _curve;
+	MWSndCurve _curve;
 
 	public float Value { get; private set; }
 	public bool IsFinished { get; private set; } = true;
 
-	public void Initialize( float start, float finish, int lengthMs, SndCurve curve )
+	public void Initialize( float start, float finish, int lengthMs, MWSndCurve curve )
 	{
 		_length = lengthMs / 1000f;
 		if ( _length <= 0f ) _length = 0.01f;
@@ -47,18 +47,18 @@ public sealed class InterpLine
 			Value = _finish;
 			return;
 		}
-		Value = SndMath.CurveValue( _curve, _start, _finish, t, _length );
+		Value = MWSndMath.CurveValue( _curve, _start, _finish, t, _length );
 	}
 }
 
 /// <summary>cPathLine (EAXSndUtil.cpp): hasta 5 etapas de interpolación encadenadas.</summary>
-public sealed class PathLine
+public sealed class MWPathLine
 {
 	const int MaxStages = 6;
 	float[] _len = new float[6];
 	float[] _start = new float[6];
 	float[] _finish = new float[6];
-	SndCurve[] _curve = new SndCurve[6];
+	MWSndCurve[] _curve = new MWSndCurve[6];
 	float _elapsed;
 	int _num;
 	int _cur;
@@ -69,18 +69,18 @@ public sealed class PathLine
 	public void Initialize( float start, float finish, int lengthMs )
 	{
 		ClearStages();
-		AddStage( start, finish, lengthMs, SndCurve.Linear );
+		AddStage( start, finish, lengthMs, MWSndCurve.Linear );
 		Value = start;
 	}
 
 	public void ClearStages()
 	{
 		Value = 0f; _elapsed = 0f; _cur = 0; _num = 0;
-		for ( int i = 0; i < MaxStages; i++ ) { _len[i] = 0f; _start[i] = 0f; _finish[i] = 0f; _curve[i] = SndCurve.Linear; }
+		for ( int i = 0; i < MaxStages; i++ ) { _len[i] = 0f; _start[i] = 0f; _finish[i] = 0f; _curve[i] = MWSndCurve.Linear; }
 		IsFinished = false;
 	}
 
-	public void AddStage( float start, float finish, int lengthMs, SndCurve curve )
+	public void AddStage( float start, float finish, int lengthMs, MWSndCurve curve )
 	{
 		if ( _num == MaxStages - 1 ) return;
 		_len[_num] = lengthMs / 1000f;
@@ -109,12 +109,12 @@ public sealed class PathLine
 			else IsFinished = true;
 			return;
 		}
-		Value = SndMath.CurveValue( _curve[_cur], _start[_cur], _finish[_cur], t, _len[_cur] );
+		Value = MWSndMath.CurveValue( _curve[_cur], _start[_cur], _finish[_cur], t, _len[_cur] );
 	}
 }
 
 /// <summary>Average (Misc/Table.cpp): promedio de los últimos N valores registrados.</summary>
-public sealed class SndAverage
+public sealed class MWSndAverage
 {
 	float[] _data;
 	int _samples;
@@ -123,7 +123,7 @@ public sealed class SndAverage
 
 	public float Value { get; private set; }
 
-	public SndAverage( int slots ) { _data = new float[slots]; }
+	public MWSndAverage( int slots ) { _data = new float[slots]; }
 
 	public void Record( float v )
 	{
@@ -154,14 +154,14 @@ public sealed class SndAverage
 }
 
 /// <summary>Slope (EAXSndUtil.cpp): rampa lineal de Min a Max mientras la entrada va de Start a Finish.</summary>
-public sealed class SndSlope
+public sealed class MWSndSlope
 {
 	float _min;
 	float _max;
 	float _start;
 	float _finish;
 
-	public SndSlope( float min, float max, float start, float finish )
+	public MWSndSlope( float min, float max, float start, float finish )
 	{
 		_min = min; _max = max; _start = start;
 		_finish = MathF.Abs( finish - start ) < 1e-6f ? finish + 1e-6f : finish;
@@ -170,19 +170,19 @@ public sealed class SndSlope
 	public float GetValue( float input ) => Math.Clamp( (input - _start) / (_finish - _start), 0f, 1f ) * (_max - _min) + _min;
 }
 
-public static class SndMath
+public static class MWSndMath
 {
 	/// <summary>Valor de cInterpLine/cPathLine para la curva dada a t segundos de length.</summary>
-	public static float CurveValue( SndCurve curve, float start, float finish, float t, float length )
+	public static float CurveValue( MWSndCurve curve, float start, float finish, float t, float length )
 	{
 		float d = finish - start;
 		float r = t / length;
-		if ( curve == SndCurve.Parabolic ) return d * r * r + start;
-		if ( curve == SndCurve.InvParabolic ) return d * (-(r - 1f) * (r - 1f) + 1f) + start;
-		if ( curve == SndCurve.EqPwrSq )
+		if ( curve == MWSndCurve.Parabolic ) return d * r * r + start;
+		if ( curve == MWSndCurve.InvParabolic ) return d * (-(r - 1f) * (r - 1f) + 1f) + start;
+		if ( curve == MWSndCurve.EqPwrSq )
 		{
 			int delta = Math.Clamp( (int)(t * 32767f / length), 0, 0x7FFF );
-			return d * (NFSMixShape.GetCurveOutput( NFSMixShape.SHAPE_UP_EQPWR_SQ, delta, false ) / 32767f) + start;
+			return d * (MWNFSMixShape.GetCurveOutput( MWNFSMixShape.SHAPE_UP_EQPWR_SQ, delta, false ) / 32767f) + start;
 		}
 		return d * r + start;
 	}

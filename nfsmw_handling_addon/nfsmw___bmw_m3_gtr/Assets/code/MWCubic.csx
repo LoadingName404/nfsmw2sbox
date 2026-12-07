@@ -10,7 +10,7 @@ using System;
 /// Layout PC: Val 0x0, dVal 0x4, ValDesired 0x8, dValDesired 0xC, A..D 0x10..0x1C, time 0x20, duration 0x24,
 /// state 0x28, flags 0x2A.
 /// </summary>
-public sealed class Cubic1D
+public sealed class MWCubic1D
 {
 	public float Val, dVal, ValDesired, dValDesired;
 	float _a, _b, _c, _d;
@@ -19,7 +19,7 @@ public sealed class Cubic1D
 	public int State; // short en el juego (en .csx no hay conversión implícita de constantes a short)
 	public int Flags;
 
-	public Cubic1D( int flags, float duration )
+	public MWCubic1D( int flags, float duration )
 	{
 		Flags = flags;
 		Duration = duration;
@@ -102,16 +102,16 @@ public sealed class Cubic1D
 	}
 }
 
-/// <summary>tCubic3D: tres <see cref="Cubic1D"/> (x en 0x0, y en 0x2C, z en 0x58).</summary>
-public sealed class Cubic3D
+/// <summary>tCubic3D: tres <see cref="MWCubic1D"/> (x en 0x0, y en 0x2C, z en 0x58).</summary>
+public sealed class MWCubic3D
 {
-	public Cubic1D X, Y, Z;
+	public MWCubic1D X, Y, Z;
 
-	public Cubic3D( int flags, float duration )
+	public MWCubic3D( int flags, float duration )
 	{
-		X = new Cubic1D( flags, duration );
-		Y = new Cubic1D( flags, duration );
-		Z = new Cubic1D( flags, duration );
+		X = new MWCubic1D( flags, duration );
+		Y = new MWCubic1D( flags, duration );
+		Z = new MWCubic1D( flags, duration );
 	}
 
 	public Vector3 Val => new Vector3( X.Val, Y.Val, Z.Val );
@@ -151,7 +151,7 @@ public sealed class Cubic3D
 /// para las entradas de 0xB0 bytes de la cámara). Igual que el juego: índice = ftol (trunca hacia cero), y si el
 /// argumento queda un poco por debajo del mínimo interpola entre las dos primeras entradas con t = arg + 1.
 /// </summary>
-public static class CamTable
+public static class MWCamTable
 {
 	/// <summary>Índice inferior de la mezcla (sin tuplas en .csx: Locate se separa en índice / fracción / exacto).</summary>
 	static int LocateIndex( int count, float min, float max, float arg )

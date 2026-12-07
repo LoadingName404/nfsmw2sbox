@@ -7,7 +7,7 @@ using System;
 /// <see cref="MWSandboxCar"/>) o el host si no maneja nadie. El dueño copia aquí, en cada paso, lo que los demás
 /// necesitan para dibujar y hacer sonar el auto (motor, controles, ruedas, velocidad). La pose la manda s&box.
 /// En los demás clientes <see cref="MWVehicle"/> no simula: <see cref="ApplyTo"/> carga estos valores en sus objetos de
-/// simulación (EngineRacer, SuspensionRacer, MWBody, VehicleContext), así el modelo, la carrocería, las marcas, el humo,
+/// simulación (MWEngineRacer, MWSuspensionRacer, MWBody, MWVehicleContext), así el modelo, la carrocería, las marcas, el humo,
 /// el sonido y los efectos los leen igual que en el auto que se simula.
 /// APROXIMACIÓN: los valores llegan al ritmo de la red y se suavizan; la superficie de cada rueda no se manda (asfalto).
 /// Multijugador 03: la suspensión no se manda ni se simula en los demás. Cada cliente apoya las ruedas con su propia
@@ -64,7 +64,7 @@ public sealed class MWNetState : Component
 	[Sync] public float Steer0 { get; set; }
 	[Sync] public float Steer1 { get; set; }
 
-	InputControls _controls;
+	MWInputControls _controls;
 	float _simTime;
 	bool _hasApplied;
 
@@ -111,7 +111,7 @@ public sealed class MWNetState : Component
 		_hasApplied = true;
 
 		e.SetNetState( Lerp( e.RPM, Rpm, k ), Gear, Lerp( e.Throttle, Throttle, k ), Shifting, NosOn, NosCapacity, Psi );
-		if ( _controls == null ) _controls = new InputControls();
+		if ( _controls == null ) _controls = new MWInputControls();
 		_controls.Gas = Gas;
 		_controls.Brake = Brake;
 		_controls.HandBrake = HandBrake;
@@ -127,7 +127,7 @@ public sealed class MWNetState : Component
 		var ctx = v.Context;
 		_simTime += dt;
 		ctx.SimTime = _simTime;
-		ctx.Speed = V3.Dot( body.LinearVel, body.Matrix.Forward );
+		ctx.Speed = MWV3.Dot( body.LinearVel, body.Matrix.Forward );
 		ctx.AbsoluteSpeed = body.LinearVel.Length;
 
 		PlaceWheels( v, dt );
@@ -160,7 +160,7 @@ public sealed class MWNetState : Component
 		_hasApplied = false; // al volver a ApplyTo arranca sin suavizar
 
 		e.SetNetState( e.GetMinRPM(), e.CurrentGear, 0f, false, false, e.NOSCapacity, 0f );
-		if ( _controls == null ) _controls = new InputControls();
+		if ( _controls == null ) _controls = new MWInputControls();
 		_controls.Gas = 0f;
 		_controls.Brake = 0f;
 		_controls.HandBrake = 1f;
@@ -176,7 +176,7 @@ public sealed class MWNetState : Component
 		var ctx = v.Context;
 		_simTime += dt;
 		ctx.SimTime = _simTime;
-		ctx.Speed = V3.Dot( linVel, body.Matrix.Forward );
+		ctx.Speed = MWV3.Dot( linVel, body.Matrix.Forward );
 		ctx.AbsoluteSpeed = linVel.Length;
 
 		PlaceWheels( v, dt );
@@ -216,7 +216,7 @@ public sealed class MWNetState : Component
 	/// <summary>
 	/// Multijugador 03: apoyo mínimo de las ruedas de un auto ajeno, sin simular la suspensión.
 	/// Usa la consulta al suelo del juego (Wheel::UpdatePosition → MWVehicle.Probe, desde el brazo de cada rueda) y la
-	/// compresión de SuspensionRacer::DoSprings sin fuerzas: altura de manejo · inclinación + penetración, entre 0
+	/// compresión de MWSuspensionRacer::DoSprings sin fuerzas: altura de manejo · inclinación + penetración, entre 0
 	/// (extensión máxima: sin suelo la rueda cuelga dentro del auto) y TRAVEL (compresión máxima). Con eso
 	/// Tire.IsOnGround (humo, marcas, sonido, cámara) sale del suelo que ve este cliente.
 	/// APROXIMACIÓN: el juego no tiene este caso. Sin resortes ni amortiguadores la rueda sigue el suelo al instante,
@@ -235,13 +235,13 @@ public sealed class MWNetState : Component
 			int axle = i / 2;
 			var t = s.Tires[i];
 			t.UpdatePosition( body.AngularVel, body.LinearVel, body.Matrix, cog, dt, t.Radius, v, body.Dimension.y * 2f );
-			float upness = U.Clamp( V3.Dot( t.Normal, vUp ), 0f, 1f );
+			float upness = MWU.Clamp( MWV3.Dot( t.Normal, vUp ), 0f, 1f );
 			float rideHeight = s.GetRideHeight( i );
-			float travel = U.INCH2METERS( c.Travel[axle] );
-			float comp = U.Clamp( rideHeight * upness + t.NormalW, 0f, travel );
+			float travel = MWU.INCH2METERS( c.Travel[axle] );
+			float comp = MWU.Clamp( rideHeight * upness + t.NormalW, 0f, travel );
 			t.SetCompression( comp );
 			// resorte de DoSprings, sin amortiguador ni barra
-			float spring = comp * U.LBIN2NM( c.SpringStiffness[axle] ) * (comp * c.SpringProgression[axle] + 1f);
+			float spring = comp * MWU.LBIN2NM( c.SpringStiffness[axle] ) * (comp * c.SpringProgression[axle] + 1f);
 			t.Load = comp > 0f ? spring : 0f;
 			if ( comp > 0f ) onGround++;
 			// punto de contacto como al final de DoSprings: brazo + (compresión − altura de manejo) hacia arriba

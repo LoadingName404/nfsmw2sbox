@@ -1,0 +1,540 @@
+{
+  "RootObject": {
+    "__guid": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "SL 65 AMG",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "vehicle",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "MWCarDefinition",
+        "__guid": "71525d1f-4a37-4c0c-854b-1ef28f2c05c7",
+        "__enabled": true,
+        "Flags": 0,
+        "FormatVersion": 1,
+        "CarId": "sl65",
+        "DisplayName": "SL 65 AMG",
+        "BaseCar": "sl65",
+        "Handling": "mw_addon/cars/sl65/handling.csx",
+        "MwModel": "mw_addon/cars/sl65/mwmodel.csx",
+        "MwMesh": "mw_addon/cars/sl65/mwmesh.csx",
+        "CarFx": "mw_addon/cars/sl65/carfx.csx",
+        "TireFx": "mw_addon/cars/sl65/tirefx.csx",
+        "CollisionFx": "mw_addon/cars/sl65/collisionfx.csx",
+        "BodyMotion": "mw_addon/cars/sl65/bodymotion.csx",
+        "Camera": "mw_addon/cars/sl65/camera.csx",
+        "Sound": "mw_addon/cars/sl65/sound.csx",
+        "SoundModules": "mw_addon/cars/sl65/soundmodules.csx"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "fbeb0c3f-fc0b-423b-a8d8-edd0bc6b36b3",
+        "__enabled": true,
+        "Flags": 0,
+        "Center": "0,0,0",
+        "Scale": "177.165,74.803,48.819",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "11a80143-95a0-4d36-a5b8-0222004a1ca0",
+        "__enabled": true,
+        "Flags": 0,
+        "Gravity": true,
+        "LinearDamping": 0,
+        "AngularDamping": 0,
+        "MassOverride": 1400,
+        "StartAsleep": false,
+        "CollisionEventsEnabled": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "MWVehicle",
+        "__guid": "47c09826-97eb-4dc6-a6cb-72c1451aaa7e",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null
+      },
+      {
+        "__type": "MWNetState",
+        "__guid": "18de6da5-afda-4a0f-ace2-9cd770fed18e",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWTireEffects",
+        "__guid": "6aab247f-2999-4703-b830-bbacf3caa530",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "47c09826-97eb-4dc6-a6cb-72c1451aaa7e",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "MWCarModel",
+        "__guid": "daae8ad3-7775-49e1-a7f4-33e1aac7dfa2",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "47c09826-97eb-4dc6-a6cb-72c1451aaa7e",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "MWBodyMotion",
+        "__guid": "02ae6c22-98fa-4346-a56c-1fd68cd12293",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "47c09826-97eb-4dc6-a6cb-72c1451aaa7e",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "MWCarLights",
+        "__guid": "659058bf-ab06-4db3-82ce-cb62bf56705f",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "47c09826-97eb-4dc6-a6cb-72c1451aaa7e",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWVehicle"
+        },
+        "CarModel": {
+          "_type": "component",
+          "component_id": "daae8ad3-7775-49e1-a7f4-33e1aac7dfa2",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWCarModel"
+        },
+        "ChaseCamera": {
+          "_type": "component",
+          "component_id": "5f9b0ea9-529d-4449-92dd-073ffae2e419",
+          "go": "5210f8d7-be97-4b18-ad27-be6cd3471379",
+          "component_type": "MWChaseCamera"
+        }
+      },
+      {
+        "__type": "MWExhaustFx",
+        "__guid": "8d6f46dd-a7a0-45ee-92fa-3fa5b0a491d1",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "47c09826-97eb-4dc6-a6cb-72c1451aaa7e",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWVehicle"
+        },
+        "CarModel": {
+          "_type": "component",
+          "component_id": "daae8ad3-7775-49e1-a7f4-33e1aac7dfa2",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWCarModel"
+        }
+      },
+      {
+        "__type": "MWCollisionFx",
+        "__guid": "a347de34-d91b-4a73-9d76-c71c4c8b32c3",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "47c09826-97eb-4dc6-a6cb-72c1451aaa7e",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "MWResetCar",
+        "__guid": "9bcba949-dae8-42d4-9d5b-7ec7cc3a67ac",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "47c09826-97eb-4dc6-a6cb-72c1451aaa7e",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "Sandbox.BaseChair",
+        "__guid": "868959dd-17ac-4a3d-bea0-946d706c9750",
+        "__enabled": true,
+        "Flags": 0,
+        "SeatPosition": {
+          "_type": "gameobject",
+          "go": "c1fb4a35-f81f-4cf2-9b3e-9088f27b34db"
+        },
+        "EyePosition": {
+          "_type": "gameobject",
+          "go": "d0d5b356-113b-4bbc-b4c7-45787a1d242d"
+        }
+      },
+      {
+        "__type": "MWSandboxCar",
+        "__guid": "84691ec8-f910-4153-b373-1e430624f939",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "47c09826-97eb-4dc6-a6cb-72c1451aaa7e",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWVehicle"
+        },
+        "Seat": {
+          "_type": "component",
+          "component_id": "868959dd-17ac-4a3d-bea0-946d706c9750",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "BaseChair"
+        },
+        "ChaseCamera": {
+          "_type": "component",
+          "component_id": "5f9b0ea9-529d-4449-92dd-073ffae2e419",
+          "go": "5210f8d7-be97-4b18-ad27-be6cd3471379",
+          "component_type": "MWChaseCamera"
+        }
+      },
+      {
+        "__type": "MWCarSound",
+        "__guid": "3824f26e-4682-4c61-8641-78d8e29725f0",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWCollisionSound",
+        "__guid": "a0b80a7f-8249-40e5-a21d-3dc8bac3094d",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "47c09826-97eb-4dc6-a6cb-72c1451aaa7e",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWVehicle"
+        },
+        "Fx": {
+          "_type": "component",
+          "component_id": "a347de34-d91b-4a73-9d76-c71c4c8b32c3",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWCollisionFx"
+        },
+        "CarSound": {
+          "_type": "component",
+          "component_id": "3824f26e-4682-4c61-8641-78d8e29725f0",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWCarSound"
+        },
+        "SandboxCar": {
+          "_type": "component",
+          "component_id": "84691ec8-f910-4153-b373-1e430624f939",
+          "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+          "component_type": "MWSandboxCar"
+        }
+      },
+      {
+        "__type": "MWAddonFiles",
+        "__guid": "e2759b09-60be-460b-8522-f97a3900431d",
+        "__enabled": true,
+        "Flags": 0,
+        "Scripts": [
+          "mw_addon/cars/sl65/bodymotion.csx",
+          "mw_addon/cars/sl65/camera.csx",
+          "mw_addon/cars/sl65/carfx.csx",
+          "mw_addon/cars/sl65/collisionfx.csx",
+          "mw_addon/cars/sl65/handling.csx",
+          "mw_addon/cars/sl65/mwmesh.csx",
+          "mw_addon/cars/sl65/mwmodel.csx",
+          "mw_addon/cars/sl65/sound.csx",
+          "mw_addon/cars/sl65/soundmodules.csx",
+          "mw_addon/cars/sl65/tirefx.csx",
+          "code/nfsmw_sl65_basecheck.csx"
+        ],
+        "Materials": [
+          "mw/cars/sl65/mat/brakelight_on.vmat",
+          "mw/cars/sl65/mat/carbottom.vmat",
+          "mw/cars/sl65/mat/doorline__diablohp.vmat",
+          "mw/cars/sl65/mat/licenseplate.vmat",
+          "mw/cars/sl65/mat/paint.vmat",
+          "mw/cars/sl65/mat/rear_defroster__windshield.vmat",
+          "mw/cars/sl65/mat/rotor2.vmat",
+          "mw/cars/sl65/mat/sl65_badging.vmat",
+          "mw/cars/sl65/mat/sl65_interior.vmat",
+          "mw/cars/sl65/mat/sl65_kit00_brakelight_o.vmat",
+          "mw/cars/sl65/mat/sl65_kit00_headlight_gl__headlightglass.vmat",
+          "mw/cars/sl65/mat/sl65_kit00_headlight_on.vmat",
+          "mw/cars/sl65/mat/sl65_misc.vmat",
+          "mw/cars/sl65/mat/sl65_tire.vmat",
+          "mw/cars/sl65/mat/tire_back.vmat",
+          "mw/cars/sl65/mat/tread.vmat",
+          "mw/cars/sl65/mat/window_front__windshield.vmat",
+          "mw/cars/sl65/mat/window_mask.vmat"
+        ],
+        "Textures": [],
+        "Sounds": [
+          "mw_addon/sound/engine_aems/car_59_eng_mb_ee_00.wav",
+          "mw_addon/sound/engine_aems/car_59_eng_mb_ee_01.wav",
+          "mw_addon/sound/engine_aems/car_59_eng_mb_ee_02.wav",
+          "mw_addon/sound/engine_aems/car_59_eng_mb_ee_03.wav",
+          "mw_addon/sound/engine_aems/car_59_eng_mb_ee_04.wav",
+          "mw_addon/sound/engine_aems/car_59_eng_mb_ee_05.wav",
+          "mw_addon/sound/engine_aems/car_59_eng_mb_ee_06.wav",
+          "mw_addon/sound/engine_aems/car_59_eng_mb_ee_07.wav",
+          "mw_addon/sound/sweeteners/swtn_car_59_mb_00.wav",
+          "mw_addon/sound/sweeteners/swtn_car_59_mb_01.wav",
+          "mw_addon/sound/sweeteners/swtn_car_59_mb_02.wav",
+          "mw_addon/sound/sweeteners/swtn_car_59_mb_03.wav",
+          "mw_addon/sound/sweeteners/swtn_car_59_mb_04.wav",
+          "mw_addon/sound/sweeteners/swtn_car_59_mb_05.wav",
+          "mw_addon/sound/sweeteners/swtn_car_59_mb_06.wav",
+          "mw_addon/sound/sweeteners/swtn_car_59_mb_07.wav",
+          "mw_addon/sound/sweeteners/swtn_car_59_mb_08.wav",
+          "mw_addon/sound/sweeteners/swtn_car_59_mb_09.wav",
+          "mw_addon/sound/sweeteners/swtn_car_59_mb_10.wav",
+          "mw_addon/sound/sweeteners/swtn_car_59_mb_11.wav",
+          "mw_addon/sound/turbo/turbo_sc_mbz_mb_00.wav",
+          "mw_addon/sound/turbo/turbo_sc_mbz_mb_01.wav",
+          "mw_addon/sound/turbo/turbo_sc_mbz_mb_02.wav",
+          "mw_addon/sound/turbo/turbo_sc_mbz_mb_03.wav",
+          "mw_addon/sound/turbo/turbo_sc_mbz_mb_04.wav",
+          "mw_addon/engine/mbz_sl65/accel_1561.wav",
+          "mw_addon/engine/mbz_sl65/accel_1636.wav",
+          "mw_addon/engine/mbz_sl65/accel_1727.wav",
+          "mw_addon/engine/mbz_sl65/accel_1832.wav",
+          "mw_addon/engine/mbz_sl65/accel_1933.wav",
+          "mw_addon/engine/mbz_sl65/accel_2015.wav",
+          "mw_addon/engine/mbz_sl65/accel_2103.wav",
+          "mw_addon/engine/mbz_sl65/accel_2179.wav",
+          "mw_addon/engine/mbz_sl65/accel_2248.wav",
+          "mw_addon/engine/mbz_sl65/accel_2307.wav",
+          "mw_addon/engine/mbz_sl65/accel_2422.wav",
+          "mw_addon/engine/mbz_sl65/accel_2479.wav",
+          "mw_addon/engine/mbz_sl65/accel_2546.wav",
+          "mw_addon/engine/mbz_sl65/accel_2614.wav",
+          "mw_addon/engine/mbz_sl65/accel_2686.wav",
+          "mw_addon/engine/mbz_sl65/accel_2828.wav",
+          "mw_addon/engine/mbz_sl65/accel_2884.wav",
+          "mw_addon/engine/mbz_sl65/accel_2999.wav",
+          "mw_addon/engine/mbz_sl65/accel_3051.wav",
+          "mw_addon/engine/mbz_sl65/accel_3150.wav",
+          "mw_addon/engine/mbz_sl65/accel_3247.wav",
+          "mw_addon/engine/mbz_sl65/accel_3344.wav",
+          "mw_addon/engine/mbz_sl65/accel_3438.wav",
+          "mw_addon/engine/mbz_sl65/accel_3554.wav",
+          "mw_addon/engine/mbz_sl65/accel_3624.wav",
+          "mw_addon/engine/mbz_sl65/accel_3767.wav",
+          "mw_addon/engine/mbz_sl65/accel_3846.wav",
+          "mw_addon/engine/mbz_sl65/accel_3966.wav",
+          "mw_addon/engine/mbz_sl65/accel_4105.wav",
+          "mw_addon/engine/mbz_sl65/accel_4231.wav",
+          "mw_addon/engine/mbz_sl65/accel_4328.wav",
+          "mw_addon/engine/mbz_sl65/accel_4464.wav",
+          "mw_addon/engine/mbz_sl65/accel_4615.wav",
+          "mw_addon/engine/mbz_sl65/accel_4734.wav",
+          "mw_addon/engine/mbz_sl65/accel_4889.wav",
+          "mw_addon/engine/mbz_sl65/accel_5032.wav",
+          "mw_addon/engine/mbz_sl65/accel_5169.wav",
+          "mw_addon/engine/mbz_sl65/accel_5333.wav",
+          "mw_addon/engine/mbz_sl65/accel_5493.wav",
+          "mw_addon/engine/mbz_sl65/accel_5672.wav",
+          "mw_addon/engine/mbz_sl65/accel_5834.wav",
+          "mw_addon/engine/mbz_sl65/accel_6022.wav",
+          "mw_addon/engine/mbz_sl65/accel_6182.wav",
+          "mw_addon/engine/mbz_sl65/accel_6374.wav",
+          "mw_addon/engine/mbz_sl65/accel_6562.wav",
+          "mw_addon/engine/mbz_sl65/accel_6777.wav",
+          "mw_addon/engine/mbz_sl65/accel_6960.wav",
+          "mw_addon/engine/mbz_sl65/accel_7173.wav",
+          "mw_addon/engine/mbz_sl65/accel_7389.wav",
+          "mw_addon/engine/mbz_sl65/accel_7516.wav",
+          "mw_addon/engine/mbz_sl65/decel_3147.wav",
+          "mw_addon/engine/mbz_sl65/decel_3206.wav",
+          "mw_addon/engine/mbz_sl65/decel_3316.wav",
+          "mw_addon/engine/mbz_sl65/decel_3418.wav",
+          "mw_addon/engine/mbz_sl65/decel_3518.wav",
+          "mw_addon/engine/mbz_sl65/decel_3624.wav",
+          "mw_addon/engine/mbz_sl65/decel_3727.wav",
+          "mw_addon/engine/mbz_sl65/decel_3867.wav",
+          "mw_addon/engine/mbz_sl65/decel_3970.wav",
+          "mw_addon/engine/mbz_sl65/decel_4104.wav",
+          "mw_addon/engine/mbz_sl65/decel_4203.wav",
+          "mw_addon/engine/mbz_sl65/decel_4341.wav",
+          "mw_addon/engine/mbz_sl65/decel_4486.wav",
+          "mw_addon/engine/mbz_sl65/decel_4585.wav",
+          "mw_addon/engine/mbz_sl65/decel_4734.wav",
+          "mw_addon/engine/mbz_sl65/decel_4870.wav",
+          "mw_addon/engine/mbz_sl65/decel_5044.wav",
+          "mw_addon/engine/mbz_sl65/decel_5173.wav",
+          "mw_addon/engine/mbz_sl65/decel_5337.wav",
+          "mw_addon/engine/mbz_sl65/decel_5468.wav",
+          "mw_addon/engine/mbz_sl65/decel_5632.wav",
+          "mw_addon/engine/mbz_sl65/decel_5814.wav",
+          "mw_addon/engine/mbz_sl65/decel_5986.wav",
+          "mw_addon/engine/mbz_sl65/decel_6157.wav",
+          "mw_addon/engine/mbz_sl65/decel_6194.wav"
+        ]
+      },
+      {
+        "__type": "MWBaseCheck_sl65",
+        "__guid": "590f4104-6791-4c4e-abbb-0b102f5e4e4a",
+        "Flags": 0,
+        "__enabled": true
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "c1fb4a35-f81f-4cf2-9b3e-9088f27b34db",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Seat",
+        "Position": "-8.28,15.42,-34.57",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [],
+        "Children": []
+      },
+      {
+        "__guid": "d0d5b356-113b-4bbc-b4c7-45787a1d242d",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Eye",
+        "Position": "-12.28,15.42,12.43",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [],
+        "Children": []
+      },
+      {
+        "__guid": "5210f8d7-be97-4b18-ad27-be6cd3471379",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "ChaseCamera",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "MWChaseCamera",
+            "__guid": "5f9b0ea9-529d-4449-92dd-073ffae2e419",
+            "__enabled": true,
+            "Flags": 0,
+            "OnComponentDestroy": null,
+            "OnComponentDisabled": null,
+            "OnComponentEnabled": null,
+            "OnComponentFixedUpdate": null,
+            "OnComponentStart": null,
+            "OnComponentUpdate": null,
+            "Target": {
+              "_type": "component",
+              "component_id": "47c09826-97eb-4dc6-a6cb-72c1451aaa7e",
+              "go": "9f09ae56-d4ea-4daf-998a-a3a2c9d5e4df",
+              "component_type": "MWVehicle"
+            }
+          }
+        ],
+        "Children": []
+      },
+      {
+        "__guid": "94ff6dd8-fbe0-4194-be1e-3773b082384d",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Hud",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ScreenPanel",
+            "__guid": "9d02b616-72ac-4e90-8c3c-d65857636f6e",
+            "__enabled": true,
+            "Flags": 0,
+            "AutoScreenScale": true,
+            "Opacity": 1,
+            "Scale": 1,
+            "ScaleStrategy": "ConsistentHeight",
+            "ZIndex": 50
+          },
+          {
+            "__type": "MWHud",
+            "__guid": "ae0fb898-369a-47c1-a9f4-310773639180",
+            "__enabled": true,
+            "Flags": 0
+          }
+        ],
+        "Children": []
+      }
+    ]
+  },
+  "ResourceVersion": 2,
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "__references": [],
+  "__version": 2
+}

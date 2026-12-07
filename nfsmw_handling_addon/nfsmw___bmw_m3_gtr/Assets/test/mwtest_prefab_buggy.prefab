@@ -1,0 +1,770 @@
+{
+  "RootObject": {
+    "__guid": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "MW Test Buggy (prefab)",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "vehicle",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "MWCarDefinition",
+        "__guid": "361bbdc1-d23b-4e8f-915c-32b709fbfa92",
+        "__enabled": true,
+        "Flags": 0,
+        "FormatVersion": 1,
+        "CarId": "mwtest_buggy",
+        "DisplayName": "MW Test Buggy",
+        "BaseCar": "bmwm3gtre46",
+        "ModelType": "Prefab"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "50bb98f9-fae6-4792-a727-746a61aa021f",
+        "__enabled": true,
+        "Flags": 0,
+        "Center": "0,0,0",
+        "Scale": "177.165,74.803,48.819",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "f5d93b05-b881-4961-a577-90964dd00ed1",
+        "__enabled": true,
+        "Flags": 0,
+        "Gravity": true,
+        "LinearDamping": 0,
+        "AngularDamping": 0,
+        "MassOverride": 1400,
+        "StartAsleep": false,
+        "CollisionEventsEnabled": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "MWVehicle",
+        "__guid": "bd3ef80c-1256-4b49-bb54-798096fe9a33",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null
+      },
+      {
+        "__type": "MWNetState",
+        "__guid": "3f9bbd2c-d4ba-43f2-9190-8e60189c04f8",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWTireEffects",
+        "__guid": "48e6bfdf-c77e-4734-99c6-b9967e4734de",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "bd3ef80c-1256-4b49-bb54-798096fe9a33",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "MWCarModel",
+        "__guid": "891ec40a-49b9-4805-ab9c-1f65a9ff9027",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "bd3ef80c-1256-4b49-bb54-798096fe9a33",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "MWBodyMotion",
+        "__guid": "98859264-3753-4c64-8b47-d2ab67b35d9c",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "bd3ef80c-1256-4b49-bb54-798096fe9a33",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "MWCarLights",
+        "__guid": "37da62f5-1795-444f-85d4-09be71e325a8",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "bd3ef80c-1256-4b49-bb54-798096fe9a33",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWVehicle"
+        },
+        "CarModel": {
+          "_type": "component",
+          "component_id": "891ec40a-49b9-4805-ab9c-1f65a9ff9027",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWCarModel"
+        },
+        "ChaseCamera": {
+          "_type": "component",
+          "component_id": "71bb8d27-b2ce-4111-b3c4-2a3c689978d0",
+          "go": "752ae05a-24e8-4b27-b100-b165a7e56466",
+          "component_type": "MWChaseCamera"
+        }
+      },
+      {
+        "__type": "MWExhaustFx",
+        "__guid": "0accbf03-ff6b-4077-b2ac-fadeb5871cf0",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "bd3ef80c-1256-4b49-bb54-798096fe9a33",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWVehicle"
+        },
+        "CarModel": {
+          "_type": "component",
+          "component_id": "891ec40a-49b9-4805-ab9c-1f65a9ff9027",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWCarModel"
+        }
+      },
+      {
+        "__type": "MWCollisionFx",
+        "__guid": "2f272a28-3bd3-46a3-8dfa-aa94d65d06aa",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "bd3ef80c-1256-4b49-bb54-798096fe9a33",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "MWResetCar",
+        "__guid": "06ea30ed-872f-4d5f-8e86-312e761634a2",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "bd3ef80c-1256-4b49-bb54-798096fe9a33",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "Sandbox.BaseChair",
+        "__guid": "97c5753f-d162-4a8c-9547-bc7c5cf47fc7",
+        "__enabled": true,
+        "Flags": 0,
+        "SeatPosition": {
+          "_type": "gameobject",
+          "go": "d27792d0-4c8d-4f4e-81e0-48794961b52b"
+        },
+        "EyePosition": {
+          "_type": "gameobject",
+          "go": "5775b94a-22d8-4b60-a52b-d93d234c95e8"
+        }
+      },
+      {
+        "__type": "MWSandboxCar",
+        "__guid": "1c456e72-2efe-454d-9bbf-6275f1af5932",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "bd3ef80c-1256-4b49-bb54-798096fe9a33",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWVehicle"
+        },
+        "Seat": {
+          "_type": "component",
+          "component_id": "97c5753f-d162-4a8c-9547-bc7c5cf47fc7",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "BaseChair"
+        },
+        "ChaseCamera": {
+          "_type": "component",
+          "component_id": "71bb8d27-b2ce-4111-b3c4-2a3c689978d0",
+          "go": "752ae05a-24e8-4b27-b100-b165a7e56466",
+          "component_type": "MWChaseCamera"
+        }
+      },
+      {
+        "__type": "MWCarSound",
+        "__guid": "0b0868ae-b468-4447-bbaa-e744286f6a8d",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWCollisionSound",
+        "__guid": "4dd64e52-c554-4434-a7e7-b6fdf3d5e017",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "bd3ef80c-1256-4b49-bb54-798096fe9a33",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWVehicle"
+        },
+        "Fx": {
+          "_type": "component",
+          "component_id": "2f272a28-3bd3-46a3-8dfa-aa94d65d06aa",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWCollisionFx"
+        },
+        "CarSound": {
+          "_type": "component",
+          "component_id": "0b0868ae-b468-4447-bbaa-e744286f6a8d",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWCarSound"
+        },
+        "SandboxCar": {
+          "_type": "component",
+          "component_id": "1c456e72-2efe-454d-9bbf-6275f1af5932",
+          "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+          "component_type": "MWSandboxCar"
+        }
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "4f064af9-6184-4e45-919b-8cb1072f8acd",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Body",
+        "Position": "-3.0092,0.0,-37.0843",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.SkinnedModelRenderer",
+            "__guid": "4ef14f51-ad8f-44b9-b746-5c2c347b38bf",
+            "__enabled": true,
+            "Flags": 0,
+            "Model": "vehicles/buggy/buggy_rigged.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1",
+            "CreateBoneObjects": true
+          }
+        ],
+        "Children": [
+          {
+            "__guid": "ba2be201-f39d-4e1f-9dee-1a8f0f69fcd8",
+            "__version": 2,
+            "Flags": 4,
+            "Name": "root",
+            "Position": "0,0,0",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": [
+              {
+                "__guid": "fe444fa8-f1cf-4cf0-918a-b877a1f1a186",
+                "__version": 2,
+                "Flags": 1028,
+                "Name": "wheel_fl",
+                "Position": "80.9197,32.902,15.1762",
+                "Rotation": "0,0,0.70711,0.70711",
+                "Scale": "0.01,0.01,0.01",
+                "Tags": "",
+                "Enabled": true,
+                "NetworkMode": 2,
+                "NetworkFlags": 0,
+                "NetworkOrphaned": 0,
+                "NetworkTransmit": true,
+                "OwnerTransfer": 1,
+                "Components": [],
+                "Children": []
+              },
+              {
+                "__guid": "a9df4c5c-a17a-40d3-9edf-f0ccad627249",
+                "__version": 2,
+                "Flags": 1028,
+                "Name": "wheel_fr",
+                "Position": "80.9197,-32.7258,15.1761",
+                "Rotation": "0,0,-0.70711,0.70711",
+                "Scale": "0.01,0.01,0.01",
+                "Tags": "",
+                "Enabled": true,
+                "NetworkMode": 2,
+                "NetworkFlags": 0,
+                "NetworkOrphaned": 0,
+                "NetworkTransmit": true,
+                "OwnerTransfer": 1,
+                "Components": [],
+                "Children": []
+              },
+              {
+                "__guid": "bb846f00-335e-4045-8efb-89e64c2ab21e",
+                "__version": 2,
+                "Flags": 1028,
+                "Name": "wheel_rl",
+                "Position": "-50.8667,33.019,20.8187",
+                "Rotation": "0,0,0.70711,0.70711",
+                "Scale": "0.01,0.01,0.01",
+                "Tags": "",
+                "Enabled": true,
+                "NetworkMode": 2,
+                "NetworkFlags": 0,
+                "NetworkOrphaned": 0,
+                "NetworkTransmit": true,
+                "OwnerTransfer": 1,
+                "Components": [],
+                "Children": []
+              },
+              {
+                "__guid": "65f9d587-b212-485e-b48d-ad1cdad87c1d",
+                "__version": 2,
+                "Flags": 1028,
+                "Name": "wheel_rr",
+                "Position": "-50.8667,-33.065,20.8187",
+                "Rotation": "0,0,-0.70711,0.70711",
+                "Scale": "0.01,0.01,0.01",
+                "Tags": "",
+                "Enabled": true,
+                "NetworkMode": 2,
+                "NetworkFlags": 0,
+                "NetworkOrphaned": 0,
+                "NetworkTransmit": true,
+                "OwnerTransfer": 1,
+                "Components": [],
+                "Children": []
+              }
+            ]
+          },
+          {
+            "__guid": "2ad59961-8680-4b7e-bb2c-67eefe4c4ff9",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "LEFT_HEADLIGHT",
+            "Position": "84,26.7,37.6",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": []
+          },
+          {
+            "__guid": "528575b1-24bc-49c7-b1c3-c74ed6c2acc1",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "RIGHT_HEADLIGHT",
+            "Position": "84,-26.6,37.6",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": []
+          },
+          {
+            "__guid": "53892e5f-a9af-422e-ad41-c126d3e2faf4",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "LEFT_BRAKELIGHT",
+            "Position": "-90,30,40",
+            "Rotation": "0,0,1,0",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": []
+          },
+          {
+            "__guid": "9cdb580a-3755-4bf5-8bc8-401ce9aba2cd",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "RIGHT_BRAKELIGHT",
+            "Position": "-90,-30,40",
+            "Rotation": "0,0,1,0",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": []
+          },
+          {
+            "__guid": "59ed5317-2da3-43b2-8ee1-b2df15f31f52",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "LEFT_REVERSE",
+            "Position": "-90,22,40",
+            "Rotation": "0,0,1,0",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": []
+          },
+          {
+            "__guid": "c3625089-18ae-4f73-9c81-aa25e5c9b91f",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "RIGHT_REVERSE",
+            "Position": "-90,-22,40",
+            "Rotation": "0,0,1,0",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": []
+          },
+          {
+            "__guid": "0d4903d3-e236-441e-9973-20cfd29ac0f9",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "EXHAUST",
+            "Position": "-89,-19,48.6",
+            "Rotation": "0,-0.2588,0.9659,0",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": []
+          },
+          {
+            "__guid": "a8893406-fceb-4d23-b4f6-46374ca3cacc",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "BRAKELIGHT_ON",
+            "Position": "-91,0,40",
+            "Rotation": "0,0,0,1",
+            "Scale": "0.05,0.8,0.1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "d38eae31-2f68-49b1-b138-ea45f2960686",
+                "__enabled": true,
+                "Flags": 0,
+                "Model": "models/dev/box.vmdl",
+                "RenderType": "On",
+                "Tint": "1,0,0,1"
+              }
+            ],
+            "Children": []
+          }
+        ]
+      },
+      {
+        "__guid": "de613810-870b-4e2b-b389-4ba3c3eb55d7",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Wheel_FL",
+        "Position": "77.8908,41.8,-21.8843",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "f49238d5-603c-45ac-af94-332a0be84222",
+            "__enabled": true,
+            "Flags": 0,
+            "Model": "models/construction/wheels/off_road_30.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      },
+      {
+        "__guid": "540c9029-c6f3-4614-beb6-634ad2d4437a",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Wheel_FR",
+        "Position": "77.8908,-41.8,-21.8843",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "e5d5cc63-116d-4761-bf2a-a7ed819c73df",
+            "__enabled": true,
+            "Flags": 0,
+            "Model": "models/construction/wheels/off_road_30.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      },
+      {
+        "__guid": "acb5a41b-4b38-4eda-9254-0c2554df50e4",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Wheel_RL",
+        "Position": "-53.9092,42.0,-16.4843",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "aee0c5d8-f0d9-48bd-ab48-65b69e956e90",
+            "__enabled": true,
+            "Flags": 0,
+            "Model": "models/construction/wheels/off_road_40.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      },
+      {
+        "__guid": "8474963e-152b-4c75-a3fd-1437a4da00ae",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Wheel_RR",
+        "Position": "-53.9092,-42.0,-16.4843",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "773ab8f8-cd50-4536-83c7-80e86237ea91",
+            "__enabled": true,
+            "Flags": 0,
+            "Model": "models/construction/wheels/off_road_40.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      },
+      {
+        "__guid": "d27792d0-4c8d-4f4e-81e0-48794961b52b",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Seat",
+        "Position": "1.4908,14.1,-27.6443",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [],
+        "Children": []
+      },
+      {
+        "__guid": "5775b94a-22d8-4b60-a52b-d93d234c95e8",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Eye",
+        "Position": "-13.0092,13.7,11.7757",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [],
+        "Children": []
+      },
+      {
+        "__guid": "752ae05a-24e8-4b27-b100-b165a7e56466",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "ChaseCamera",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "MWChaseCamera",
+            "__guid": "71bb8d27-b2ce-4111-b3c4-2a3c689978d0",
+            "__enabled": true,
+            "Flags": 0,
+            "OnComponentDestroy": null,
+            "OnComponentDisabled": null,
+            "OnComponentEnabled": null,
+            "OnComponentFixedUpdate": null,
+            "OnComponentStart": null,
+            "OnComponentUpdate": null,
+            "Target": {
+              "_type": "component",
+              "component_id": "bd3ef80c-1256-4b49-bb54-798096fe9a33",
+              "go": "bab36420-681e-4e13-8a4f-3fc8f5e7e1aa",
+              "component_type": "MWVehicle"
+            }
+          }
+        ],
+        "Children": []
+      },
+      {
+        "__guid": "9c60035c-7234-4410-ab8a-a276afd41e36",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Hud",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ScreenPanel",
+            "__guid": "d0b0e92d-7191-4b70-afd9-bdfcdb338785",
+            "__enabled": true,
+            "Flags": 0,
+            "AutoScreenScale": true,
+            "Opacity": 1,
+            "Scale": 1,
+            "ScaleStrategy": "ConsistentHeight",
+            "ZIndex": 50
+          },
+          {
+            "__type": "MWHud",
+            "__guid": "5058179c-4f70-4540-abc6-8201dc967117",
+            "__enabled": true,
+            "Flags": 0
+          }
+        ],
+        "Children": []
+      }
+    ]
+  },
+  "ResourceVersion": 2,
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "__references": [],
+  "__version": 2
+}

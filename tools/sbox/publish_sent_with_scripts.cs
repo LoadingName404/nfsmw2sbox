@@ -11,8 +11,8 @@
 // Publicar a true. Publicar sube al paquete del .sent (org/ident de su configuración): solo el usuario decide hacerlo.
 bool Publicar = true;
 string Sent = "entity/bmw_m3_gtr.sent";
-string Prefab = "entity/nfsmw_bmw_m3_gtr.prefab";
-string[] Carpetas = { "code", "mw_addon/data" }; // .csx a incluir (relativas a Assets)
+string[] Prefabs = { "entity/nfsmw_bmw_m3_gtr.prefab", "entity/mw_base_files.prefab" }; // el del auto (lo suyo) + el manifiesto de la base (lo común)
+string[] Carpetas = { "code", "mw_addon/cars", "mw_addon/common" }; // .csx a incluir (relativas a Assets)
 
 var asset = Editor.AssetSystem.FindByPath( Sent );
 if ( asset == null ) return "no se encontró " + Sent;
@@ -45,15 +45,18 @@ foreach ( var c in Carpetas )
 	foreach ( var f in System.IO.Directory.GetFiles( System.IO.Path.Combine( assets, c ), "*.csx" ) )
 		await Agregar( Rel( f ) );
 
-// Listas de MWAddonFiles, leídas del JSON del prefab (rutas relativas a Assets)
-var prefabJson = System.Text.Json.Nodes.JsonNode.Parse( System.IO.File.ReadAllText( System.IO.Path.Combine( assets, Prefab ) ) );
-System.Text.Json.Nodes.JsonNode lista = null;
-foreach ( var comp in prefabJson["RootObject"]["Components"].AsArray() )
-	if ( (string)comp["__type"] == "MWAddonFiles" ) lista = comp;
-if ( lista == null ) return "el prefab no tiene MWAddonFiles: correr tools/make_addon_data.py";
-foreach ( var campo in new[] { "Scripts", "Materials", "Textures", "Sounds" } )
-	foreach ( var p in lista[campo]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray() )
-		await Agregar( (string)p );
+// Listas de MWAddonFiles de cada prefab, leídas de su JSON (rutas relativas a Assets)
+foreach ( var prefab in Prefabs )
+{
+	var prefabJson = System.Text.Json.Nodes.JsonNode.Parse( System.IO.File.ReadAllText( System.IO.Path.Combine( assets, prefab ) ) );
+	System.Text.Json.Nodes.JsonNode lista = null;
+	foreach ( var comp in prefabJson["RootObject"]["Components"].AsArray() )
+		if ( (string)comp["__type"] == "MWAddonFiles" ) lista = comp;
+	if ( lista == null ) return prefab + " no tiene MWAddonFiles: correr tools/make_addon_data.py";
+	foreach ( var campo in new[] { "Scripts", "Materials", "Textures", "Sounds" } )
+		foreach ( var p in lista[campo]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray() )
+			await Agregar( (string)p );
+}
 
 var files = pub.Files.ToList();
 var r = $"paquete {pub.TargetPackageIdent}: {files.Count} archivos, {files.Sum( x => (long)x.Size ) / 1024} KB\n";

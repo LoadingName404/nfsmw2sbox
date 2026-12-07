@@ -283,7 +283,10 @@ def main():
 
     body_parts = lod_a(["BASE", "KIT00_BODY", "KIT00_FRONT_WINDOW", "KIT00_REAR_WINDOW", "KIT00_FRONT_LEFT_WINDOW",
                         "KIT00_FRONT_RIGHT_WINDOW", "KIT00_REAR_LEFT_WINDOW", "KIT00_REAR_RIGHT_WINDOW", "KIT00_INTERIOR",
-                        "KIT00_LEFT_HEADLIGHT", "KIT00_RIGHT_HEADLIGHT"])
+                        "KIT00_LEFT_HEADLIGHT", "KIT00_RIGHT_HEADLIGHT",
+                        # tarea 10: en el 911 Turbo el capó y los espejos son piezas aparte (en el BMW van en KIT00_BODY);
+                        # un prefijo que el auto no tiene se ignora. KIT00_SPOILER es opcional (pieza instalable): no va.
+                        "KIT00_HOOD", "KIT00_LEFT_SIDE_MIRROR", "KIT00_RIGHT_SIDE_MIRROR"])
     # el conductor de MW (KIT00_DRIVER) no se exporta: en Sandbox va sentado el personaje del jugador (tarea 16)
     brake_parts = lod_a(["KIT00_LEFT_BRAKELIGHT", "KIT00_RIGHT_BRAKELIGHT"])
 
@@ -298,16 +301,20 @@ def main():
         return [(m, vs, ix) for m, (vs, ix) in acc.items()]
 
     tire = solids[CAR + "_KIT00_FRONT_TIRE_A"]
+    front_brake = solids[CAR + "_KIT00_FRONT_BRAKE_A"]
+    # CarRenderInfo (CarRender.cpp ~1832): si el auto no tiene REAR_BRAKE, atrás va el modelo del freno delantero
+    # (Gallardo y otros).
+    rear_brake = solids.get(CAR + "_KIT00_REAR_BRAKE_A", front_brake)
     parts = [
         ("body", merged(body_parts)),
         ("brakelights", merged(brake_parts)),
         # la geometría de rueda/freno del juego es la del lado derecho (Y negativa hacia afuera); la izquierda se refleja
         ("tire_left", merged([tire], mirror=True)),
         ("tire_right", merged([tire])),
-        ("brake_front_left", merged([solids[CAR + "_KIT00_FRONT_BRAKE_A"]], mirror=True)),
-        ("brake_front_right", merged([solids[CAR + "_KIT00_FRONT_BRAKE_A"]])),
-        ("brake_rear_left", merged([solids[CAR + "_KIT00_REAR_BRAKE_A"]], mirror=True)),
-        ("brake_rear_right", merged([solids[CAR + "_KIT00_REAR_BRAKE_A"]])),
+        ("brake_front_left", merged([front_brake], mirror=True)),
+        ("brake_front_right", merged([front_brake])),
+        ("brake_rear_left", merged([rear_brake], mirror=True)),
+        ("brake_rear_right", merged([rear_brake])),
     ]
     write_mwm(os.path.join(outdir, car + ".mwm"), parts)
 

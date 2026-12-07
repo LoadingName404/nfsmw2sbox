@@ -1,0 +1,10 @@
+{
+  "Prefab": "entity/nfsmw_monaro.prefab",
+  "Title": "Vauxhall Monaro VXR (NFS Most Wanted)",
+  "Description": "Vauxhall Monaro VXR with the handling, sound and effects of Need for Speed: Most Wanted. Needs the NFS Most Wanted base addon. Get in with the use key.",
+  "Category": "Vehicle",
+  "IncludeCode": true,
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

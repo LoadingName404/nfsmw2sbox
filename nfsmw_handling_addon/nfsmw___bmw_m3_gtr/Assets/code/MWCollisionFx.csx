@@ -27,8 +27,6 @@ using System.Collections.Generic;
 public sealed class MWCollisionFx : Component
 {
 	[Property] public MWVehicle Vehicle { get; set; }
-	[Property] public string FxFile { get; set; } = "data/fx/collisionfx_bmwm3gtre46.json";
-	[Property] public ScriptResource FxData { get; set; }
 
 	/// <summary>Efecto de roce activo (Effects::mScrape), lo escribe el host.</summary>
 	[Sync] public string NetScrapeEffect { get; set; }
@@ -37,7 +35,7 @@ public sealed class MWCollisionFx : Component
 	[Sync] public Vector3 NetScrapeNormal { get; set; }  // s&box
 	[Sync] public float NetScrapeIntensity { get; set; } // |magnitud| del Sim::Effect
 
-	CollisionFxData _data;
+	MWCollisionFxData _data;
 	Dictionary<string, List<MWParticleRenderer>> _renderers = new Dictionary<string, List<MWParticleRenderer>>();
 	List<MWFxGroup> _oneShots = new List<MWFxGroup>();
 	MWFxGroup _scrape;
@@ -49,9 +47,9 @@ public sealed class MWCollisionFx : Component
 	Vector3 _velMps; // velocidad del auto (s&box, m/s) medida por cuadro
 
 	/// <summary>Datos de collisionfx (tarea 05: MWCollisionSound lee los AudioFX de cada efecto).</summary>
-	public CollisionFxData Data => _data;
+	public MWCollisionFxData Data => _data;
 	/// <summary>Oyentes de cada golpe (World_OneShotEffect, en todos los clientes), antes de los cortes visuales.</summary>
-	public List<Action<CollisionFxHit>> HitListeners = new List<Action<CollisionFxHit>>();
+	public List<Action<MWCollisionFxHit>> HitListeners = new List<Action<MWCollisionFxHit>>();
 	/// <summary>Velocidad del auto medida por cuadro (s&amp;box, m/s).</summary>
 	public Vector3 VelocityMps => _velMps;
 
@@ -68,7 +66,9 @@ public sealed class MWCollisionFx : Component
 	protected override void OnStart()
 	{
 		if ( Vehicle == null ) Vehicle = Components.Get<MWVehicle>();
-		_data = Json.Deserialize<CollisionFxData>( MWData.Text( FxData, FxFile ) );
+		string fx = MWCarDefinition.SlotOf( this, "CollisionFx" );
+		if ( fx == null ) { Enabled = false; return; }
+		_data = Json.Deserialize<MWCollisionFxData>( fx );
 		if ( Vehicle != null ) Vehicle.CollisionListeners.Add( OnCollision );
 	}
 
@@ -82,27 +82,27 @@ public sealed class MWCollisionFx : Component
 
 	// ------------------------------------------------------------------ host: Effects / EffectsCar
 	/// <summary>Effects::OnCollision (oyente de MWVehicle, en el host).</summary>
-	void OnCollision( CollisionInfo c )
+	void OnCollision( MWCollisionInfo c )
 	{
 		if ( _data is null || IsProxy ) return;
-		if ( c.Type == CollisionInfo.WORLD )
+		if ( c.Type == MWCollisionInfo.WORLD )
 		{
 			DoHit( c.OtherSurface, c.ImpulseA, c.Position, c.ClosingVel, c.Normal, "OnHitWorld" );
 			DoScrape( c.OtherSurface, c.Position, c.SlidingVel, c.Normal, "OnScrapeWorld" );
 		}
-		if ( c.Type == CollisionInfo.OBJECT )
+		if ( c.Type == MWCollisionInfo.OBJECT )
 		{
 			DoHit( c.OtherSurface, c.ImpulseA, c.Position, c.ClosingVel, c.Normal, "OnHitObject" );
 			DoScrape( c.OtherSurface, c.Position, c.SlidingVel, c.Normal, "OnScrapeObject" );
 		}
-		if ( c.Type == CollisionInfo.GROUND )
+		if ( c.Type == MWCollisionInfo.GROUND )
 		{
 			// EffectsCar::OnHitGround / OnScrapeGround: con más de 2 ruedas en el suelo y el suelo "debajo", es la panza
 			var body = Vehicle.Body;
-			if ( Vehicle.Suspension != null && Vehicle.Suspension.NumWheelsOnGround > 2 && V3.Dot( body.Matrix.Up, c.Normal ) > ENABLE_ROLL_STOPS_THRESHOLD )
+			if ( Vehicle.Suspension != null && Vehicle.Suspension.NumWheelsOnGround > 2 && MWV3.Dot( body.Matrix.Up, c.Normal ) > ENABLE_ROLL_STOPS_THRESHOLD )
 			{
 				var pt = body.Matrix.Position - body.Matrix.Up * body.Dimension.y - body.Matrix.Forward * (body.Dimension.z * 0.75f);
-				DoHit( c.OtherSurface, -V3.Dot( c.ClosingVel, c.Normal ), pt, c.ClosingVel, c.Normal, "OnBottomOut" );
+				DoHit( c.OtherSurface, -MWV3.Dot( c.ClosingVel, c.Normal ), pt, c.ClosingVel, c.Normal, "OnBottomOut" );
 				DoScrape( c.OtherSurface, pt, c.SlidingVel, c.Normal, "OnBottomScrape" );
 				return;
 			}
@@ -112,11 +112,11 @@ public sealed class MWCollisionFx : Component
 	}
 
 	/// <summary>EffectLookup::Init + Find: registro de "default" y luego el primero de la cadena de la superficie.</summary>
-	EffectLinkage Lookup( string action, string surface )
+	MWEffectLinkage Lookup( string action, string surface )
 	{
 		if ( !_data.Actions.ContainsKey( action ) ) return null;
 		var list = _data.Actions[action];
-		EffectLinkage rec = Find( list, "default" );
+		MWEffectLinkage rec = Find( list, "default" );
 		List<string> chain = null;
 		if ( surface != null && _data.Surfaces.ContainsKey( surface ) ) chain = _data.Surfaces[surface].Chain;
 		if ( chain == null )
@@ -132,7 +132,7 @@ public sealed class MWCollisionFx : Component
 		return rec;
 	}
 
-	static EffectLinkage Find( List<EffectLinkage> list, string surface )
+	static MWEffectLinkage Find( List<MWEffectLinkage> list, string surface )
 	{
 		foreach ( var r in list ) if ( r.Surface == surface ) return r;
 		return null;
@@ -144,7 +144,7 @@ public sealed class MWCollisionFx : Component
 		if ( velocity.LengthSquared <= Tweak_MinSpeedForImpacts ) return false;
 		var rec = Lookup( action, surface );
 		if ( rec == null || rec.Effect == null ) return false;
-		float intensity = U.Ramp( impact, rec.Min, rec.Max );
+		float intensity = MWU.Ramp( impact, rec.Min, rec.Max );
 		if ( intensity <= 0f ) return false;
 		HitCount++;
 		LastHitEffect = rec.Effect;
@@ -168,7 +168,7 @@ public sealed class MWCollisionFx : Component
 		NetScrapeEffect = rec.Effect;
 		NetScrapePos = MWSpace.ToSbox( positionMW );
 		NetScrapeNormal = MWSpace.DirToSbox( normalMW );
-		NetScrapeIntensity = U.Clamp( intensity, 0.1f, 1f );
+		NetScrapeIntensity = MWU.Clamp( intensity, 0.1f, 1f );
 		NetScraping = true;
 		_scrapeTimeOut = 0.2f;
 		return true;
@@ -189,7 +189,7 @@ public sealed class MWCollisionFx : Component
 		if ( _data is null || !_data.Effects.ContainsKey( effect ) ) return;
 		if ( HitListeners.Count > 0 )
 		{
-			var hit = new CollisionFxHit { Effect = effect, Position = posInches, Normal = normal, Magnitude = magnitude };
+			var hit = new MWCollisionFxHit { Effect = effect, Position = posInches, Normal = normal, Magnitude = magnitude };
 			foreach ( var l in HitListeners ) l( hit );
 		}
 		var e = _data.Effects[effect];
@@ -257,7 +257,7 @@ public sealed class MWCollisionFx : Component
 	static float SolveEffectQuadratic( float x, float[] q )
 	{
 		float y = q[0] + q[1] * x + q[2] * x * x + q[3] * x * x * x;
-		return U.Clamp( y, 0f, 1f );
+		return MWU.Clamp( y, 0f, 1f );
 	}
 
 	/// <summary>Sound::DistanceToView en metros (cámara local).</summary>
@@ -338,7 +338,7 @@ public sealed class MWCollisionFx : Component
 }
 
 /// <summary>Un golpe (Sim::Effect::Fire): efecto, posición (s&amp;box, pulgadas), normal (s&amp;box) y magnitud.</summary>
-public sealed class CollisionFxHit
+public sealed class MWCollisionFxHit
 {
 	public string Effect;
 	public Vector3 Position;
@@ -386,7 +386,7 @@ public sealed class MWFxEmitter
 	public const int ECS_ON = 4;
 	public const int ECS_OFF = 5;
 
-	public EmitterFx Def;
+	public MWEmitterFx Def;
 	public List<MWParticleRenderer> Renderers;
 	public bool OneShot;
 	public float MinIntensity;
@@ -487,18 +487,18 @@ public sealed class MWFxEmitter
 }
 
 // ------------------------------------------------------------------ datos (tools/make_fx.py → collisionfx_<auto>.json)
-public sealed class CollisionFxData
+public sealed class MWCollisionFxData
 {
-	public Dictionary<string, List<EffectLinkage>> Actions { get; set; } = new Dictionary<string, List<EffectLinkage>>();
-	public Dictionary<string, CollisionEffect> Effects { get; set; } = new Dictionary<string, CollisionEffect>();
-	public Dictionary<string, CollisionSurface> Surfaces { get; set; } = new Dictionary<string, CollisionSurface>();
-	public Dictionary<string, GroupFx> Groups { get; set; } = new Dictionary<string, GroupFx>();
-	public Dictionary<string, EmitterFx> Emitters { get; set; } = new Dictionary<string, EmitterFx>();
-	public Dictionary<string, SpriteFx> Sprites { get; set; } = new Dictionary<string, SpriteFx>();
+	public Dictionary<string, List<MWEffectLinkage>> Actions { get; set; } = new Dictionary<string, List<MWEffectLinkage>>();
+	public Dictionary<string, MWCollisionEffect> Effects { get; set; } = new Dictionary<string, MWCollisionEffect>();
+	public Dictionary<string, MWCollisionSurface> Surfaces { get; set; } = new Dictionary<string, MWCollisionSurface>();
+	public Dictionary<string, MWGroupFx> Groups { get; set; } = new Dictionary<string, MWGroupFx>();
+	public Dictionary<string, MWEmitterFx> Emitters { get; set; } = new Dictionary<string, MWEmitterFx>();
+	public Dictionary<string, MWSpriteFx> Sprites { get; set; } = new Dictionary<string, MWSpriteFx>();
 }
 
 /// <summary>EffectLinkageRecord: superficie, colección effects, MinSpeed, MaxSpeed.</summary>
-public sealed class EffectLinkage
+public sealed class MWEffectLinkage
 {
 	public string Surface { get; set; }
 	public string Effect { get; set; }
@@ -507,7 +507,7 @@ public sealed class EffectLinkage
 }
 
 /// <summary>Colección effects (Attrib::Gen::effects).</summary>
-public sealed class CollisionEffect
+public sealed class MWCollisionEffect
 {
 	public float[] EmitterQuadratic { get; set; } = new float[] { 0f, 1f, 0f, 0f };
 	public float[] AudioQuadratic { get; set; } = new float[] { 0f, 1f, 0f, 0f };
@@ -515,16 +515,16 @@ public sealed class CollisionEffect
 	public float AudioCullDist { get; set; }
 	public float InheritVelocity { get; set; }
 	public string Group { get; set; }
-	public Dictionary<string, CollisionAudioRef> Audio { get; set; } = new Dictionary<string, CollisionAudioRef>();
+	public Dictionary<string, MWCollisionAudioRef> Audio { get; set; } = new Dictionary<string, MWCollisionAudioRef>();
 }
 
-public sealed class CollisionAudioRef
+public sealed class MWCollisionAudioRef
 {
 	public string Class { get; set; }
 	public string Collection { get; set; }
 }
 
-public sealed class CollisionSurface
+public sealed class MWCollisionSurface
 {
 	public List<string> Chain { get; set; } = new List<string>();
 	public float WorldFriction { get; set; } = 1f;

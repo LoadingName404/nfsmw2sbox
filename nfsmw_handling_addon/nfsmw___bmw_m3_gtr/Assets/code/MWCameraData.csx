@@ -8,15 +8,15 @@ using System.Collections.Generic;
 public sealed class MWCameraData
 {
 	public string Car { get; set; }
-	public List<CamPovInfo> POV { get; set; }
-	public List<CamTweakTable> Tweaks { get; set; }
-	public CamCurve AccelCurve { get; set; }
+	public List<MWCamPovInfo> POV { get; set; }
+	public List<MWCamTweakTable> Tweaks { get; set; }
+	public MWCamCurve AccelCurve { get; set; }
 	public float AccelCurveScale { get; set; }
-	public CamCurve GearCurve { get; set; }
-	public CamCurve ImpactCurveH { get; set; }
-	public CamCurve ImpactCurveV { get; set; }
-	public CamVecCurve LagSpeedCurve { get; set; }
-	public CamVecCurve TerrainNoiseCurve { get; set; }
+	public MWCamCurve GearCurve { get; set; }
+	public MWCamCurve ImpactCurveH { get; set; }
+	public MWCamCurve ImpactCurveV { get; set; }
+	public MWCamVecCurve LagSpeedCurve { get; set; }
+	public MWCamVecCurve TerrainNoiseCurve { get; set; }
 	public float[] TerrainNoise { get; set; }
 	public float[] HandheldNoise { get; set; }
 	public float[] HandheldScale { get; set; }
@@ -30,13 +30,13 @@ public sealed class MWCameraData
 	public int NoiseReferenceFov { get; set; }
 	public float TweakSpeedScale { get; set; }
 	public Dictionary<string, float[]> SurfaceCameraNoise { get; set; }
-	public CamCollisionTimers CollisionTimers { get; set; }
-	public CamShakeData CameraShake { get; set; }
+	public MWCamCollisionTimers CollisionTimers { get; set; }
+	public MWCamShakeData CameraShake { get; set; }
 
-	public static MWCameraData Load( ScriptResource res, string path ) => Json.Deserialize<MWCameraData>( MWData.Text( res, path ) );
+	public static MWCameraData Load( string json ) => Json.Deserialize<MWCameraData>( json );
 
 	/// <summary>Entrada de ajuste interpolada (FUN_0046f2b0: tTable de entradas de 0xB0 bytes).</summary>
-	public CamTweakEntry Tweak( int pov, float arg )
+	public MWCamTweakEntry Tweak( int pov, float arg )
 	{
 		var tab = Tweaks[pov];
 		int n = tab.Entries.Count;
@@ -50,7 +50,7 @@ public sealed class MWCameraData
 		float t = f - fi;
 		var a = tab.Entries[i];
 		var b = tab.Entries[i + 1];
-		var r = new CamTweakEntry { Durations = new float[4], Vectors = new float[10][] };
+		var r = new MWCamTweakEntry { Durations = new float[4], Vectors = new float[10][] };
 		for ( int k = 0; k < 4; k++ ) r.Durations[k] = a.Durations[k] * (1f - t) + b.Durations[k] * t;
 		for ( int v = 0; v < 10; v++ )
 		{
@@ -83,7 +83,7 @@ public sealed class MWCameraData
 
 // clases de datos (en Code/MW son clases anidadas de MWCameraData)
 /// <summary>Un POV (camerainfo, índice 0 = pantalla completa). Ángulos en grados, distancias en metros.</summary>
-public sealed class CamPovInfo
+public sealed class MWCamPovInfo
 {
 	public int Type { get; set; }
 	public string Name { get; set; }
@@ -99,7 +99,7 @@ public sealed class CamPovInfo
 }
 
 /// <summary>Entrada de 0xB0 bytes de las tablas de ajuste (FUN_0046ab60 = mezcla lineal de todo).</summary>
-public sealed class CamTweakEntry
+public sealed class MWCamTweakEntry
 {
 	/// <summary>Duraciones (s) de los cúbicos: [0] ojo, [1] mira, [2] FOV, [3] vector arriba.</summary>
 	public float[] Durations { get; set; }
@@ -108,48 +108,48 @@ public sealed class CamTweakEntry
 	public float[][] Vectors { get; set; }
 }
 
-public sealed class CamTweakTable
+public sealed class MWCamTweakTable
 {
 	public float Min { get; set; }
 	public float Max { get; set; }
-	public List<CamTweakEntry> Entries { get; set; }
+	public List<MWCamTweakEntry> Entries { get; set; }
 }
 
-public sealed class CamCurve
+public sealed class MWCamCurve
 {
 	public float Min { get; set; }
 	public float Max { get; set; }
 	public float[] Values { get; set; }
-	public float Get( float x ) => CamTable.Get( Values, Min, Max, x );
+	public float Get( float x ) => MWCamTable.Get( Values, Min, Max, x );
 }
 
-public sealed class CamVecCurve
+public sealed class MWCamVecCurve
 {
 	public float Min { get; set; }
 	public float Max { get; set; }
 	public float[][] Values { get; set; }
-	public float[] Get( float x ) => CamTable.Get( Values, Min, Max, x );
-	public float[] Get( float x, float max ) => CamTable.Get( Values, Min, max, x );
+	public float[] Get( float x ) => MWCamTable.Get( Values, Min, Max, x );
+	public float[] Get( float x, float max ) => MWCamTable.Get( Values, Min, max, x );
 }
 
 
 /// <summary>Constantes del oyente de choques de CDActionDrive (FUN_00472460), por tipo de COLLISION_INFO.</summary>
-public sealed class CamCollisionTimers
+public sealed class MWCamCollisionTimers
 {
 	public float Duration { get; set; }
-	public CamCollisionTimer Object { get; set; }
-	public CamCollisionTimer World { get; set; }
-	public CamCollisionTimer Ground { get; set; }
+	public MWCamCollisionTimer Object { get; set; }
+	public MWCamCollisionTimer World { get; set; }
+	public MWCamCollisionTimer Ground { get; set; }
 }
 
-public sealed class CamCollisionTimer
+public sealed class MWCamCollisionTimer
 {
 	public float Threshold { get; set; }
 	public float Scale { get; set; }
 }
 
 /// <summary>Sacudón por aceleración: MaybeCameraShake @ 0064c5f0 + tShaker + ApplyCameraShake @ 0064c420.</summary>
-public sealed class CamShakeData
+public sealed class MWCamShakeData
 {
 	public float[] AccelScale { get; set; }
 	public float Threshold { get; set; }

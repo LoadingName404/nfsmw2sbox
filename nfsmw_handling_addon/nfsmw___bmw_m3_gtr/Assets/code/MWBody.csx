@@ -10,7 +10,7 @@
 public sealed class MWBody
 {
 	/// <summary>Orientación + posición del origen del cuerpo (state.matrix).</summary>
-	public Basis Matrix;
+	public MWBasis Matrix;
 
 	/// <summary>Velocidad lineal del centro de gravedad, mundo.</summary>
 	public Vector3 LinearVel;
@@ -62,7 +62,7 @@ public sealed class MWBody
 		float w = 2f * dimension.x, h = 2f * dimension.y, l = 2f * dimension.z;
 		float x2 = w * w, y2 = h * h, z2 = l * l;
 		var t = new Vector3( (y2 + z2) / 12f, (x2 + z2) / 12f, (x2 + y2) / 12f ) * mass;
-		InertiaTensor = V3.Scale( t, tensorScale );
+		InertiaTensor = MWV3.Scale( t, tensorScale );
 	}
 
 	public Vector3 ConvertWorldToLocal( Vector3 v ) => Matrix.InvRotate( v );
@@ -85,7 +85,7 @@ public sealed class MWBody
 	public void ResolveForce( Vector3 force, Vector3 p )
 	{
 		var r = p - WorldCOG;
-		Torque += V3.Cross( r, force );
+		Torque += MWV3.Cross( r, force );
 		Force += force;
 	}
 
@@ -103,8 +103,8 @@ public sealed class MWBody
 	/// <summary>RigidBody::OnBeginFrame: limpia acumuladores y aplica gravedad.</summary>
 	public void BeginFrame()
 	{
-		Force = V3.Zero;
-		Torque = V3.Zero;
+		Force = MWV3.Zero;
+		Torque = MWV3.Zero;
 		Force.y += Gravity * Mass;
 		PendingYOffset = 0f;
 	}
@@ -119,13 +119,13 @@ public sealed class MWBody
 		// torque al espacio local, dividir por el tensor diagonal y volver a mundo (GetInverseWorldTensor)
 		var tl = Matrix.InvRotate( Torque * dT );
 		var dw = new Vector3(
-			InertiaTensor.x > U.Epsilon ? tl.x / InertiaTensor.x : tl.x * InertiaTensor.x,
-			InertiaTensor.y > U.Epsilon ? tl.y / InertiaTensor.y : tl.y * InertiaTensor.y,
-			InertiaTensor.z > U.Epsilon ? tl.z / InertiaTensor.z : tl.z * InertiaTensor.z );
+			InertiaTensor.x > MWU.Epsilon ? tl.x / InertiaTensor.x : tl.x * InertiaTensor.x,
+			InertiaTensor.y > MWU.Epsilon ? tl.y / InertiaTensor.y : tl.y * InertiaTensor.y,
+			InertiaTensor.z > MWU.Epsilon ? tl.z / InertiaTensor.z : tl.z * InertiaTensor.z );
 		AngularVel += Matrix.Rotate( dw );
 
-		LinearVel = new Vector3( U.Bound( LinearVel.x, 300f ), U.Bound( LinearVel.y, 300f ), U.Bound( LinearVel.z, 300f ) );
-		AngularVel = new Vector3( U.Bound( AngularVel.x, 30f ), U.Bound( AngularVel.y, 30f ), U.Bound( AngularVel.z, 30f ) );
+		LinearVel = new Vector3( MWU.Bound( LinearVel.x, 300f ), MWU.Bound( LinearVel.y, 300f ), MWU.Bound( LinearVel.z, 300f ) );
+		AngularVel = new Vector3( MWU.Bound( AngularVel.x, 30f ), MWU.Bound( AngularVel.y, 30f ), MWU.Bound( AngularVel.z, 30f ) );
 	}
 
 	/// <summary>
@@ -166,21 +166,21 @@ public sealed class MWBody
 /// En .csx no hay interfaces ni out: en Code/MW era IGroundProbe.Probe(point, tol, out normal, out w, out surface).
 /// W = altura del suelo - altura del punto (positivo si el punto está bajo el suelo).
 /// </summary>
-public sealed class GroundHit
+public sealed class MWGroundHit
 {
 	public bool Hit;
 	public Vector3 Normal;
 	public float W;
-	public SimSurface Surface;
+	public MWSimSurface Surface;
 }
 
 /// <summary>Propiedades de superficie (clase simsurface). El asfalto del juego tiene todo en 1.0.</summary>
-public sealed class SimSurface
+public sealed class MWSimSurface
 {
 	public float LateralGrip;
 	public float DriveGrip;
 	public float RollingResistance;
 
-	public static readonly SimSurface Asphalt = new SimSurface { LateralGrip = 1f, DriveGrip = 1f, RollingResistance = 1f };
+	public static readonly MWSimSurface Asphalt = new MWSimSurface { LateralGrip = 1f, DriveGrip = 1f, RollingResistance = 1f };
 }
 

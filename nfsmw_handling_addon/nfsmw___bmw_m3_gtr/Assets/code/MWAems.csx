@@ -6,12 +6,12 @@ using System.Collections.Generic;
 // decodifica ese x86 a un programa (cargar / sumar / guardar una palabra de la instancia, llamar a la primitiva de un
 // nodo) y lo exporta con la memoria inicial de la instancia y los campos tipados de cada nodo (aems_<módulo>.json).
 // Aquí se ejecuta igual que el juego, con las primitivas portadas de saems.c (nfsmw-main/.../snd/9/source/library/cmn).
-// Corre cada TimerPeriodMs (Snd::gVariableTimerPeriod = 20 ms en PC). Los reproductores (updateplayer) usan SndVoice.
+// Corre cada TimerPeriodMs (Snd::gVariableTimerPeriod = 20 ms en PC). Los reproductores (updateplayer) usan MWSndVoice.
 // APROXIMACIÓN: de los parámetros del reproductor solo se aplican pitch (tipo 0, 0x1000 = 1) y volumen (tipo 2,
 // 0..0x7FFF); azimut, reverb, pasa bajos/altos y nivel seco no tienen equivalente en SoundHandle.
 
 /// <summary>aems_&lt;módulo&gt;.json (tools/aems_sim.py export).</summary>
-public sealed class AemsModuleData
+public sealed class MWAemsModuleData
 {
 	public string Module { get; set; }
 	/// <summary>Clase Csis del módulo (FX_SKID, CAR_SWTN...).</summary>
@@ -22,11 +22,11 @@ public sealed class AemsModuleData
 	public int ClassBase { get; set; }
 	public List<int> Mem { get; set; }
 	public List<List<int>> Program { get; set; }
-	public List<AemsNode> Nodes { get; set; }
+	public List<MWAemsNode> Nodes { get; set; }
 }
 
 /// <summary>Un nodo del grafo: campos de su estado (saems.c / aemsdef.h) con los nombres genéricos del JSON.</summary>
-public sealed class AemsNode
+public sealed class MWAemsNode
 {
 	public string Type { get; set; }
 	public int Addr { get; set; }
@@ -50,29 +50,29 @@ public sealed class AemsNode
 	public int PrevCtl;
 	public int Playing = -1;
 	public bool Paused;
-	public SndVoice Voice;
+	public MWSndVoice Voice;
 
 	/// <summary>Copia del estado para una instancia nueva (cada `new Csis::Clase` arranca con los datos del módulo).</summary>
-	public AemsNode Copy()
+	public MWAemsNode Copy()
 	{
-		return new AemsNode { Type = Type, Addr = Addr, N = N, I = I, Off = Off, B = B, B2 = B2, F = F, F2 = F2, F3 = F3, F4 = F4,
+		return new MWAemsNode { Type = Type, Addr = Addr, N = N, I = I, Off = Off, B = B, B2 = B2, F = F, F2 = F2, F3 = F3, F4 = F4,
 			Min = Min, Max = Max, Ints = Ints, Floats = Floats, Samples = Samples };
 	}
 }
 
-public sealed class AemsRuntime
+public sealed class MWAemsRuntime
 {
 	const int K_CLASSDATA = 1, K_TABLE = 2, K_SCALE2 = 3, K_SCALE = 4, K_ADD = 5, K_ADDMAX = 6, K_SUBTRACTMIN = 7,
 		K_MUX = 8, K_RAMP = 9, K_RANGETRIG = 10, K_DELAYTRIG = 11, K_STATEGEN = 12, K_ENVELOPE = 13, K_OSCILLATOR = 14,
 		K_PLAYER = 15, K_RANDOMSHUFFLE = 16, K_MERGE = 17, K_DIVIDE = 18, K_RANDOM = 19, K_CLASSDESTRUCTOR = 20,
 		K_DESTROY = 21, K_MAX = 22, K_COUNTER = 23, K_DELAYLINE = 24;
 
-	AemsModuleData _d;
+	MWAemsModuleData _d;
 	int[] _mem;
 	int[] _op;
 	int[] _arg;
 	int[] _arg2;
-	List<AemsNode> _nodes;
+	List<MWAemsNode> _nodes;
 	MWCarSound _car;
 
 	/// <summary>
@@ -81,13 +81,13 @@ public sealed class AemsRuntime
 	public bool Finished { get; private set; }
 	float _period;
 	float _acc;
-	List<SndSample> _bank;
+	List<MWSndSample> _bank;
 
-	public List<AemsNode> Players { get; private set; } = new List<AemsNode>();
+	public List<MWAemsNode> Players { get; private set; } = new List<MWAemsNode>();
 	public string Name => _d.Module;
 
 	/// <param name="bank">muestras del .abk del módulo (WAV de 48 kHz), en el orden de abk.patches.</param>
-	public AemsRuntime( AemsModuleData d, List<SndSample> bank, MWCarSound car )
+	public MWAemsRuntime( MWAemsModuleData d, List<MWSndSample> bank, MWCarSound car )
 	{
 		Setup( d, bank );
 		_car = car;
@@ -95,12 +95,12 @@ public sealed class AemsRuntime
 	}
 
 	/// <summary>Sin MWCarSound (tarea 05, roce): las voces de los reproductores quedan en <see cref="Players"/>.</summary>
-	public AemsRuntime( AemsModuleData d, List<SndSample> bank )
+	public MWAemsRuntime( MWAemsModuleData d, List<MWSndSample> bank )
 	{
 		Setup( d, bank );
 	}
 
-	void Setup( AemsModuleData d, List<SndSample> bank )
+	void Setup( MWAemsModuleData d, List<MWSndSample> bank )
 	{
 		_d = d;
 		_bank = bank;
@@ -115,14 +115,14 @@ public sealed class AemsRuntime
 			_arg[i] = d.Program[i][1];
 			if ( d.Program[i].Count > 2 ) _arg2[i] = d.Program[i][2];
 		}
-		_nodes = new List<AemsNode>();
+		_nodes = new List<MWAemsNode>();
 		foreach ( var src in d.Nodes ) _nodes.Add( src.Copy() );
 		foreach ( var n in _nodes )
 		{
 			n.Kind = KindOf( n.Type );
 			if ( n.Kind == K_PLAYER )
 			{
-				n.Voice = new SndVoice();
+				n.Voice = new MWSndVoice();
 				Players.Add( n );
 			}
 		}
@@ -224,7 +224,7 @@ public sealed class AemsRuntime
 		foreach ( var p in Players ) ApplyPlayer( p );
 	}
 
-	int Run( AemsNode n )
+	int Run( MWAemsNode n )
 	{
 		int s = n.Addr;
 		int k = n.Kind;
@@ -319,7 +319,7 @@ public sealed class AemsRuntime
 	}
 
 	/// <summary>SNDAEMSI_updatetable (prev/salida en la memoria de la instancia; tabla en Ints, Min/Max, F = resolución).</summary>
-	int Table( AemsNode n, int s )
+	int Table( MWAemsNode n, int s )
 	{
 		int inp = M( s + 0xC );
 		if ( inp != M( s + 4 ) )
@@ -346,7 +346,7 @@ public sealed class AemsRuntime
 	}
 
 	/// <summary>SNDAEMSI_updateramp (F = currentvalue, F2 = delta; prevtarget/prevduration en la memoria).</summary>
-	int Ramp( AemsNode n, int s )
+	int Ramp( MWAemsNode n, int s )
 	{
 		int dur = M( s + 0x10 ), scale = M( s + 0x14 ), tgt = M( s + 0x18 );
 		if ( (float)tgt == n.F ) return tgt;
@@ -364,7 +364,7 @@ public sealed class AemsRuntime
 	}
 
 	/// <summary>SNDAEMSI_updaterangetrig (Ints = tripgte, triplte, resetgte, resetlte; B = hastripped).</summary>
-	int RangeTrig( AemsNode n, int s )
+	int RangeTrig( MWAemsNode n, int s )
 	{
 		int inp = M( s + 0x14 );
 		if ( inp >= n.Ints[0] && inp <= n.Ints[1] )
@@ -396,7 +396,7 @@ public sealed class AemsRuntime
 	/// +0 inputoffset (u16), +2 tamaño de entrada, +3 avoidrepeat (s8), +4 minvalue, +8 numbersetindex (u16),
 	/// +0xA range (u16), +0xC outputcurrent, +0x10 conjunto (u8 o u16). APROXIMACIÓN: iSNDrandom → System.Random.
 	/// </summary>
-	int RandomShuffle( AemsNode n, int s )
+	int RandomShuffle( MWAemsNode n, int s )
 	{
 		int off = U16( s );
 		if ( M( s + off ) == 0 ) return M( s + 0xC );
@@ -429,7 +429,7 @@ public sealed class AemsRuntime
 	}
 
 	/// <summary>SNDAEMSI_updatecounter (min, max, value en memoria; B = direction; triggered +0x10, override +0x14).</summary>
-	int Counter( AemsNode n, int s )
+	int Counter( MWAemsNode n, int s )
 	{
 		int mn = M( s ), mx = M( s + 4 ), ov = M( s + 0x14 );
 		if ( ov >= mn && ov <= mx ) return ov;
@@ -448,7 +448,7 @@ public sealed class AemsRuntime
 	/// SNDAEMSI_updatedelayline: Off = inputoffset, N = maxslots; inputslot/outputslot (u16 en +4/+6), prevdelaytime (+8)
 	/// y la línea (desde +0xC) en la memoria; entradas (valor, tiempo en ms) en +Off.
 	/// </summary>
-	int DelayLine( AemsNode n, int s )
+	int DelayLine( MWAemsNode n, int s )
 	{
 		int ins = U16( s + 4 ), outs = U16( s + 6 );
 		int dt = M( s + n.Off + 4 );
@@ -470,7 +470,7 @@ public sealed class AemsRuntime
 	}
 
 	/// <summary>SNDAEMSI_updatedelaytrig (F = curtime en ms).</summary>
-	int DelayTrig( AemsNode n, int s )
+	int DelayTrig( MWAemsNode n, int s )
 	{
 		if ( M( s + 8 ) != 0 ) n.F = 0f;
 		if ( n.F >= 0f )
@@ -485,7 +485,7 @@ public sealed class AemsRuntime
 	/// SNDAEMSI_updateenvelope. B = prevcontrol, B2 = cursegment, F = segmentremaining, F2 = delta, F3 = outputvalue,
 	/// N = numsegments, I = releasesegment, F4 = initialvalue, Floats = (duración, objetivo) por segmento.
 	/// </summary>
-	int Envelope( AemsNode n, int s )
+	int Envelope( MWAemsNode n, int s )
 	{
 		int ctl = M( s + n.Off );
 		if ( ctl == 1 && n.B == 0 )
@@ -516,7 +516,7 @@ public sealed class AemsRuntime
 		return Ftoi( n.F3 );
 	}
 
-	void EnvProgram( AemsNode n )
+	void EnvProgram( MWAemsNode n )
 	{
 		float dur = n.Floats[n.B2 * 2];
 		n.F = dur;
@@ -524,7 +524,7 @@ public sealed class AemsRuntime
 	}
 
 	/// <summary>SNDAEMSI_updateoscillator (N = forma de onda, F = porcentaje del ciclo; período/amplitud en memoria).</summary>
-	int Oscillator( AemsNode n, int s )
+	int Oscillator( MWAemsNode n, int s )
 	{
 		int period = M( s + 8 ), amp = M( s + 0xC );
 		if ( period <= 0 ) return 0;
@@ -540,7 +540,7 @@ public sealed class AemsRuntime
 	}
 
 	/// <summary>SNDAEMSI_updateplayer: 0 parar, 1 tocar (o reanudar), 2 pausar; mientras suena devuelve 1.</summary>
-	int Player( AemsNode n, int s )
+	int Player( MWAemsNode n, int s )
 	{
 		int ctl = Math.Clamp( M( s + 0x18 ), 0, 2 );
 		if ( ctl != n.PrevCtl )
@@ -569,7 +569,7 @@ public sealed class AemsRuntime
 	}
 
 	/// <summary>Entradas del reproductor → voz: tipo 0 pitch (0x1000 = 1, 0..0xFFFF), tipo 2 volumen (0..0x7FFF).</summary>
-	void ApplyPlayer( AemsNode n )
+	void ApplyPlayer( MWAemsNode n )
 	{
 		if ( n.Playing < 0 ) return;
 		int pitch = 0x1000, vol = 0x7FFF;

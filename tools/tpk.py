@@ -217,8 +217,21 @@ def write_png(path, w, h, rgba):
 
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
     png += chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
-    with open(path, "wb") as f:
-        f.write(png)
+    if os.path.isfile(path):
+        with open(path, "rb") as f:
+            if f.read() == png:
+                return  # igual: no reescribir (el editor de s&box puede tenerlo abierto compilándolo)
+    # Con el editor abierto, s&box abre cada PNG nuevo para compilarlo y Windows niega escribirlo un momento.
+    import time
+    for intento in range(40):
+        try:
+            with open(path, "wb") as f:
+                f.write(png)
+            return
+        except PermissionError:
+            if intento == 39:
+                raise
+            time.sleep(0.25)
 
 
 def export(tex, folder):

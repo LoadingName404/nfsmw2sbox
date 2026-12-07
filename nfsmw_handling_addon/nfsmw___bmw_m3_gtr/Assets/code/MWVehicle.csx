@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 
 /// <summary>
-/// Auto con el manejo de NFS: Most Wanted. Une la simulación portada (EngineRacer + SuspensionRacer,
+/// Auto con el manejo de NFS: Most Wanted. Une la simulación portada (MWEngineRacer + MWSuspensionRacer,
 /// en espacio MW) con el Rigidbody de s&box:
 ///
 ///  1. la simulación de MW corre en pasos fijos de 1/60 s, como el juego (Scheduler::Init(0x3c888889) en
@@ -19,39 +19,38 @@ using System.Collections.Generic;
 [Icon( "directions_car" )]
 public sealed class MWVehicle : Component
 {
-	/// <summary>Auto a cargar (generado con tools/make_carspec.py).</summary>
-	[Property] public string CarFile { get; set; } = "data/cars/bmwm3gtre46.json";
-	/// <summary>El mismo JSON empaquetado para publicar (tools/make_addon_data.py); si está, se usa en vez de CarFile.</summary>
-	[Property] public ScriptResource CarData { get; set; }
+	/// <summary>Definición del auto (ranura Handling = estadísticas; las generan tools/make_carspec.py y make_addon_data.py).</summary>
+	public MWCarDefinition Definition { get; private set; }
 
 	/// <summary>
 	/// Medias dimensiones de la caja del auto en metros (X ancho, Y alto, Z largo), como RigidBody::mDimension.
-	/// TODO: sacarlas de la geometría del auto en CARS/ en vez de estimarlas.
+	/// TODO: sacarlas de la geometría del auto en CARS/ en vez de estimarlas. Las pone MWCarModel desde la definición
+	/// (MWCarDefinition.FitPhysicsBox / HalfExtents).
 	/// </summary>
-	[Property] public Vector3 HalfExtentsMeters { get; set; } = new Vector3( 0.95f, 0.62f, 2.25f );
+	public Vector3 HalfExtentsMeters { get; set; } = new Vector3( 0.95f, 0.62f, 2.25f );
 
-	[Property] public bool AutomaticShift { get; set; } = true;
-	[Property] public bool StabilityControl { get; set; } = true;
-	[Property] public bool ShowDebug { get; set; } = true;
-	[Property] public bool ShowForces { get; set; } = false;
+	public bool AutomaticShift { get; set; } = true;
+	public bool StabilityControl { get; set; } = true;
+	public bool ShowDebug { get; set; } = false;
+	public bool ShowForces { get; set; } = false;
 
-	public CarSpec Spec { get; private set; }
-	public EngineRacer Engine { get; private set; }
-	public SuspensionRacer Suspension { get; private set; }
+	public MWCarSpec Spec { get; private set; }
+	public MWEngineRacer Engine { get; private set; }
+	public MWSuspensionRacer Suspension { get; private set; }
 	public MWBody Body { get; private set; }
-	public VehicleContext Context { get; private set; }
+	public MWVehicleContext Context { get; private set; }
 
 	/// <summary>
 	/// Si tiene valor, reemplaza el teclado/mando (gas/freno/dirección ya en "espacio de jugador",
 	/// antes de auto-reversa y auto-freno). Pensado para maniobras de prueba repetibles.
 	/// </summary>
-	public InputControls OverrideControls { get; set; }
+	public MWInputControls OverrideControls { get; set; }
 
 	/// <summary>
 	/// Lee teclado/mando de este cliente. En el addon de Sandbox (tarea 15) va apagado: los controles llegan del
 	/// asiento por <see cref="OverrideControls"/> y, sin conductor, el auto queda con freno de mano.
 	/// </summary>
-	[Property] public bool ReadLocalInput { get; set; } = true;
+	public bool ReadLocalInput { get; set; } = true;
 
 	/// <summary>
 	/// Lo sostiene la physgun de Sandbox (lo pone MWSandboxCar). Mientras tanto la simulación de MW se pausa y el
@@ -77,10 +76,10 @@ public sealed class MWVehicle : Component
 	/// jugador de Sandbox sale desde dentro de la caja del auto (el asiento queda bajo el piso, ver MWSandboxCar) y lo
 	/// empujaba al separarse: el auto se mecía hasta ~15°. APROXIMACIÓN: no es del juego.
 	/// </summary>
-	[Property] public float ExitHoldSeconds { get; set; } = 0.5f;
+	public float ExitHoldSeconds { get; set; } = 0.5f;
 
 	/// <summary>Velocidad en km/h (para HUD).</summary>
-	public float SpeedKph => Context is null ? 0f : U.MPS2KPH( Context.Speed );
+	public float SpeedKph => Context is null ? 0f : MWU.MPS2KPH( Context.Speed );
 
 	Rigidbody _rb;
 	BoxCollider _collider;
@@ -94,7 +93,7 @@ public sealed class MWVehicle : Component
 	public const float SimTimeStep = 0.016666668f;
 	float _simDebt;            // tiempo real de s&box todavía no simulado (<= 0: la simulación va adelantada)
 	bool _synced;              // el estado de MW está alineado con el Rigidbody
-	Basis _prevMatrix;         // estado de MW un paso antes (para interpolar)
+	MWBasis _prevMatrix;         // estado de MW un paso antes (para interpolar)
 	Vector3 _prevLinearVel;
 	Vector3 _prevAngularVel;
 	float _interp = 1f;        // posición del instante real entre el paso anterior y el actual (0..1)
@@ -130,18 +129,22 @@ public sealed class MWVehicle : Component
 
 	protected override void OnStart()
 	{
-		Spec = CarSpec.Load( CarData, CarFile );
+		Definition = MWCarDefinition.Find( this );
+		string handling = MWCarDefinition.SlotOf( this, "Handling" );
+		if ( handling == null ) { Enabled = false; return; }
+		Spec = MWCarSpec.Load( handling, Definition.Label );
+		if ( Spec == null ) { Enabled = false; return; } // estadísticas inválidas: el error ya está en la consola (tarea 07)
 		_net = Components.Get<MWNetState>();
 
-		Context = new VehicleContext { AutomaticShift = AutomaticShift, StabilityControl = StabilityControl };
+		Context = new MWVehicleContext { AutomaticShift = AutomaticShift, StabilityControl = StabilityControl };
 		Body = new MWBody { Gravity = Spec.Gravity };
 		var dim = new Vector3( HalfExtentsMeters.x, HalfExtentsMeters.y, HalfExtentsMeters.z );
 		var ts = Spec.TensorScale;
 		Body.SetupInertia( Spec.Mass, dim, new Vector3( ts[0], ts[1], ts[2] ) );
 		ReadBodyFromSbox();
 
-		Engine = new EngineRacer( Spec, Context );
-		Suspension = new SuspensionRacer( Spec, Body, Context, this );
+		Engine = new MWEngineRacer( Spec, Context );
+		Suspension = new MWSuspensionRacer( Spec, Body, Context, this );
 		Engine.Suspension = Suspension;
 		Suspension.Transmission = Engine;
 
@@ -264,7 +267,7 @@ public sealed class MWVehicle : Component
 		UpdateBodyGroundNormal();
 
 		Context.SimTime = _simTime;
-		Context.Speed = V3.Dot( Body.LinearVel, Body.Matrix.Forward );
+		Context.Speed = MWV3.Dot( Body.LinearVel, Body.Matrix.Forward );
 		Context.AbsoluteSpeed = Body.LinearVel.Length;
 		Context.AutomaticShift = AutomaticShift;
 		Context.StabilityControl = StabilityControl;
@@ -364,14 +367,14 @@ public sealed class MWVehicle : Component
 	}
 
 	/// <summary>
-	/// Primer paso simulado tras el auto vacío: la suspensión toma la compresión del suelo (SuspensionRacer::Reset) y
+	/// Primer paso simulado tras el auto vacío: la suspensión toma la compresión del suelo (MWSuspensionRacer::Reset) y
 	/// motor y ruedas la velocidad actual (MatchSpeed, como PVehicle::SetSpeed), no lo que quedó de antes.
 	/// </summary>
 	void ResumeSimulation()
 	{
 		_resumeFromSbox = false;
 		Suspension.Reset();
-		float speed = V3.Dot( Body.LinearVel, Body.Matrix.Forward );
+		float speed = MWV3.Dot( Body.LinearVel, Body.Matrix.Forward );
 		Context.Speed = speed;
 		Context.AbsoluteSpeed = Body.LinearVel.Length;
 		Engine.MatchSpeed( speed );
@@ -470,9 +473,9 @@ public sealed class MWVehicle : Component
 	}
 
 	// ------------------------------------------------------------------ entrada (InputPlayer)
-	InputControls ReadInput()
+	MWInputControls ReadInput()
 	{
-		var c = new InputControls();
+		var c = new MWInputControls();
 
 		float gas = 0f, brake = 0f, steer = 0f;
 		if ( ReadLocalInput )
@@ -501,18 +504,18 @@ public sealed class MWVehicle : Component
 		}
 
 		// InputPlayer::DoAutoReverse
-		if ( Engine.CurrentGear != Gear.Reverse )
+		if ( Engine.CurrentGear != MWGear.Reverse )
 		{
-			if ( Context.Speed < 2.5f && brake > 0f && gas == 0f ) Engine.DoGearChange( Gear.Reverse );
+			if ( Context.Speed < 2.5f && brake > 0f && gas == 0f ) Engine.DoGearChange( MWGear.Reverse );
 		}
 		else if ( Context.Speed > -5f && (brake == 0f || gas > 0f) )
 		{
-			Engine.DoGearChange( Gear.First );
+			Engine.DoGearChange( MWGear.First );
 		}
 
 		c.Gas = gas;
 		c.Brake = brake;
-		if ( Engine.CurrentGear == Gear.Reverse )
+		if ( Engine.CurrentGear == MWGear.Reverse )
 		{
 			c.Gas = brake;
 			c.Brake = gas;
@@ -522,13 +525,13 @@ public sealed class MWVehicle : Component
 		if ( gas <= 0f && brake <= 0f )
 		{
 			float speed = Context.Speed;
-			if ( Engine.CurrentGear > Gear.Reverse )
+			if ( Engine.CurrentGear > MWGear.Reverse )
 			{
-				if ( speed < 8f ) c.Brake = 1f - U.Ramp( speed, 0f, 8f ) * 0.75f;
+				if ( speed < 8f ) c.Brake = 1f - MWU.Ramp( speed, 0f, 8f ) * 0.75f;
 			}
 			else
 			{
-				c.Brake = 1f - U.Ramp( -speed, 0f, 10f ) * 0.75f;
+				c.Brake = 1f - MWU.Ramp( -speed, 0f, 10f ) * 0.75f;
 			}
 		}
 
@@ -539,16 +542,16 @@ public sealed class MWVehicle : Component
 
 	/// <summary>
 	/// InputPlayer::DoShifting (PC @ 0069ce20, igual al decomp). La marcha deseada va de punto muerto a la última: en
-	/// manual (ITransmission::Shift = EngineRacer::DoGearChange) se puede bajar de 1.ª a N; en automática
+	/// manual (ITransmission::Shift = MWEngineRacer::DoGearChange) se puede bajar de 1.ª a N; en automática
 	/// (ITiptronic::SportShift) no. En reversa no hace nada (de R se sale con DoAutoReverse, igual en los dos modos), y
 	/// en la largada (staging) no deja pasar de 1.ª. La caja la elige cada jugador (tarea 18, controles 03): la pone
-	/// MWSandboxCar en AutomaticShift; EngineRacer.DoShifting solo llama a AutoShift con automática.
+	/// MWSandboxCar en AutomaticShift; MWEngineRacer.DoShifting solo llama a AutoShift con automática.
 	/// </summary>
 	public void Shift( int dir )
 	{
-		int desired = Math.Clamp( Engine.CurrentGear + dir, Gear.Neutral, Engine.TopGear );
-		if ( Engine.CurrentGear == Gear.Reverse || desired == Engine.CurrentGear ) return;
-		if ( Context != null && Context.IsStaging && desired > Gear.First ) return;
+		int desired = Math.Clamp( Engine.CurrentGear + dir, MWGear.Neutral, Engine.TopGear );
+		if ( Engine.CurrentGear == MWGear.Reverse || desired == Engine.CurrentGear ) return;
+		if ( Context != null && Context.IsStaging && desired > MWGear.First ) return;
 		if ( AutomaticShift ) Engine.SportShift( desired );
 		else Engine.DoGearChange( desired );
 	}
@@ -588,7 +591,7 @@ public sealed class MWVehicle : Component
 	/// <summary>
 	/// PVehicle::SetVehicleOnGround (PC @ 00685810): posa el auto sobre el suelo con cada rueda a su compresión
 	/// estática (altura de manejo − Chassis::GuessCompression(peso)), sin velocidad, y reinicia la suspensión.
-	/// Importa porque SuspensionRacer::DoSleep anula la velocidad a menos de 0,5 m/s con freno: si el auto cae, queda
+	/// Importa porque MWSuspensionRacer::DoSleep anula la velocidad a menos de 0,5 m/s con freno: si el auto cae, queda
 	/// congelado en el punto más bajo del primer rebote (tarea 14).
 	/// APROXIMACIÓN: el juego busca la cara del mundo bajo cada rueda y orienta el auto con ellas; aquí se nivela
 	/// (solo guiñada) y se usa la altura media de un rayo vertical por rueda.
@@ -601,8 +604,8 @@ public sealed class MWVehicle : Component
 		_rb.AngularVelocity = Vector3.Zero;
 		_hasLastSetVel = false;
 		ReadBodyFromSbox();
-		Body.LinearVel = V3.Zero;
-		Body.AngularVel = V3.Zero;
+		Body.LinearVel = MWV3.Zero;
+		Body.AngularVel = MWV3.Zero;
 
 		float sum = 0f;
 		int hits = 0;
@@ -627,9 +630,9 @@ public sealed class MWVehicle : Component
 
 	// ------------------------------------------------------------------ suelo (WWorldPos)
 	/// <summary>Consulta de suelo bajo un punto MW (en Code/MW: IGroundProbe.Probe con parámetros out).</summary>
-	public GroundHit Probe( Vector3 point, float tolerance )
+	public MWGroundHit Probe( Vector3 point, float tolerance )
 	{
-		var hit = new GroundHit { Surface = SimSurface.Asphalt };
+		var hit = new MWGroundHit { Surface = MWSimSurface.Asphalt };
 		var p = MWSpace.ToSbox( point );
 		float up = MathF.Max( tolerance, 0.5f ) * MWSpace.MetersToInches;
 		float down = 2f * MWSpace.MetersToInches;
@@ -675,24 +678,24 @@ public sealed class MWVehicle : Component
 	/// Cuenta como auto del jugador para RBVehicle::ModifyCollision (amortiguación de choques de frente). En Sandbox todo
 	/// auto manejado es "de jugador" (igual que en las luces, tarea 11).
 	/// </summary>
-	[Property] public bool IsPlayer { get; set; } = true;
+	public bool IsPlayer { get; set; } = true;
 
 	/// <summary>
 	/// Normal mínima (componente hacia arriba) para tratar un contacto como suelo (DoInstanceCollision2d) y no como pared
 	/// (barreras: ResolveWorldCollision). APROXIMACIÓN: el juego separa por tipo de geometría (caras de la ruta vs.
 	/// barreras verticales), en s&box solo hay colisionadores.
 	/// </summary>
-	[Property] public float GroundNormalMinUp { get; set; } = 0.7f;
+	public float GroundNormalMinUp { get; set; } = 0.7f;
 
 	/// <summary>Último choque detectado (depuración).</summary>
-	public CollisionInfo LastCollision { get; private set; }
+	public MWCollisionInfo LastCollision { get; private set; }
 
 	/// <summary>
-	/// Oyentes de choques (Sim::Collision::AddListener → ECollision): SuspensionRacer y los componentes que se registran
+	/// Oyentes de choques (Sim::Collision::AddListener → ECollision): MWSuspensionRacer y los componentes que se registran
 	/// (efectos, sonido). Se llaman en el cliente que simula (el del conductor), dentro del paso fijo; sin conductor no
 	/// hay choques de MW (multijugador 04).
 	/// </summary>
-	public List<Action<CollisionInfo>> CollisionListeners { get; private set; } = new List<Action<CollisionInfo>>();
+	public List<Action<MWCollisionInfo>> CollisionListeners { get; private set; } = new List<Action<MWCollisionInfo>>();
 
 	/// <summary>
 	/// APROXIMACIÓN (.csx): los scripts no tienen Collision / ICollisionListener. El contacto se detecta porque s&box
@@ -727,7 +730,7 @@ public sealed class MWVehicle : Component
 		{
 			_hadCollision = true;
 			var contact = FindContact( dv );
-			var info = new CollisionInfo();
+			var info = new MWCollisionInfo();
 			bool report = false;
 
 			if ( contact.Found && !contact.Dynamic )
@@ -749,21 +752,21 @@ public sealed class MWVehicle : Component
 			else
 			{
 				// objeto dinámico o contacto no encontrado: impulso de s&box
-				var n = contact.Found ? contact.Normal : V3.Normalize( MWSpace.DirToMW( dv ) );
+				var n = contact.Found ? contact.Normal : MWV3.Normalize( MWSpace.DirToMW( dv ) );
 				var p = contact.Found ? contact.Point : Body.WorldCOG;
-				var vp = beforeLin + V3.Cross( beforeAng, p - Body.WorldCOG );
-				info.Type = contact.Found ? CollisionInfo.OBJECT : (n.y >= GroundNormalMinUp ? CollisionInfo.GROUND : CollisionInfo.WORLD);
+				var vp = beforeLin + MWV3.Cross( beforeAng, p - Body.WorldCOG );
+				info.Type = contact.Found ? MWCollisionInfo.OBJECT : (n.y >= GroundNormalMinUp ? MWCollisionInfo.GROUND : MWCollisionInfo.WORLD);
 				info.Normal = n;
 				info.Position = p;
 				info.ObjAVel = beforeLin;
-				info.ClosingVel = n * V3.Dot( n, vp );
+				info.ClosingVel = n * MWV3.Dot( n, vp );
 				info.SlidingVel = vp - info.ClosingVel;
 				info.ImpulseA = dvm;
 				info.Force = dvm * Spec.Mass;
 				info.ArmA = Body.Matrix.InvRotate( p - Body.Matrix.Position );
 				info.OtherIsCar = contact.IsCar;
-				info.OtherSurface = contact.IsCar ? "carbody" : (info.Type == CollisionInfo.GROUND ? "asphalt" : "concrete");
-				if ( info.Type == CollisionInfo.GROUND ) Body.InGroundContact = true;
+				info.OtherSurface = contact.IsCar ? "carbody" : (info.Type == MWCollisionInfo.GROUND ? "asphalt" : "concrete");
+				if ( info.Type == MWCollisionInfo.GROUND ) Body.InGroundContact = true;
 				report = true;
 			}
 
@@ -785,9 +788,9 @@ public sealed class MWVehicle : Component
 	/// un poco más de lo que pudo separarse en este paso. Si no toca nada o empieza dentro, normal = dirección de Δv y
 	/// punto = el de la caja más metido en esa dirección (centro de la cara/arista si está alineada).
 	/// </summary>
-	ContactResult FindContact( Vector3 dvSbox )
+	MWContactResult FindContact( Vector3 dvSbox )
 	{
-		var res = new ContactResult();
+		var res = new MWContactResult();
 		var dir = dvSbox.Normal;
 		float dist = 2f + (_rb.Velocity.Length + dvSbox.Length) * Time.Delta;
 		var from = WorldTransform;
@@ -798,8 +801,8 @@ public sealed class MWVehicle : Component
 		var sn = hasHit ? tr.Normal : dir;
 		var other = tr.Hit ? tr.GameObject : null;
 		res.Found = tr.Hit;
-		res.Normal = V3.Normalize( MWSpace.DirToMW( sn ) );
-		res.Point = ContactPoint( -res.Normal, hasHit ? MWSpace.ToMW( tr.HitPosition ) : V3.Zero, hasHit );
+		res.Normal = MWV3.Normalize( MWSpace.DirToMW( sn ) );
+		res.Point = ContactPoint( -res.Normal, hasHit ? MWSpace.ToMW( tr.HitPosition ) : MWV3.Zero, hasHit );
 
 		// con la caja ya tocando (o metida) el barrido da normales de arista o ninguna: un rayo corto desde dentro de la
 		// caja, en el punto estimado, contra el obstáculo da la normal de la cara
@@ -809,7 +812,7 @@ public sealed class MWVehicle : Component
 		{
 			res.Found = true;
 			if ( other == null ) other = ray.GameObject;
-			res.Normal = V3.Normalize( MWSpace.DirToMW( ray.Normal ) );
+			res.Normal = MWV3.Normalize( MWSpace.DirToMW( ray.Normal ) );
 			res.Point = ContactPoint( -res.Normal, MWSpace.ToMW( ray.HitPosition ), true );
 		}
 
@@ -834,10 +837,10 @@ public sealed class MWVehicle : Component
 	{
 		var m = Body.Matrix;
 		var h = HalfExtentsMeters;
-		var hl = hasHit ? m.InvRotate( hitMW - m.Position ) : V3.Zero;
-		float ox = Axis( V3.Dot( m.Right, d ), h.x, hl.x );
-		float oy = Axis( V3.Dot( m.Up, d ), h.y, hl.y );
-		float oz = Axis( V3.Dot( m.Forward, d ), h.z, hl.z );
+		var hl = hasHit ? m.InvRotate( hitMW - m.Position ) : MWV3.Zero;
+		float ox = Axis( MWV3.Dot( m.Right, d ), h.x, hl.x );
+		float oy = Axis( MWV3.Dot( m.Up, d ), h.y, hl.y );
+		float oz = Axis( MWV3.Dot( m.Forward, d ), h.z, hl.z );
 		return m.RotateTranslate( new Vector3( ox, oy, oz ) );
 	}
 
@@ -873,7 +876,7 @@ public sealed class MWVehicle : Component
 
 		var e = Engine;
 		var s = Suspension;
-		string gear = e.CurrentGear switch { Gear.Reverse => "R", Gear.Neutral => "N", _ => (e.CurrentGear - 1).ToString() };
+		string gear = e.CurrentGear switch { MWGear.Reverse => "R", MWGear.Neutral => "N", _ => (e.CurrentGear - 1).ToString() };
 		var text = $"{Spec.Name}\n" +
 			$"{SpeedKph,6:0} km/h   marcha {gear}   {e.RPM,5:0} rpm\n" +
 			$"gas {Engine.Controls.Gas:0.0}  freno {Engine.Controls.Brake:0.0}  mano {Engine.Controls.HandBrake:0.0}  dir {Engine.Controls.Steering:0.00}\n" +
@@ -881,7 +884,7 @@ public sealed class MWVehicle : Component
 		for ( int i = 0; i < 4; i++ )
 		{
 			var t = s.Tires[i];
-			text += $"r{i} carga {t.Load,6:0} N  slip {t.Slip,6:0.00}  tracc {t.Traction:0.00}  ang {U.ANGLE2DEG( t.SlipAngle ),6:0.0}°  comp {t.Compression * 100f,4:0.0} cm\n";
+			text += $"r{i} carga {t.Load,6:0} N  slip {t.Slip,6:0.00}  tracc {t.Traction:0.00}  ang {MWU.ANGLE2DEG( t.SlipAngle ),6:0.0}°  comp {t.Compression * 100f,4:0.0} cm\n";
 		}
 		DebugOverlay.ScreenText( new Vector2( 20, 20 ), text, 14f, TextFlag.LeftTop, Color.White, 0f );
 
@@ -895,7 +898,7 @@ public sealed class MWVehicle : Component
 }
 
 /// <summary>Contacto encontrado por MWVehicle.FindContact (ejes MW).</summary>
-public sealed class ContactResult
+public sealed class MWContactResult
 {
 	public bool Found;
 	public bool Dynamic;  // el otro es un cuerpo dinámico de s&box

@@ -1,0 +1,543 @@
+{
+  "RootObject": {
+    "__guid": "e9044080-52df-4c56-a096-841f828133ac",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "Corvette C6",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "vehicle",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "MWCarDefinition",
+        "__guid": "7f9b18a0-08a7-41f7-9fdc-e23b79261571",
+        "__enabled": true,
+        "Flags": 0,
+        "FormatVersion": 1,
+        "CarId": "corvette",
+        "DisplayName": "Corvette C6",
+        "BaseCar": "corvette",
+        "Handling": "mw_addon/cars/corvette/handling.csx",
+        "MwModel": "mw_addon/cars/corvette/mwmodel.csx",
+        "MwMesh": "mw_addon/cars/corvette/mwmesh.csx",
+        "CarFx": "mw_addon/cars/corvette/carfx.csx",
+        "TireFx": "mw_addon/cars/corvette/tirefx.csx",
+        "CollisionFx": "mw_addon/cars/corvette/collisionfx.csx",
+        "BodyMotion": "mw_addon/cars/corvette/bodymotion.csx",
+        "Camera": "mw_addon/cars/corvette/camera.csx",
+        "Sound": "mw_addon/cars/corvette/sound.csx",
+        "SoundModules": "mw_addon/cars/corvette/soundmodules.csx"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "5d993354-20e7-48ad-b1d1-6b128618347a",
+        "__enabled": true,
+        "Flags": 0,
+        "Center": "0,0,0",
+        "Scale": "177.165,74.803,48.819",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "5861280e-adff-4272-be6e-29e711801275",
+        "__enabled": true,
+        "Flags": 0,
+        "Gravity": true,
+        "LinearDamping": 0,
+        "AngularDamping": 0,
+        "MassOverride": 1400,
+        "StartAsleep": false,
+        "CollisionEventsEnabled": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "MWVehicle",
+        "__guid": "b04b9d63-1cd2-4481-adfe-4ce711478d02",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null
+      },
+      {
+        "__type": "MWNetState",
+        "__guid": "b9f18c33-efc5-4778-8a85-1941f5ee68ea",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWTireEffects",
+        "__guid": "652297d5-3826-4276-961b-c40c0c28dcf9",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "b04b9d63-1cd2-4481-adfe-4ce711478d02",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "MWCarModel",
+        "__guid": "7762b790-c1de-442a-a3d0-5a74b2383c1c",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "b04b9d63-1cd2-4481-adfe-4ce711478d02",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "MWBodyMotion",
+        "__guid": "87b098d0-b9e1-4687-8a34-48740f0ee8ec",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "b04b9d63-1cd2-4481-adfe-4ce711478d02",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "MWCarLights",
+        "__guid": "341d295c-4b0d-4ca0-b46e-358fb6beb5aa",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "b04b9d63-1cd2-4481-adfe-4ce711478d02",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWVehicle"
+        },
+        "CarModel": {
+          "_type": "component",
+          "component_id": "7762b790-c1de-442a-a3d0-5a74b2383c1c",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWCarModel"
+        },
+        "ChaseCamera": {
+          "_type": "component",
+          "component_id": "92ba4fcf-1e3d-40ca-91c0-bfcea5e5e95e",
+          "go": "c9fe3a6f-6599-412f-bbac-fc394dc5faf3",
+          "component_type": "MWChaseCamera"
+        }
+      },
+      {
+        "__type": "MWExhaustFx",
+        "__guid": "fdd339eb-f266-41d8-a932-1e8e4597703f",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "b04b9d63-1cd2-4481-adfe-4ce711478d02",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWVehicle"
+        },
+        "CarModel": {
+          "_type": "component",
+          "component_id": "7762b790-c1de-442a-a3d0-5a74b2383c1c",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWCarModel"
+        }
+      },
+      {
+        "__type": "MWCollisionFx",
+        "__guid": "109e6cd1-534c-4536-b317-28fba92027a3",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "b04b9d63-1cd2-4481-adfe-4ce711478d02",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "MWResetCar",
+        "__guid": "9f6ccb49-d628-4289-85f8-2bf5187ddde5",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "b04b9d63-1cd2-4481-adfe-4ce711478d02",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWVehicle"
+        }
+      },
+      {
+        "__type": "Sandbox.BaseChair",
+        "__guid": "396200b9-ef86-41dd-84ab-a57a6cd8ca18",
+        "__enabled": true,
+        "Flags": 0,
+        "SeatPosition": {
+          "_type": "gameobject",
+          "go": "105167c0-4baa-47e9-b63f-3ce5a9a8bd31"
+        },
+        "EyePosition": {
+          "_type": "gameobject",
+          "go": "35d30e8a-276e-4282-a0a1-943a02adc606"
+        }
+      },
+      {
+        "__type": "MWSandboxCar",
+        "__guid": "f546d1fa-ddfb-49a1-96b3-89a73b589282",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "b04b9d63-1cd2-4481-adfe-4ce711478d02",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWVehicle"
+        },
+        "Seat": {
+          "_type": "component",
+          "component_id": "396200b9-ef86-41dd-84ab-a57a6cd8ca18",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "BaseChair"
+        },
+        "ChaseCamera": {
+          "_type": "component",
+          "component_id": "92ba4fcf-1e3d-40ca-91c0-bfcea5e5e95e",
+          "go": "c9fe3a6f-6599-412f-bbac-fc394dc5faf3",
+          "component_type": "MWChaseCamera"
+        }
+      },
+      {
+        "__type": "MWCarSound",
+        "__guid": "a5026e42-de53-41ac-a8ec-85be42cb4b67",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWCollisionSound",
+        "__guid": "9d93ebc4-ac94-4da0-b7ef-ce94825426ae",
+        "__enabled": true,
+        "Flags": 0,
+        "Vehicle": {
+          "_type": "component",
+          "component_id": "b04b9d63-1cd2-4481-adfe-4ce711478d02",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWVehicle"
+        },
+        "Fx": {
+          "_type": "component",
+          "component_id": "109e6cd1-534c-4536-b317-28fba92027a3",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWCollisionFx"
+        },
+        "CarSound": {
+          "_type": "component",
+          "component_id": "a5026e42-de53-41ac-a8ec-85be42cb4b67",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWCarSound"
+        },
+        "SandboxCar": {
+          "_type": "component",
+          "component_id": "f546d1fa-ddfb-49a1-96b3-89a73b589282",
+          "go": "e9044080-52df-4c56-a096-841f828133ac",
+          "component_type": "MWSandboxCar"
+        }
+      },
+      {
+        "__type": "MWAddonFiles",
+        "__guid": "75f400b1-2cbc-4980-b811-2a2e2e8b4a4d",
+        "__enabled": true,
+        "Flags": 0,
+        "Scripts": [
+          "mw_addon/cars/corvette/bodymotion.csx",
+          "mw_addon/cars/corvette/camera.csx",
+          "mw_addon/cars/corvette/carfx.csx",
+          "mw_addon/cars/corvette/collisionfx.csx",
+          "mw_addon/cars/corvette/handling.csx",
+          "mw_addon/cars/corvette/mwmesh.csx",
+          "mw_addon/cars/corvette/mwmodel.csx",
+          "mw_addon/cars/corvette/sound.csx",
+          "mw_addon/cars/corvette/soundmodules.csx",
+          "mw_addon/cars/corvette/tirefx.csx",
+          "code/nfsmw_corvette_basecheck.csx"
+        ],
+        "Materials": [
+          "mw/cars/corvette/mat/brakelight_on.vmat",
+          "mw/cars/corvette/mat/carbottom.vmat",
+          "mw/cars/corvette/mat/corvette_badging.vmat",
+          "mw/cars/corvette/mat/corvette_interior.vmat",
+          "mw/cars/corvette/mat/corvette_kit00_brakelig.vmat",
+          "mw/cars/corvette/mat/corvette_kit00_headligh.vmat",
+          "mw/cars/corvette/mat/corvette_kit00_headligh__headlightglass.vmat",
+          "mw/cars/corvette/mat/corvette_misc.vmat",
+          "mw/cars/corvette/mat/corvette_tire.vmat",
+          "mw/cars/corvette/mat/doorline__diablohp.vmat",
+          "mw/cars/corvette/mat/licenseplate.vmat",
+          "mw/cars/corvette/mat/paint.vmat",
+          "mw/cars/corvette/mat/rear_defroster__windshield.vmat",
+          "mw/cars/corvette/mat/rotor3.vmat",
+          "mw/cars/corvette/mat/tire_back.vmat",
+          "mw/cars/corvette/mat/tread.vmat",
+          "mw/cars/corvette/mat/window_front__clearplastic.vmat",
+          "mw/cars/corvette/mat/window_front__windshield.vmat",
+          "mw/cars/corvette/mat/window_mask.vmat"
+        ],
+        "Textures": [],
+        "Sounds": [
+          "mw_addon/sound/engine_aems/car_72_eng_mb_ee_00.wav",
+          "mw_addon/sound/engine_aems/car_72_eng_mb_ee_01.wav",
+          "mw_addon/sound/engine_aems/car_72_eng_mb_ee_02.wav",
+          "mw_addon/sound/engine_aems/car_72_eng_mb_ee_03.wav",
+          "mw_addon/sound/engine_aems/car_72_eng_mb_ee_04.wav",
+          "mw_addon/sound/engine_aems/car_72_eng_mb_ee_05.wav",
+          "mw_addon/sound/engine_aems/car_72_eng_mb_ee_06.wav",
+          "mw_addon/sound/engine_aems/car_72_eng_mb_ee_07.wav",
+          "mw_addon/sound/shifting/gear_lrg_lev1_00.wav",
+          "mw_addon/sound/shifting/gear_lrg_lev1_01.wav",
+          "mw_addon/sound/shifting/gear_lrg_lev1_02.wav",
+          "mw_addon/sound/sweeteners/swtn_car_72_mb_00.wav",
+          "mw_addon/sound/sweeteners/swtn_car_72_mb_01.wav",
+          "mw_addon/sound/sweeteners/swtn_car_72_mb_02.wav",
+          "mw_addon/sound/sweeteners/swtn_car_72_mb_03.wav",
+          "mw_addon/sound/sweeteners/swtn_car_72_mb_04.wav",
+          "mw_addon/sound/sweeteners/swtn_car_72_mb_05.wav",
+          "mw_addon/sound/sweeteners/swtn_car_72_mb_06.wav",
+          "mw_addon/sound/sweeteners/swtn_car_72_mb_07.wav",
+          "mw_addon/sound/sweeteners/swtn_car_72_mb_08.wav",
+          "mw_addon/sound/sweeteners/swtn_car_72_mb_09.wav",
+          "mw_addon/sound/sweeteners/swtn_car_72_mb_10.wav",
+          "mw_addon/sound/sweeteners/swtn_car_72_mb_11.wav",
+          "mw_addon/engine/corvette_z06/accel_1070.wav",
+          "mw_addon/engine/corvette_z06/accel_1174.wav",
+          "mw_addon/engine/corvette_z06/accel_1277.wav",
+          "mw_addon/engine/corvette_z06/accel_1379.wav",
+          "mw_addon/engine/corvette_z06/accel_1482.wav",
+          "mw_addon/engine/corvette_z06/accel_1589.wav",
+          "mw_addon/engine/corvette_z06/accel_1693.wav",
+          "mw_addon/engine/corvette_z06/accel_1783.wav",
+          "mw_addon/engine/corvette_z06/accel_1861.wav",
+          "mw_addon/engine/corvette_z06/accel_1932.wav",
+          "mw_addon/engine/corvette_z06/accel_1992.wav",
+          "mw_addon/engine/corvette_z06/accel_2051.wav",
+          "mw_addon/engine/corvette_z06/accel_2109.wav",
+          "mw_addon/engine/corvette_z06/accel_2165.wav",
+          "mw_addon/engine/corvette_z06/accel_2217.wav",
+          "mw_addon/engine/corvette_z06/accel_2268.wav",
+          "mw_addon/engine/corvette_z06/accel_2358.wav",
+          "mw_addon/engine/corvette_z06/accel_2451.wav",
+          "mw_addon/engine/corvette_z06/accel_2497.wav",
+          "mw_addon/engine/corvette_z06/accel_2588.wav",
+          "mw_addon/engine/corvette_z06/accel_2633.wav",
+          "mw_addon/engine/corvette_z06/accel_2742.wav",
+          "mw_addon/engine/corvette_z06/accel_2827.wav",
+          "mw_addon/engine/corvette_z06/accel_2910.wav",
+          "mw_addon/engine/corvette_z06/accel_2998.wav",
+          "mw_addon/engine/corvette_z06/accel_3090.wav",
+          "mw_addon/engine/corvette_z06/accel_3182.wav",
+          "mw_addon/engine/corvette_z06/accel_3268.wav",
+          "mw_addon/engine/corvette_z06/accel_3404.wav",
+          "mw_addon/engine/corvette_z06/accel_3481.wav",
+          "mw_addon/engine/corvette_z06/accel_3585.wav",
+          "mw_addon/engine/corvette_z06/accel_3698.wav",
+          "mw_addon/engine/corvette_z06/accel_3804.wav",
+          "mw_addon/engine/corvette_z06/accel_3905.wav",
+          "mw_addon/engine/corvette_z06/accel_4036.wav",
+          "mw_addon/engine/corvette_z06/accel_4136.wav",
+          "mw_addon/engine/corvette_z06/accel_4262.wav",
+          "mw_addon/engine/corvette_z06/accel_4399.wav",
+          "mw_addon/engine/corvette_z06/accel_4537.wav",
+          "mw_addon/engine/corvette_z06/accel_4665.wav",
+          "mw_addon/engine/corvette_z06/accel_4818.wav",
+          "mw_addon/engine/corvette_z06/accel_4938.wav",
+          "mw_addon/engine/corvette_z06/accel_5088.wav",
+          "mw_addon/engine/corvette_z06/accel_5251.wav",
+          "mw_addon/engine/corvette_z06/accel_5418.wav",
+          "mw_addon/engine/corvette_z06/accel_5586.wav",
+          "mw_addon/engine/corvette_z06/accel_5743.wav",
+          "mw_addon/engine/corvette_z06/accel_5928.wav",
+          "mw_addon/engine/corvette_z06/accel_6097.wav",
+          "mw_addon/engine/corvette_z06/accel_6277.wav",
+          "mw_addon/engine/corvette_z06/accel_6466.wav",
+          "mw_addon/engine/corvette_z06/accel_6662.wav",
+          "mw_addon/engine/corvette_z06/accel_6675.wav",
+          "mw_addon/engine/corvette_z06/decel_3141.wav",
+          "mw_addon/engine/corvette_z06/decel_3199.wav",
+          "mw_addon/engine/corvette_z06/decel_3294.wav",
+          "mw_addon/engine/corvette_z06/decel_3387.wav",
+          "mw_addon/engine/corvette_z06/decel_3530.wav",
+          "mw_addon/engine/corvette_z06/decel_3619.wav",
+          "mw_addon/engine/corvette_z06/decel_3740.wav",
+          "mw_addon/engine/corvette_z06/decel_3862.wav",
+          "mw_addon/engine/corvette_z06/decel_3945.wav",
+          "mw_addon/engine/corvette_z06/decel_4071.wav",
+          "mw_addon/engine/corvette_z06/decel_4195.wav",
+          "mw_addon/engine/corvette_z06/decel_4319.wav",
+          "mw_addon/engine/corvette_z06/decel_4475.wav",
+          "mw_addon/engine/corvette_z06/decel_4585.wav",
+          "mw_addon/engine/corvette_z06/decel_4741.wav",
+          "mw_addon/engine/corvette_z06/decel_4871.wav",
+          "mw_addon/engine/corvette_z06/decel_5006.wav",
+          "mw_addon/engine/corvette_z06/decel_5173.wav",
+          "mw_addon/engine/corvette_z06/decel_5308.wav",
+          "mw_addon/engine/corvette_z06/decel_5488.wav",
+          "mw_addon/engine/corvette_z06/decel_5654.wav",
+          "mw_addon/engine/corvette_z06/decel_5820.wav",
+          "mw_addon/engine/corvette_z06/decel_6001.wav",
+          "mw_addon/engine/corvette_z06/decel_6175.wav",
+          "mw_addon/engine/corvette_z06/decel_6352.wav",
+          "mw_addon/engine/corvette_z06/decel_6561.wav"
+        ]
+      },
+      {
+        "__type": "MWBaseCheck_corvette",
+        "__guid": "e9adb256-4e76-4e93-8dc3-637a00cf85f9",
+        "Flags": 0,
+        "__enabled": true
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "105167c0-4baa-47e9-b63f-3ce5a9a8bd31",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Seat",
+        "Position": "-13.55,16.6,-33.33",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [],
+        "Children": []
+      },
+      {
+        "__guid": "35d30e8a-276e-4282-a0a1-943a02adc606",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Eye",
+        "Position": "-17.55,16.6,13.67",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [],
+        "Children": []
+      },
+      {
+        "__guid": "c9fe3a6f-6599-412f-bbac-fc394dc5faf3",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "ChaseCamera",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "MWChaseCamera",
+            "__guid": "92ba4fcf-1e3d-40ca-91c0-bfcea5e5e95e",
+            "__enabled": true,
+            "Flags": 0,
+            "OnComponentDestroy": null,
+            "OnComponentDisabled": null,
+            "OnComponentEnabled": null,
+            "OnComponentFixedUpdate": null,
+            "OnComponentStart": null,
+            "OnComponentUpdate": null,
+            "Target": {
+              "_type": "component",
+              "component_id": "b04b9d63-1cd2-4481-adfe-4ce711478d02",
+              "go": "e9044080-52df-4c56-a096-841f828133ac",
+              "component_type": "MWVehicle"
+            }
+          }
+        ],
+        "Children": []
+      },
+      {
+        "__guid": "0190447a-89c0-4f7f-a6d6-fec48bcf09a3",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Hud",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ScreenPanel",
+            "__guid": "aaf189a5-111f-4453-b7e0-397f97a3760d",
+            "__enabled": true,
+            "Flags": 0,
+            "AutoScreenScale": true,
+            "Opacity": 1,
+            "Scale": 1,
+            "ScaleStrategy": "ConsistentHeight",
+            "ZIndex": 50
+          },
+          {
+            "__type": "MWHud",
+            "__guid": "a257d8ef-7f2a-4eb8-a72e-03d46fd3c045",
+            "__enabled": true,
+            "Flags": 0
+          }
+        ],
+        "Children": []
+      }
+    ]
+  },
+  "ResourceVersion": 2,
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "__references": [],
+  "__version": 2
+}

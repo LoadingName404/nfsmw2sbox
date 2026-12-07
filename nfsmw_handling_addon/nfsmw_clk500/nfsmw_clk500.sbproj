@@ -1,0 +1,21 @@
+{
+  "Title": "NFSMW - Mercedes-Benz CLK 500",
+  "Type": "addon",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "nfsmw_clk500",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "ParentPackage": "facepunch.sandbox"
+  }
+}

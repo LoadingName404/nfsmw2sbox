@@ -1,0 +1,21 @@
+{
+  "Title": "NFSMW - Toyota Supra",
+  "Type": "addon",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "nfsmw_supra",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "ParentPackage": "facepunch.sandbox"
+  }
+}

@@ -14,7 +14,8 @@ remuestrean a 48 kHz (sinc con ventana Blackman, como MWResampler.cs: s&box remu
 áspero) y su .meta dice si hace bucle (todas las muestras con bucle de AEMS lo tienen sobre la muestra entera).
 
 Salida (Assets del addon):
-  mw_addon/engine/{accel,decel}_<rpm>.wav         bucles GINSU
+  mw_addon/engine/<engineaudio>/{accel,decel}_<rpm>.wav   bucles GINSU (una carpeta por grabación: dos autos con
+                                                   motores distintos no se pisan; los del mismo motor la comparten)
   mw_addon/sound/<tipo>/<nombre>.wav               muestras de los CARSFX
   mw_addon/sound/sound_<auto>.json                 engine_<auto>.json con las rutas nuevas + "Ginsu" (bucles)
   mw_addon/sound/aems_modules_<auto>.json         módulos AEMS de cada sonido (tools/aems_sim.py)
@@ -33,7 +34,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_ASSETS = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets")  # los datos viven en el addon (2026-12-03)
 DST_ASSETS = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets")
-DST_ENGINE = os.path.join(DST_ASSETS, "mw_addon", "engine")
+ENGINE_ROOT = os.path.join(DST_ASSETS, "mw_addon", "engine")
+DST_ENGINE = ENGINE_ROOT   # main() lo cambia a engine/<engineaudio>/
 DST_SOUND = os.path.join(DST_ASSETS, "mw_addon", "sound")
 
 XA_FILTER = [[0.0, 0.9375, 1.796875, 1.53125], [0.0, 0.0, -0.8125, -0.859375]]
@@ -181,9 +183,12 @@ def read_wav(path):
     return pcm, rate
 
 
-def clean(folder, pattern):
-    """Borra salidas anteriores de esta herramienta (WAV, .meta y compilados del editor)."""
+def clean(folder, pattern, keep_meta=True):
+    """Borra salidas anteriores de esta herramienta (WAV y compilados del editor). Los .meta se conservan: llevan el
+    GUID del asset y write_meta los actualiza (si no, cada corrida cambiaría el GUID de todos los sonidos)."""
     for p in glob.glob(os.path.join(folder, pattern)):
+        if keep_meta and p.endswith(".meta"):
+            continue
         os.remove(p)
 
 
@@ -224,7 +229,7 @@ def ginsu_loops(src, prefix):
         out = resample(seg, g["rate"], OUT_RATE, wrap=True)
         fn = f"{prefix}_{int(round(loop_rpm)):04d}.wav"
         write_wav(os.path.join(DST_ENGINE, fn), out, OUT_RATE, True)
-        loops.append({"Rpm": round(loop_rpm, 1), "File": f"mw_addon/engine/{fn}"})
+        loops.append({"Rpm": round(loop_rpm, 1), "File": f"mw_addon/engine/{os.path.basename(DST_ENGINE)}/{fn}"})
     loops.sort(key=lambda l: l["Rpm"])
     print(f"  {len(loops)} bucles {prefix}: {loops[0]['Rpm']:.0f}..{loops[-1]['Rpm']:.0f} rpm")
     return {"Source": os.path.basename(src), "MinRpm": g["minf"], "MaxRpm": g["maxf"], "Loops": loops}
@@ -252,15 +257,19 @@ def main():
     with open(os.path.join(SRC_ASSETS, "data", "sound", f"engine_{car}.json"), encoding="utf-8") as f:
         d = json.load(f)
 
+    global DST_ENGINE
+    DST_ENGINE = os.path.join(ENGINE_ROOT, d["EngineAudio"])
     os.makedirs(DST_ENGINE, exist_ok=True)
     clean(DST_ENGINE, "*")
+    for pat in ("*.wav", "*.meta", "*.vsnd_c"):   # formato anterior: bucles sueltos en engine/
+        clean(ENGINE_ROOT, pat, keep_meta=False)
     ginsu = {"Accel": ginsu_loops(os.path.join(SRC_ASSETS, d["GinsuAccel"]), "accel")}
     if d.get("GinsuDecel"):
         ginsu["Decel"] = ginsu_loops(os.path.join(SRC_ASSETS, d["GinsuDecel"]), "decel")
     d["Ginsu"] = ginsu
 
-    for sub in ("engine_aems", "shifting", "sweeteners", "tranny", "nos", "wind", "roadnoise", "skids", "turbo"):
-        clean(os.path.join(DST_SOUND, sub), "*")
+    # La biblioteca mw_addon/sound/<tipo>/ es compartida por todos los autos (los nombres llevan el banco): no se
+    # borra al convertir un auto, solo se reescriben sus muestras.
 
     def conv_list(lst, sub, used=None):
         """used: índices que suenan en el addon (el resto queda con File vacío, para no publicar lo que no se usa)."""

@@ -28,10 +28,6 @@ public sealed class MWCarLights : Component
 	[Property] public MWVehicle Vehicle { get; set; }
 	[Property] public MWCarModel CarModel { get; set; }
 	[Property] public MWChaseCamera ChaseCamera { get; set; }
-	[Property] public string FxFile { get; set; } = "data/fx/carfx_bmwm3gtre46.json";
-	[Property] public ScriptResource FxData { get; set; }
-	[Property] public string ModelFile { get; set; } = "mw/cars/bmwm3gtre46/bmwm3gtre46.json";
-	[Property] public ScriptResource ModelData { get; set; }
 
 	/// <summary>Luces de freno encendidas (IsGlareOn(LIGHT_BRAKELIGHTS)). La lee MWCarModel (textura de freno).</summary>
 	public bool BrakeOn { get; private set; }
@@ -47,9 +43,9 @@ public sealed class MWCarLights : Component
 	// PVehicle::OnTaskFX: sin jugador, el freno enciende las luces tras 0,5 s
 	const float BrakeLightDelay = 0.5f;
 
-	LightFlareData _lf;
-	List<CarLightFlare> _flares = new List<CarLightFlare>();
-	FlareBatch[] _batches;
+	MWLightFlareData _lf;
+	List<MWCarLightFlare> _flares = new List<MWCarLightFlare>();
+	MWFlareBatch[] _batches;
 	int _lights;          // CarRenderInfo::mLights
 	float _brakeTime;     // PVehicle +0x150
 
@@ -78,14 +74,16 @@ public sealed class MWCarLights : Component
 		_lastMatrices = new Transform[3];
 		_lastPositions = new Vector3[3];
 
-		var data = CarFxData.Load( FxData, FxFile );
+		string fx = MWCarDefinition.SlotOf( this, "CarFx" );
+		if ( fx == null ) { Enabled = false; return; }
+		var data = MWCarFxData.Load( fx );
 		_lf = data.LightFlares;
 		if ( _lf is null ) { Log.Warning( "MWCarLights: el JSON no tiene LightFlares" ); return; }
-		CreateCarLightFlares( MWCarMarkers.Load( ModelData, ModelFile ) );
+		CreateCarLightFlares( CarModel != null ? CarModel.Markers : new List<MWMarker>() );
 
-		_batches = new FlareBatch[_lf.Textures.Count];
+		_batches = new MWFlareBatch[_lf.Textures.Count];
 		for ( int i = 0; i < _batches.Length; i++ )
-			_batches[i] = new FlareBatch( Scene, "flare" + i, _lf.Textures[i] );
+			_batches[i] = new MWFlareBatch( Scene, "flare" + i, _lf.Textures[i] );
 	}
 
 	protected override void OnDestroy()
@@ -96,15 +94,15 @@ public sealed class MWCarLights : Component
 	}
 
 	/// <summary>CarRenderInfo::CreateCarLightFlares.</summary>
-	void CreateCarLightFlares( MWCarMarkers markers )
+	void CreateCarLightFlares( List<MWMarker> markers )
 	{
 		// El juego recorre las piezas del auto de la última ranura a la primera y, si un marcador de reversa está en
 		// más de una, usa la primera que encontró (en el M3 están en BASE y KIT00_BODY, en la misma posición).
 		// APROXIMACIÓN: sin la tabla de ranuras, se toma el primero de cada nombre recorriendo las piezas que no son BASE
 		// antes que BASE (BODY tiene ranura mayor que BASE).
 		var ordered = new List<MWMarker>();
-		foreach ( var m in markers.Markers ) if ( m.Solid == null || !m.Solid.Contains( "_BASE_" ) ) ordered.Add( m );
-		foreach ( var m in markers.Markers ) if ( m.Solid != null && m.Solid.Contains( "_BASE_" ) ) ordered.Add( m );
+		foreach ( var m in markers ) if ( m.Solid == null || !m.Solid.Contains( "_BASE_" ) ) ordered.Add( m );
+		foreach ( var m in markers ) if ( m.Solid != null && m.Solid.Contains( "_BASE_" ) ) ordered.Add( m );
 
 		bool leftReverse = false, rightReverse = false;
 		foreach ( var m in ordered )
@@ -122,7 +120,7 @@ public sealed class MWCarLights : Component
 			else if ( n == "RIGHT_REVERSE" ) { if ( rightReverse ) continue; rightReverse = true; type = 3; slot = 6; }
 			if ( type < 0 ) continue; // las luces de policía (tipos 5-12) no se usan en este auto
 
-			var f = new CarLightFlare();
+			var f = new MWCarLightFlare();
 			f.Name = n;
 			f.Type = type;
 			f.Slot = slot;
@@ -148,7 +146,7 @@ public sealed class MWCarLights : Component
 			// El retardo de 0,5 s de los autos sin jugador queda en _brakeTime por si hace falta.
 			_brakeTime = braking ? _brakeTime + Time.Delta : 0f;
 			BrakeOn = braking;
-			ReverseOn = engine.CurrentGear == Gear.Reverse;
+			ReverseOn = engine.CurrentGear == MWGear.Reverse;
 			NosOn = engine.IsNOSEngaged;
 		}
 		_lights = LIGHT_HEADLIGHTS | (BrakeOn ? LIGHT_BRAKELIGHTS : 0) | (ReverseOn ? LIGHT_REVERSE : 0);
@@ -269,7 +267,7 @@ public sealed class MWCarLights : Component
 	}
 
 	/// <summary>eRenderLightFlare con FLARE_NORM y REF_NONE.</summary>
-	void RenderLightFlare( CarLightFlare f, Transform localWorld, float intensityScale, float sizeScale )
+	void RenderLightFlare( MWCarLightFlare f, Transform localWorld, float intensityScale, float sizeScale )
 	{
 		float m2i = MWSpace.MetersToInches; // .csx: sin const local
 		float i2m = MWSpace.InchesToMeters;
@@ -347,7 +345,7 @@ public sealed class MWCarLights : Component
 }
 
 /// <summary>eLightFlare de un auto (posición y dirección en ejes del modelo, metros).</summary>
-public sealed class CarLightFlare
+public sealed class MWCarLightFlare
 {
 	public string Name;
 	public int Type;
@@ -358,14 +356,14 @@ public sealed class CarLightFlare
 }
 
 /// <summary>Sprites de flare de una textura: un ParticleEffect aditivo que se rehace cada cuadro.</summary>
-public sealed class FlareBatch
+public sealed class MWFlareBatch
 {
 	ParticleEffect _effect;
 	List<Particle> _live = new List<Particle>();
 
 	public GameObject GameObject { get; private set; }
 
-	public FlareBatch( Scene scene, string name, string texture )
+	public MWFlareBatch( Scene scene, string name, string texture )
 	{
 		GameObject = scene.CreateObject();
 		GameObject.Name = "fx_" + name;

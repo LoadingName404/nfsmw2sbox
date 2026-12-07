@@ -6,7 +6,7 @@ using System.Collections.Generic;
 /// (mPipeEffects) y de VehicleRenderConn::Effect::Update (@ 00744a50):
 ///
 /// - Un efecto por marcador EXHAUST / LEFT_EXHAUST / RIGHT_EXHAUST del modelo (CarRenderConn::OnLoaded con
-///   EmitterPositionList[CARFXPOS_EXHAUST], CarRenderInfo::GetEmitterPositions). En el BMW M3 GTR los dos marcadores
+///   EmitterPositionList[CARFXPOS_EXHAUST], CarRenderInfo::GetEmitterPositions). P. ej. en el M3 GTR los dos marcadores
 ///   están en el lado derecho (escape lateral): sale de los datos del modelo, no del código.
 /// - Con nitro (Pkt_Car_Service.mNos) → grupo ecar.NOSEffect.
 /// - Si no, con CF_BLOWOFF y mShifting != 0 (CarRenderConn::OnEvent E_UPSHIFT/E_DOWNSHIFT; decae en
@@ -26,19 +26,15 @@ public sealed class MWExhaustFx : Component
 {
 	[Property] public MWVehicle Vehicle { get; set; }
 	[Property] public MWCarModel CarModel { get; set; }
-	[Property] public string FxFile { get; set; } = "data/fx/carfx_bmwm3gtre46.json";
-	[Property] public ScriptResource FxData { get; set; }
-	[Property] public string ModelFile { get; set; } = "mw/cars/bmwm3gtre46/bmwm3gtre46.json";
-	[Property] public ScriptResource ModelData { get; set; }
 
 	/// <summary>Pkt_Car_Service.mNos.</summary>
 	public bool NosOn { get; private set; }
 	/// <summary>CF_BLOWOFF && mShifting != 0.</summary>
 	public bool BlowoffOn { get; private set; }
 
-	CarFxData _data;
+	MWCarFxData _data;
 	MWBodyMotion _motion;
-	List<ExhaustPipe> _pipes = new List<ExhaustPipe>();
+	List<MWExhaustPipe> _pipes = new List<MWExhaustPipe>();
 	Dictionary<string, MWParticleRenderer> _renderers = new Dictionary<string, MWParticleRenderer>();
 	Vector3 _lastPos;
 	bool _hasLastPos;
@@ -53,15 +49,17 @@ public sealed class MWExhaustFx : Component
 		if ( Vehicle == null ) Vehicle = Components.Get<MWVehicle>();
 		if ( CarModel == null ) CarModel = Components.Get<MWCarModel>();
 		_motion = Components.Get<MWBodyMotion>();
-		_data = CarFxData.Load( FxData, FxFile );
-		var markers = MWCarMarkers.Load( ModelData, ModelFile );
+		string fx = MWCarDefinition.SlotOf( this, "CarFx" );
+		if ( fx == null ) { Enabled = false; return; }
+		_data = MWCarFxData.Load( fx );
+		var markers = CarModel != null ? CarModel.Markers : new List<MWMarker>();
 
 		// CARFXPOS_EXHAUST: {STRINGHASH_EXHAUST, STRINGHASH_LEFT_EXHAUST, STRINGHASH_RIGHT_EXHAUST}
 		string group = _data.Car != null ? _data.Car.NOSEffect : null;
-		foreach ( var m in markers.Markers )
+		foreach ( var m in markers )
 		{
 			if ( m.Name != "EXHAUST" && m.Name != "LEFT_EXHAUST" && m.Name != "RIGHT_EXHAUST" ) continue;
-			var pipe = new ExhaustPipe();
+			var pipe = new MWExhaustPipe();
 			pipe.Name = m.Name;
 			pipe.Pos = m.Row( 3 );
 			pipe.X = m.Row( 0 );
@@ -173,7 +171,7 @@ public sealed class MWExhaustFx : Component
 }
 
 /// <summary>VehicleRenderConn::Effect de un escape: matriz del marcador y su grupo de emisores.</summary>
-public sealed class ExhaustPipe
+public sealed class MWExhaustPipe
 {
 	public string Name;
 	public Vector3 Pos, X, Y, Z; // filas de la matriz del marcador (ejes del modelo, m)

@@ -10,7 +10,7 @@ using System.Collections.Generic;
 public sealed class MWParticleRenderer
 {
 
-	EmitterFx _def;
+	MWEmitterFx _def;
 	ParticleEffect _effect;
 	List<MWParticleLive> _live = new List<MWParticleLive>();
 	float[] _keys = new float[4];
@@ -18,7 +18,7 @@ public sealed class MWParticleRenderer
 
 	public GameObject GameObject { get; private set; }
 
-	public MWParticleRenderer( Scene scene, string name, EmitterFx def, bool additive )
+	public MWParticleRenderer( Scene scene, string name, MWEmitterFx def, bool additive )
 	{
 		_def = def;
 		for ( int i = 0; i < 4; i++ ) _keys[i] = def.KeyPositions[i] / 3f;

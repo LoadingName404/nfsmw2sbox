@@ -32,7 +32,7 @@ public sealed class MWResetCar : Component
 	const float CheckRate = 1f;
 	const int MaxCookies = 4;
 
-	List<ResetCookie> _cookies = new List<ResetCookie>(); // [0] = la más vieja
+	List<MWResetCookie> _cookies = new List<MWResetCookie>(); // [0] = la más vieja
 	float _taskTime;
 	float _simTime;
 	float _invulnerable;
@@ -79,7 +79,7 @@ public sealed class MWResetCar : Component
 		if ( CanRecord() )
 		{
 			var m = Vehicle.Body.Matrix;
-			AddNew( new ResetCookie { Position = m.Position, Direction = m.Forward, Time = _simTime, Flags = 1 } );
+			AddNew( new MWResetCookie { Position = m.Position, Direction = m.Forward, Time = _simTime, Flags = 1 } );
 		}
 		else if ( ShouldReset() )
 		{
@@ -88,7 +88,7 @@ public sealed class MWResetCar : Component
 	}
 
 	/// <summary>CookieTrail::AddNew: con 4 guardadas se pisa la más vieja.</summary>
-	void AddNew( ResetCookie c )
+	void AddNew( MWResetCookie c )
 	{
 		if ( _cookies.Count >= MaxCookies ) _cookies.RemoveAt( 0 );
 		_cookies.Add( c );
@@ -138,7 +138,7 @@ public sealed class MWResetCar : Component
 		{
 			var body = Vehicle.Body;
 			var vup = body.Matrix.Up;
-			float groundDot = V3.Dot( vup, body.GroundNormal );
+			float groundDot = MWV3.Dot( vup, body.GroundNormal );
 			if ( groundDot < Tweak_ResetCar_GroundDot ) flipped = vup.y < Tweak_ResetCar_UprightDot;
 		}
 		FlippedOver = flipped ? FlippedOver + dT : 0f;
@@ -163,8 +163,8 @@ public sealed class MWResetCar : Component
 	}
 }
 
-/// <summary>ResetCookie: posición y dirección (MW) donde reaparecer.</summary>
-public sealed class ResetCookie
+/// <summary>MWResetCookie: posición y dirección (MW) donde reaparecer.</summary>
+public sealed class MWResetCookie
 {
 	public Vector3 Position;
 	public Vector3 Direction;

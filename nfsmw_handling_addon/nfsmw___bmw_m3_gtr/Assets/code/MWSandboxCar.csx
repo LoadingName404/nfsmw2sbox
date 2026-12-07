@@ -148,7 +148,7 @@ public sealed class MWSandboxCar : Component, IPlayerControllable, IPhysgunEvent
 		// jugador en cada llamada, así que el cambio en el menú vale al momento. Aquí, el ajuste del que maneja (su
 		// archivo, releído cada ~1 s); solo lo usa este cliente, que es el que simula.
 		Vehicle.AutomaticShift = !c.ManualTransmission;
-		Vehicle.OverrideControls = new InputControls
+		Vehicle.OverrideControls = new MWInputControls
 		{
 			Gas = Analog( c.Get( MWControls.Gas ), amounts ),
 			Brake = Analog( c.Get( MWControls.Brake ), amounts ),

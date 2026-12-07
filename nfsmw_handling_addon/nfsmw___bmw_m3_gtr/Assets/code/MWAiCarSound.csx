@@ -22,8 +22,8 @@ using System.Linq;
 public sealed class MWAiCarSound : Component
 {
 	/// <summary>CSTATEMGR_CarState::m_fConnectDistance (CSTATEMGR_AICar::CSTATEMGR_AICar).</summary>
-	[Property] public float ConnectDistance { get; set; } = 135f;
-	[Property] public int MaxTicksPerUpdate { get; set; } = 3;
+	public float ConnectDistance { get; set; } = 135f;
+	public int MaxTicksPerUpdate { get; set; } = 3;
 
 	public MWMixer Mixer { get; private set; }
 	MWCarSound[] _slots;

@@ -1,15 +1,15 @@
 using Sandbox.UI;
 
 /// <summary>
-/// Página del menú de utilidades de Sandbox (tarea 18, controles 01): NFS Most Wanted → BMW M3 GTR.
+/// Página del menú de utilidades de Sandbox (tarea 18, controles 01): MW Vehicle Base → Settings (valen para todos los autos de la base).
 /// Sandbox la encuentra por su tipo (TypeLibrary.GetTypes&lt;UtilityPage&gt;, en UtilityTab.razor), no va en el prefab.
 /// Muestra <see cref="MWControlsSettings"/> con el UISheet del juego (igual que HudSettingsPage de Sandbox).
 /// Textos solo en inglés: los títulos son atributos (literales) y los tokens "#..." de Sandbox salen de su carpeta
 /// Localization, que el addon no publica.
 /// </summary>
 [Icon( "directions_car" )]
-[Title( "BMW M3 GTR" )]
-[Group( "NFS Most Wanted" )]
+[Title( "Settings" )]
+[Group( "MW Vehicle Base" )]
 [Order( 1000 )]
 public class MWSettingsPage : UtilityPage
 {

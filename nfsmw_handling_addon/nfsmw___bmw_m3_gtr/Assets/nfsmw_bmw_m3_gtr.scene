@@ -117,6 +117,7 @@
           "Friction": null,
           "HideInGame": false,
           "IsTrigger": false,
+          "LightmapOffset": null,
           "Mesh": {
             "Data": {
               "$blob": "0d254efe-1fbe-8a8c-b9d6-0cb0fd9799fb"

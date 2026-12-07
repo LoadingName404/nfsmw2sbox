@@ -9,7 +9,7 @@ using System.Collections.Generic;
 // pitch 0x1000 = 1", y las voces son SoundHandle de s&box (Sound.PlayFile) con WAV a 48 kHz y Pitch de s&box.
 
 /// <summary>Una voz: SoundHandle con volumen/pitch que MWCarSound aplica cada cuadro (posición, 2D/3D).</summary>
-public sealed class SndVoice
+public sealed class MWSndVoice
 {
 	SoundHandle _h;
 	public float Volume;
@@ -56,15 +56,15 @@ public sealed class SndVoice
 /// APROXIMACIÓN: suenan los dos bucles más cercanos con fundido de igual potencia y pitch = rpm / rpm del bucle
 /// (corrección ≤ ±1,5 %), en vez de recorrer la grabación muestra a muestra.
 /// </summary>
-public sealed class GinsuLoopBank
+public sealed class MWGinsuLoopBank
 {
-	GinsuLoopSet _set;
-	SndVoice[] _voices;
+	MWGinsuLoopSet _set;
+	MWSndVoice[] _voices;
 
-	public GinsuLoopBank( GinsuLoopSet set )
+	public MWGinsuLoopBank( MWGinsuLoopSet set )
 	{
 		_set = set;
-		_voices = new SndVoice[set != null && set.Loops != null ? set.Loops.Count : 0];
+		_voices = new MWSndVoice[set != null && set.Loops != null ? set.Loops.Count : 0];
 	}
 
 	public bool IsValid => _voices.Length > 0;
@@ -95,7 +95,7 @@ public sealed class GinsuLoopBank
 				if ( v != null && v.IsPlaying ) v.StopFade( 0.03f );
 				continue;
 			}
-			if ( v == null ) { v = new SndVoice(); _voices[i] = v; }
+			if ( v == null ) { v = new MWSndVoice(); _voices[i] = v; }
 			float pitch = playRpm / loops[i].Rpm * pitchMult;
 			if ( !v.IsPlaying ) v.Play( loops[i].File, 0f, pitch );
 			v.Volume = volume * w;
@@ -119,55 +119,55 @@ public sealed class GinsuLoopBank
 /// <summary>
 /// CARSFX_Shift (CARSFX_Shifting.cpp, PC 004f33b0 y siguientes): golpe del cambio y pisotón de freno (FX_SHIFTING_01 del
 /// banco del shiftpattern), sweeteners al soltar/enganchar a altas RPM (CAR_SWTN, SweetBank[0]) y whine de reversa
-/// (CAR_WHINE, SweetBank[1]). Cada `new Csis::Clase` es una instancia nueva del módulo AEMS real (<see cref="AemsRuntime"/>);
-/// `delete` la libera (destructor de clase) y GetRefCount() &lt; 2 es <see cref="AemsRuntime.Finished"/>.
+/// (CAR_WHINE, SweetBank[1]). Cada `new Csis::Clase` es una instancia nueva del módulo AEMS real (<see cref="MWAemsRuntime"/>);
+/// `delete` la libera (destructor de clase) y GetRefCount() &lt; 2 es <see cref="MWAemsRuntime.Finished"/>.
 /// Mezclador (eCARSFX_SHIFTS = 3): entrada 7 = soltando al subir; salidas 1/2 = golpe arriba/abajo, 3 = sweetener al
 /// enganchar, 4 = al soltar, 8 = whine, 10 = freno.
 /// </summary>
-public sealed class CarSfxShift
+public sealed class MWCarSfxShift
 {
 	// CARSFX_Shifting.cpp
-	static readonly SndSlope ShiftingAttackVolSlope = new SndSlope( 26000f, 32767f, 4000f, 7000f );
+	static readonly MWSndSlope ShiftingAttackVolSlope = new MWSndSlope( 26000f, 32767f, 4000f, 7000f );
 	const float VOL_SHIFT_MAX_RPM_FOR_SCALE = 8000f;
 	const float VOL_SHIFT_MIN_RPM_FOR_SCALE = 1500f;
 	const float VOL_SHIFT_MIN_SCALE = 0.1f;
 	const int Obj = 3;
 
 	MWCarSound _c;
-	AemsRuntime _shiftGear;
-	AemsRuntime _brakePedal;
-	AemsRuntime _disengage;
-	AemsRuntime _engage;
-	AemsRuntime _whine;
-	List<AemsRuntime> _live = new List<AemsRuntime>();
+	MWAemsRuntime _shiftGear;
+	MWAemsRuntime _brakePedal;
+	MWAemsRuntime _disengage;
+	MWAemsRuntime _engage;
+	MWAemsRuntime _whine;
+	List<MWAemsRuntime> _live = new List<MWAemsRuntime>();
 	int _volShiftSweets = 25000;
 
 	public string LastShift { get; private set; } = "";
-	public AemsRuntime Whine => _whine;
+	public MWAemsRuntime Whine => _whine;
 
-	public CarSfxShift( MWCarSound c )
+	public MWCarSfxShift( MWCarSound c )
 	{
 		_c = c;
 		_volShiftSweets = (int)c.Data.P( "Vol_ShiftSweets", 25000f );
 	}
 
-	AemsRuntime New( string role, List<SndSample> bank )
+	MWAemsRuntime New( string role, List<MWSndSample> bank )
 	{
 		var r = _c.NewModule( role, bank );
 		if ( r != null ) _live.Add( r );
 		return r;
 	}
 
-	static void Delete( AemsRuntime r ) { if ( r != null ) r.Release(); }
+	static void Delete( MWAemsRuntime r ) { if ( r != null ) r.Release(); }
 
-	static bool Gone( AemsRuntime r ) => r != null && r.Finished; // GetRefCount() < 2
+	static bool Gone( MWAemsRuntime r ) => r != null && r.Finished; // GetRefCount() < 2
 
 	/// <summary>CARSFX_Shift::UpdateMixerOutputs + UpdateParams (antes del mezclador: usa sus salidas del paso anterior).</summary>
 	public void UpdateParams( float t )
 	{
 		var sh = _c.ShiftingCtl;
 		var phys = _c.PhysicsCtl;
-		_c.SetDMIX_Input( Obj, 7, sh.State == ShiftStage.UpDisengage ? 0x7FFF : 0 );
+		_c.SetDMIX_Input( Obj, 7, sh.State == MWShiftStage.UpDisengage ? 0x7FFF : 0 );
 
 		if ( Gone( _disengage ) ) _disengage = null;
 		if ( Gone( _engage ) ) _engage = null;
@@ -194,18 +194,18 @@ public sealed class CarSfxShift
 		}
 	}
 
-	void PlayShiftSnd( SfxShifting sh, SfxPhysics phys )
+	void PlayShiftSnd( MWSfxShifting sh, MWSfxPhysics phys )
 	{
 		bool up = sh.IsUpshifting;
 		var p = _c.Data.Shift;
 		int vol = up ? p.Up_Vol_Shift : p.Down_Vol_Shift;
 		float scale = ((int)phys.PhysRPM - VOL_SHIFT_MIN_RPM_FOR_SCALE) / (VOL_SHIFT_MAX_RPM_FOR_SCALE - VOL_SHIFT_MIN_RPM_FOR_SCALE);
 		scale = Math.Clamp( scale, 0f, 1f ) * 0.9f + VOL_SHIFT_MIN_SCALE;
-		vol = vol * NFSMixShape.g_nArrayCosTable[(int)(512f - scale * 512f)] >> 15;
-		vol = vol * _c.GetDMixOutput( Obj, up ? 1 : 2, NFSMixMap.DMX_VOL ) >> 15;
+		vol = vol * MWNFSMixShape.g_nArrayCosTable[(int)(512f - scale * 512f)] >> 15;
+		vol = vol * _c.GetDMixOutput( Obj, up ? 1 : 2, MWNFSMixMap.DMX_VOL ) >> 15;
 
 		if ( _shiftGear != null ) { Delete( _shiftGear ); _shiftGear = null; }
-		int id = up ? SfxShifting.AEMS_SHIFTING_UP : SfxShifting.AEMS_SHIFTING_DOWN;
+		int id = up ? MWSfxShifting.AEMS_SHIFTING_UP : MWSfxShifting.AEMS_SHIFTING_DOWN;
 		_shiftGear = New( "Shift", p.Bank );
 		SetShifting( _shiftGear, id, vol );
 		LastShift = (up ? "up" : "down") + " vol " + vol;
@@ -215,54 +215,54 @@ public sealed class CarSfxShift
 	{
 		if ( _brakePedal != null ) return;
 		_brakePedal = New( "Shift", _c.Data.Shift.Bank );
-		SetShifting( _brakePedal, SfxShifting.AEMS_BREAKING, _c.GetDMixOutput( Obj, 10, NFSMixMap.DMX_VOL ) );
+		SetShifting( _brakePedal, MWSfxShifting.AEMS_BREAKING, _c.GetDMixOutput( Obj, 10, MWNFSMixMap.DMX_VOL ) );
 	}
 
 	/// <summary>Csis::FX_SHIFTING_01(id, volume, pitch 0x1000, azimuth, FXSHIFTING01TYPETYPE_SHIFT, cAM = POV paragolpes).</summary>
-	void SetShifting( AemsRuntime r, int id, int vol )
+	void SetShifting( MWAemsRuntime r, int id, int vol )
 	{
 		if ( r == null ) return;
 		r.SetClass( 0, Math.Clamp( id, 0, 2 ) );
 		r.SetClass( 1, Math.Clamp( vol, 0, 0x7FFF ) );
 		r.SetClass( 2, 0x1000 );
-		r.SetClass( 3, Math.Clamp( _c.GetDMixOutput( Obj, 0, NFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
+		r.SetClass( 3, Math.Clamp( _c.GetDMixOutput( Obj, 0, MWNFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
 		r.SetClass( 4, 0 );
 		r.SetClass( 5, _c.Mixer != null && _c.Mixer.POV == 0 ? 1 : 0 );
 	}
 
-	void PlayDisengageSnd( SfxPhysics phys )
+	void PlayDisengageSnd( MWSfxPhysics phys )
 	{
 		float rpm = phys.PhysRPM;
 		if ( rpm < 7000f ) return;
 		int vol = _volShiftSweets * (int)ShiftingAttackVolSlope.GetValue( rpm ) >> 15;
-		vol = vol * _c.GetDMixOutput( Obj, 4, NFSMixMap.DMX_VOL ) >> 15;
+		vol = vol * _c.GetDMixOutput( Obj, 4, MWNFSMixMap.DMX_VOL ) >> 15;
 		_disengage = New( "Sweet", _c.Data.Sweeteners );
 		SetSweetener( _disengage, 0, phys, vol );
 	}
 
-	void PlayEngageSnd( SfxShifting sh, SfxPhysics phys )
+	void PlayEngageSnd( MWSfxShifting sh, MWSfxPhysics phys )
 	{
 		float rpm = sh.RPM_AtShift;
 		if ( rpm < 7000f ) return;
 		int vol = _volShiftSweets * (int)ShiftingAttackVolSlope.GetValue( rpm ) >> 15;
-		vol = vol * _c.GetDMixOutput( Obj, 3, NFSMixMap.DMX_VOL ) >> 15;
+		vol = vol * _c.GetDMixOutput( Obj, 3, MWNFSMixMap.DMX_VOL ) >> 15;
 		_engage = New( "Sweet", _c.Data.Sweeteners );
 		SetSweetener( _engage, 1, phys, vol );
 	}
 
 	/// <summary>Csis::CAR_SWTN(id, CarID, RPM de sonido, vol, azimuth, 0, 0).</summary>
-	void SetSweetener( AemsRuntime r, int id, SfxPhysics phys, int vol )
+	void SetSweetener( MWAemsRuntime r, int id, MWSfxPhysics phys, int vol )
 	{
 		if ( r == null ) return;
 		r.SetClass( 0, id );
 		r.SetClass( 1, Math.Clamp( (int)_c.Data.P( "CarID", 0f ), 0, 100 ) );
 		r.SetClass( 2, Math.Clamp( (int)phys.PhysRPM, 0, 10000 ) );
 		r.SetClass( 3, Math.Clamp( vol, 0, 0x8013 ) );
-		r.SetClass( 4, Math.Clamp( _c.GetDMixOutput( Obj, 0, NFSMixMap.DMX_AZIM ), 0, 0x10000 ) );
+		r.SetClass( 4, Math.Clamp( _c.GetDMixOutput( Obj, 0, MWNFSMixMap.DMX_AZIM ), 0, 0x10000 ) );
 	}
 
 	/// <summary>Csis::CAR_WHINE(0, 0, 0, 0, 0, 0, 25000, 0, 0x7FFF); cada paso VOL, AZIMUTH y RPM.</summary>
-	void PlayGearWhine( SfxPhysics phys )
+	void PlayGearWhine( MWSfxPhysics phys )
 	{
 		if ( _whine == null )
 		{
@@ -272,16 +272,16 @@ public sealed class CarSfxShift
 			_whine.SetClass( 8, 0x7FFF );
 		}
 		float maxRpm = _c.Vehicle.Spec.Engine.MaxRpm; // GetPhysCar()->GetMaxRPM()
-		float vol = _c.GetDMixOutput( Obj, 8, NFSMixMap.DMX_VOL );
+		float vol = _c.GetDMixOutput( Obj, 8, MWNFSMixMap.DMX_VOL );
 		vol = maxRpm > 0f ? vol * phys.PhysRPM / maxRpm : 0f;
 		_whine.SetClass( 2, Math.Clamp( (int)vol, 0, 0x8013 ) );
-		_whine.SetClass( 3, Math.Clamp( _c.GetDMixOutput( Obj, 0, NFSMixMap.DMX_AZIM ), 0, 0x10000 ) );
+		_whine.SetClass( 3, Math.Clamp( _c.GetDMixOutput( Obj, 0, MWNFSMixMap.DMX_AZIM ), 0, 0x10000 ) );
 		_whine.SetClass( 1, Math.Clamp( (int)phys.PhysRPM, 0, 10000 ) );
 	}
 }
 
-/// <summary>turbosfx (attributes.bin), exportado por tools/make_sound.py. Vacío si el auto no tiene turbo (M3 GTR).</summary>
-public sealed class TurboData
+/// <summary>turbosfx (attributes.bin), exportado por tools/make_sound.py. Vacío si el auto no tiene turbo (p. ej. el M3 GTR).</summary>
+public sealed class MWTurboData
 {
 	public string Collection { get; set; }
 	public string BankName { get; set; }
@@ -291,15 +291,15 @@ public sealed class TurboData
 	public float ChargeTime { get; set; }
 	public float Vol_Spool { get; set; }
 	public float Leak_Rate { get; set; }
-	public List<SndSample> Bank { get; set; }
+	public List<MWSndSample> Bank { get; set; }
 }
 
 /// <summary>
-/// CARSFX_Turbo: silbido (spool) que se carga con el torque y blow-off al soltar. El M3 GTR no tiene turbo (TurboSND =
+/// CARSFX_Turbo: silbido (spool) que se carga con el torque y blow-off al soltar. Un auto sin turbo (p. ej. el M3 GTR: TurboSND =
 /// default → CARSFX_Turbo::InitSFX se desactiva). APROXIMACIÓN: volumen del silbido × carga y pitch 0,7–1,2 según la
 /// carga (lo hace el módulo FX_TURBO_01). Mezclador (eCARSFX_TURBOS = 4): 1 silbido, 2/3 blow-off.
 /// </summary>
-public sealed class CarSfxTurbo
+public sealed class MWCarSfxTurbo
 {
 	public float SpoolPitchMin = 0.7f;
 	public float SpoolPitchMax = 1.2f;
@@ -314,16 +314,16 @@ public sealed class CarSfxTurbo
 	const int StateBlowoff = 2;
 
 	MWCarSound _c;
-	TurboData _d;
-	SndVoice _spl = new SndVoice();
-	SndVoice _blowoff = new SndVoice();
+	MWTurboData _d;
+	MWSndVoice _spl = new MWSndVoice();
+	MWSndVoice _blowoff = new MWSndVoice();
 	bool _enabled;
 	int _state;
 	float _fTurbo;
 	float _spoolCharge;
 	bool _reachedPeak;
-	PathLine _spoolDuck = new PathLine();
-	InterpLine _blowoffRampDown = new InterpLine();
+	MWPathLine _spoolDuck = new MWPathLine();
+	MWInterpLine _blowoffRampDown = new MWInterpLine();
 	bool _blowoffActive;
 	int _blowoffId;
 	int _blowoffVol;
@@ -333,7 +333,7 @@ public sealed class CarSfxTurbo
 	public float SpoolPercent { get; private set; }
 	public bool IsEnabledForCar => _enabled;
 
-	public CarSfxTurbo( MWCarSound c )
+	public MWCarSfxTurbo( MWCarSound c )
 	{
 		_c = c;
 		_d = c.Data.Turbo;
@@ -341,7 +341,7 @@ public sealed class CarSfxTurbo
 		if ( !_enabled ) return;
 		c.AddVoice( _spl ); c.AddVoice( _blowoff );
 		_spl.Play( MWCarSound.At( _d.Bank, 0 ), 0f, 1f ); // PlaySpl(0, 0, ...)
-		_blowoffRampDown.Initialize( 1f, 1f, 1, SndCurve.Linear );
+		_blowoffRampDown.Initialize( 1f, 1f, 1, MWSndCurve.Linear );
 	}
 
 	public void UpdateParams( float t ) { }
@@ -372,11 +372,11 @@ public sealed class CarSfxTurbo
 
 		if ( _blowoffActive )
 		{
-			int v = _blowoffVol * _c.GetDMixOutput( Obj, _blowoffId == 1 ? 2 : 3, NFSMixMap.DMX_VOL ) >> 15;
-			_blowoff.Volume = SndMath.Vol( v * _blowoffRampDown.Value );
+			int v = _blowoffVol * _c.GetDMixOutput( Obj, _blowoffId == 1 ? 2 : 3, MWNFSMixMap.DMX_VOL ) >> 15;
+			_blowoff.Volume = MWSndMath.Vol( v * _blowoffRampDown.Value );
 		}
-		int vs = _volSpool * _c.GetDMixOutput( Obj, 1, NFSMixMap.DMX_VOL ) >> 15;
-		_spl.Volume = SndMath.Vol( vs * SpoolPercent );
+		int vs = _volSpool * _c.GetDMixOutput( Obj, 1, MWNFSMixMap.DMX_VOL ) >> 15;
+		_spl.Volume = MWSndMath.Vol( vs * SpoolPercent );
 		_spl.Pitch = SpoolPitchMin + (SpoolPitchMax - SpoolPitchMin) * SpoolPercent;
 	}
 
@@ -388,7 +388,7 @@ public sealed class CarSfxTurbo
 		_blowoffVol = (int)((_blowoffId == 1 ? _d.Vol_Blowoff1 : _d.Vol_Blowoff2) * SpoolPercent);
 		_blowoffActive = true;
 		_blowoff.Play( MWCarSound.At( _d.Bank, _blowoffId ), 0f, 1f );
-		_blowoffRampDown.Initialize( 1f, 1f, 1, SndCurve.Linear );
+		_blowoffRampDown.Initialize( 1f, 1f, 1, MWSndCurve.Linear );
 	}
 
 	bool IsBlowOffDone() => !_blowoffActive || !_blowoff.IsPlaying || _blowoffRampDown.Value == 0f;
@@ -399,7 +399,7 @@ public sealed class CarSfxTurbo
 		_blowoffRampDown.Update( t );
 		// el juego compara GetThrottle() (0..100) con MIN_TORQUE_FOR_BLOWOFF
 		if ( _c.PhysicsCtl.Throttle > MIN_TORQUE_FOR_BLOWOFF && _blowoffRampDown.Value == 1f && !_c.ShiftingCtl.IsActive )
-			_blowoffRampDown.Initialize( 1f, 0f, 150, SndCurve.Linear );
+			_blowoffRampDown.Initialize( 1f, 0f, 150, MWSndCurve.Linear );
 		if ( IsBlowOffDone() )
 		{
 			_blowoff.Stop();
@@ -421,8 +421,8 @@ public sealed class CarSfxTurbo
 		{
 			_reachedPeak = true;
 			_spoolDuck.ClearStages();
-			_spoolDuck.AddStage( 0f, 0f, T_TURBO_SUSTAIN, SndCurve.Linear );
-			_spoolDuck.AddStage( 0f, 307.2f, T_TURBO_DUCK_POWER_DROP, SndCurve.Linear );
+			_spoolDuck.AddStage( 0f, 0f, T_TURBO_SUSTAIN, MWSndCurve.Linear );
+			_spoolDuck.AddStage( 0f, 307.2f, T_TURBO_DUCK_POWER_DROP, MWSndCurve.Linear );
 		}
 		else if ( _spoolCharge != _d.ChargeTime && _reachedPeak ) _reachedPeak = false;
 
@@ -431,7 +431,7 @@ public sealed class CarSfxTurbo
 		if ( _reachedPeak )
 		{
 			_spoolDuck.Update( t );
-			_volSpool = _volSpool * NFSMixShape.g_nArrayCosTable[Math.Clamp( (int)_spoolDuck.Value, 0, 512 )] >> 15;
+			_volSpool = _volSpool * MWNFSMixShape.g_nArrayCosTable[Math.Clamp( (int)_spoolDuck.Value, 0, 512 )] >> 15;
 		}
 	}
 }
@@ -443,32 +443,32 @@ public sealed class CarSfxTurbo
 /// salidas 1 volumen, 2 purga, 3 pitch, 4 pasa bajos.
 /// APROXIMACIÓN: GetNosEmptyFlag se toma como el momento en que la capacidad llega a 0.
 /// </summary>
-public sealed class CarSfxNitrous
+public sealed class MWCarSfxNitrous
 {
 	const int Obj = 5;
 
 	MWCarSound _c;
-	AemsRuntime _control;
-	AemsRuntime _purge;
-	List<AemsRuntime> _live = new List<AemsRuntime>();
+	MWAemsRuntime _control;
+	MWAemsRuntime _purge;
+	List<MWAemsRuntime> _live = new List<MWAemsRuntime>();
 	bool _on;
 	bool _emptyFlag;
 	bool _prevEmpty;
-	InterpLine _pitchBoost = new InterpLine();
+	MWInterpLine _pitchBoost = new MWInterpLine();
 
 	public float PitchBoost => _pitchBoost.Value;
 	public bool IsOn => _on;
 	public int DMixVol { get; private set; }
 	public int DMixPitch { get; private set; } = 0x1000;
-	public AemsRuntime Control => _control;
+	public MWAemsRuntime Control => _control;
 
-	public CarSfxNitrous( MWCarSound c )
+	public MWCarSfxNitrous( MWCarSound c )
 	{
 		_c = c;
-		_pitchBoost.Initialize( 0f, 0f, 1, SndCurve.Linear );
+		_pitchBoost.Initialize( 0f, 0f, 1, MWSndCurve.Linear );
 	}
 
-	List<SndSample> Bank => _c.Data.Nitrous != null && _c.Data.Nitrous.Count > 0 ? _c.Data.Nitrous[0] : null;
+	List<MWSndSample> Bank => _c.Data.Nitrous != null && _c.Data.Nitrous.Count > 0 ? _c.Data.Nitrous[0] : null;
 
 	/// <summary>CARSFX_Nitrous::UpdateParams.</summary>
 	public void UpdateParams( float t )
@@ -480,12 +480,12 @@ public sealed class CarSfxNitrous
 		{
 			_on = true;
 			Play();
-			_pitchBoost.Initialize( 0f, 1f, 400, SndCurve.Linear );
+			_pitchBoost.Initialize( 0f, 1f, 400, MWSndCurve.Linear );
 		}
 		else if ( _on && !flag )
 		{
 			if ( _control != null ) Stop();
-			_pitchBoost.Initialize( _pitchBoost.Value, 0f, 1000, SndCurve.Linear );
+			_pitchBoost.Initialize( _pitchBoost.Value, 0f, 1000, MWSndCurve.Linear );
 			_on = false;
 		}
 
@@ -497,7 +497,7 @@ public sealed class CarSfxNitrous
 
 	void Play()
 	{
-		int vol = _c.GetDMixOutput( Obj, 1, NFSMixMap.DMX_VOL );
+		int vol = _c.GetDMixOutput( Obj, 1, MWNFSMixMap.DMX_VOL );
 		if ( _control != null ) { _control.Release(); _control = null; }
 		// Csis::FX_NITROUS(type 0, vol, azimuth, NIT_STOP 0, pitch 0, 25000, 0, 0x7FFF, 0)
 		_control = _c.NewModule( "Nitrous", Bank );
@@ -505,7 +505,7 @@ public sealed class CarSfxNitrous
 		{
 			_live.Add( _control );
 			_control.SetClass( 1, Math.Clamp( vol, 0, 0x7FFF ) );
-			_control.SetClass( 2, Math.Clamp( _c.GetDMixOutput( Obj, 0, NFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
+			_control.SetClass( 2, Math.Clamp( _c.GetDMixOutput( Obj, 0, MWNFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
 			_control.SetClass( 5, 25000 );
 			_control.SetClass( 7, 0x7FFF );
 		}
@@ -541,12 +541,12 @@ public sealed class CarSfxNitrous
 			if ( _control.Finished ) _control = null;
 			else
 			{
-				DMixVol = _c.GetDMixOutput( Obj, 1, NFSMixMap.DMX_VOL );
-				DMixPitch = _c.GetDMixOutput( Obj, 3, NFSMixMap.DMX_PITCH );
+				DMixVol = _c.GetDMixOutput( Obj, 1, MWNFSMixMap.DMX_VOL );
+				DMixPitch = _c.GetDMixOutput( Obj, 3, MWNFSMixMap.DMX_PITCH );
 				_control.SetClass( 1, Math.Clamp( DMixVol, 0, 0x7FFF ) );
-				_control.SetClass( 2, Math.Clamp( _c.GetDMixOutput( Obj, 0, NFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
+				_control.SetClass( 2, Math.Clamp( _c.GetDMixOutput( Obj, 0, MWNFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
 				_control.SetClass( 4, Math.Clamp( DMixPitch, 0, 0x4000 ) );
-				_control.SetClass( 5, Math.Clamp( _c.GetDMixOutput( Obj, 4, NFSMixMap.DMX_FREQ ), 0, 25000 ) );
+				_control.SetClass( 5, Math.Clamp( _c.GetDMixOutput( Obj, 4, MWNFSMixMap.DMX_FREQ ), 0, 25000 ) );
 			}
 		}
 		if ( _purge != null )
@@ -554,8 +554,8 @@ public sealed class CarSfxNitrous
 			if ( _purge.Finished ) _purge = null;
 			else
 			{
-				_purge.SetClass( 0, Math.Clamp( _c.GetDMixOutput( Obj, 2, NFSMixMap.DMX_VOL ), 0, 0x7FFF ) );
-				_purge.SetClass( 1, Math.Clamp( _c.GetDMixOutput( Obj, 0, NFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
+				_purge.SetClass( 0, Math.Clamp( _c.GetDMixOutput( Obj, 2, MWNFSMixMap.DMX_VOL ), 0, 0x7FFF ) );
+				_purge.SetClass( 1, Math.Clamp( _c.GetDMixOutput( Obj, 0, MWNFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
 				_purge.SetClass( 3, 0x1000 );
 			}
 		}
@@ -570,10 +570,10 @@ public sealed class CarSfxNitrous
 /// <summary>
 /// CARSFX_WindNoise: volumen = velocidad / 40 m/s, intensidad 0..1040 y fuentes izquierda/derecha en un círculo de radio
 /// (1 − v/40)·65 m (para el mezclador 3D). Csis::FX_WIND(0x1000, 0, 0, 0, 0, 0, 0, 0, 0, 25000, 0, 0x7FFF, 0, 0xF) del
-/// banco AEMS_WNBanks[0] corre en <see cref="AemsRuntime"/>; UpdateCSISParams le pasa volúmenes, rumble, pitch,
+/// banco AEMS_WNBanks[0] corre en <see cref="MWAemsRuntime"/>; UpdateCSISParams le pasa volúmenes, rumble, pitch,
 /// azimuts e intensidad. Mezclador (eCARSFX_WINDNZ = 9): 2/3/4 izquierda/derecha/rumble, 5 pitch, 0/1 azimuts.
 /// </summary>
-public sealed class CarSfxWind
+public sealed class MWCarSfxWind
 {
 	const float gfCarWindRadius = 65f;
 	const float gfWindNoiseStartVelocity = 2f;
@@ -584,16 +584,16 @@ public sealed class CarSfxWind
 	const int Obj = 9;
 
 	MWCarSound _c;
-	AemsRuntime _wind;
+	MWAemsRuntime _wind;
 
 	public int VelocityWeightedVolume { get; private set; }
 	public int CrossFadeWeight { get; private set; }
 	public int VolLeft { get; private set; }
 	public int VolRight { get; private set; }
 	public int VolRumble { get; private set; }
-	public AemsRuntime Module => _wind;
+	public MWAemsRuntime Module => _wind;
 
-	public CarSfxWind( MWCarSound c )
+	public MWCarSfxWind( MWCarSound c )
 	{
 		_c = c;
 		_wind = c.NewModule( "Wind", c.Data.Wind != null && c.Data.Wind.Count > 0 ? c.Data.Wind[0] : null );
@@ -636,15 +636,15 @@ public sealed class CarSfxWind
 	public void ProcessUpdate( float t )
 	{
 		if ( _wind == null ) return;
-		VolLeft = _c.GetDMixOutput( Obj, 2, NFSMixMap.DMX_VOL ) * VelocityWeightedVolume >> 15;
-		VolRight = _c.GetDMixOutput( Obj, 3, NFSMixMap.DMX_VOL ) * VelocityWeightedVolume >> 15;
-		VolRumble = _c.GetDMixOutput( Obj, 4, NFSMixMap.DMX_VOL ) * VelocityWeightedVolume >> 15;
+		VolLeft = _c.GetDMixOutput( Obj, 2, MWNFSMixMap.DMX_VOL ) * VelocityWeightedVolume >> 15;
+		VolRight = _c.GetDMixOutput( Obj, 3, MWNFSMixMap.DMX_VOL ) * VelocityWeightedVolume >> 15;
+		VolRumble = _c.GetDMixOutput( Obj, 4, MWNFSMixMap.DMX_VOL ) * VelocityWeightedVolume >> 15;
 		_wind.SetClass( 1, Math.Clamp( VolLeft, 0, 0x7FFF ) );
 		_wind.SetClass( 2, Math.Clamp( VolRight, 0, 0x7FFF ) );
 		_wind.SetClass( 8, Math.Clamp( VolRumble, 0, 0x7FFF ) );
-		_wind.SetClass( 0, Math.Clamp( _c.GetDMixOutput( Obj, 5, NFSMixMap.DMX_PITCH ), 0, 0x4000 ) );
-		_wind.SetClass( 3, Math.Clamp( _c.GetDMixOutput( Obj, 0, NFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
-		_wind.SetClass( 4, Math.Clamp( _c.GetDMixOutput( Obj, 1, NFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
+		_wind.SetClass( 0, Math.Clamp( _c.GetDMixOutput( Obj, 5, MWNFSMixMap.DMX_PITCH ), 0, 0x4000 ) );
+		_wind.SetClass( 3, Math.Clamp( _c.GetDMixOutput( Obj, 0, MWNFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
+		_wind.SetClass( 4, Math.Clamp( _c.GetDMixOutput( Obj, 1, MWNFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
 		_wind.SetClass( 5, Math.Clamp( CrossFadeWeight, 0, 0x410 ) );
 		_wind.SetClass( 11, 0x7FFF );
 		_wind.Update( t );
@@ -654,22 +654,22 @@ public sealed class CarSfxWind
 /// <summary>
 /// CARSFX_RoadNoise: un FX_ROADNOISE (banco AEMS_RNBanks) por lado del auto, con el loop de la superficie
 /// (simsurface.Aud_Roadnoise_LOOP); volumen según la velocidad (RoadNoiseVolGraph) y pitch según velocidad,
-/// deslizamiento y tracción (GenerateRoadNoise). El módulo AEMS real corre en <see cref="AemsRuntime"/>.
-/// APROXIMACIÓN: superficie fija (asfalto) hasta que SimSurface tenga nombre; sin transiciones (FX_ROADNOISE_TRANS),
+/// deslizamiento y tracción (GenerateRoadNoise). El módulo AEMS real corre en <see cref="MWAemsRuntime"/>.
+/// APROXIMACIÓN: superficie fija (asfalto) hasta que MWSimSurface tenga nombre; sin transiciones (FX_ROADNOISE_TRANS),
 /// sin piso mojado ni cStitchLoop (loops &gt; METAL). Mezclador (eCARSFX_ROADNZ = 8): volumen según el loop (asfalto 10),
 /// azimut 0/1, reverb 15.
 /// </summary>
-public sealed class CarSfxRoadNoise
+public sealed class MWCarSfxRoadNoise
 {
 	public string Surface = "asphalt";
 	const int Obj = 8;
 	const int FXROADNOISE_LOOP_METAL = 7;
 
-	static readonly Graph RoadNoiseVolGraph = new Graph( new float[] { 0f, 0f, 60f, 28000f, 100f, 32500f, 150f, 24500f, 175f, 18000f } );
-	static readonly SndSlope RoadNoiseSpeedToPitch = new SndSlope( 1500f, 4500f, 0f, 100f );
+	static readonly MWGraph RoadNoiseVolGraph = new MWGraph( new float[] { 0f, 0f, 60f, 28000f, 100f, 32500f, 150f, 24500f, 175f, 18000f } );
+	static readonly MWSndSlope RoadNoiseSpeedToPitch = new MWSndSlope( 1500f, 4500f, 0f, 100f );
 
 	MWCarSound _c;
-	AemsRuntime[] _side = new AemsRuntime[2];
+	MWAemsRuntime[] _side = new MWAemsRuntime[2];
 	int _loopId = -1;
 
 	public int LeftVolume { get; private set; }
@@ -677,7 +677,7 @@ public sealed class CarSfxRoadNoise
 	public int LeftPitch { get; private set; }
 	public int RightPitch { get; private set; }
 	public int DMixVol { get; private set; }
-	public AemsRuntime LeftModule => _side[0];
+	public MWAemsRuntime LeftModule => _side[0];
 
 	static int MapLoopToVolume( int loop )
 	{
@@ -691,7 +691,7 @@ public sealed class CarSfxRoadNoise
 		return 10; // NONE, ASHPHALT00/01
 	}
 
-	public CarSfxRoadNoise( MWCarSound c )
+	public MWCarSfxRoadNoise( MWCarSound c )
 	{
 		_c = c;
 		var map = c.Data.SurfaceRoadNoiseLoop;
@@ -701,7 +701,7 @@ public sealed class CarSfxRoadNoise
 	}
 
 	/// <summary>CARSFX_RoadNoise::Play: Csis::FX_ROADNOISE(ID, 0, 0x1000, 0, FXROADNOISETYPETYPE_LOOP, 0, 0, 25000, 0, 0x7FFF, 0).</summary>
-	AemsRuntime Play( int id )
+	MWAemsRuntime Play( int id )
 	{
 		var r = _c.NewModule( "RoadNoise", _c.Data.RoadNoise );
 		if ( r == null ) return null;
@@ -718,7 +718,7 @@ public sealed class CarSfxRoadNoise
 	{
 		GenerateRoadNoise();
 		_c.SetDMIX_Input( Obj, 0, 0 );
-		DMixVol = _c.GetDMixOutput( Obj, MapLoopToVolume( _loopId ), NFSMixMap.DMX_VOL );
+		DMixVol = _c.GetDMixOutput( Obj, MapLoopToVolume( _loopId ), MWNFSMixMap.DMX_VOL );
 		for ( int n = 0; n < 2; n++ )
 		{
 			bool ground = n == 0 ? _c.WheelOnGround( 0 ) || _c.WheelOnGround( 3 ) : _c.WheelOnGround( 1 ) || _c.WheelOnGround( 2 );
@@ -728,8 +728,8 @@ public sealed class CarSfxRoadNoise
 			if ( r == null ) continue;
 			r.SetClass( 1, Math.Clamp( vol, 0, 0x7FFF ) );
 			r.SetClass( 2, Math.Clamp( n == 0 ? LeftPitch : RightPitch, 0, 0x1FFF ) );
-			r.SetClass( 3, Math.Clamp( _c.GetDMixOutput( Obj, n, NFSMixMap.DMX_AZIM ), 0, 0xFFFF ) ); // eAZI_ROADNOISE_LEFT/RIGHT_AZ
-			r.SetClass( 10, Math.Clamp( _c.GetDMixOutput( Obj, 15, NFSMixMap.DMX_VOL ), 0, 0x7FFF ) ); // eVRB_ROADNOISE_VERB
+			r.SetClass( 3, Math.Clamp( _c.GetDMixOutput( Obj, n, MWNFSMixMap.DMX_AZIM ), 0, 0xFFFF ) ); // eAZI_ROADNOISE_LEFT/RIGHT_AZ
+			r.SetClass( 10, Math.Clamp( _c.GetDMixOutput( Obj, 15, MWNFSMixMap.DMX_VOL ), 0, 0x7FFF ) ); // eVRB_ROADNOISE_VERB
 			r.Update( t );
 		}
 	}
@@ -784,23 +784,23 @@ public sealed class CarSfxRoadNoise
 
 /// <summary>
 /// CARSFX_Skids + SFXCTL_Wheel: Csis::FX_SKID(0, 0, 0, 0, SkidType 0, ..., 25000, 0, 0x7FFF, 0) del banco
-/// AEMS_SkidBanks[clamp(UGL, 0, 1)] corre en <see cref="AemsRuntime"/>. ProcessUpdate le pasa VOL_Fwd/Side/Back
+/// AEMS_SkidBanks[clamp(UGL, 0, 1)] corre en <see cref="MWAemsRuntime"/>. ProcessUpdate le pasa VOL_Fwd/Side/Back
 /// (salidas 5/7/6), reverb (9), PITCH_OFFSET (8), azimut (1), superficie (simsurface.Aud_Skid_Type), SPEED (mph),
 /// sub/sobreviraje (Chassis) y el deslizamiento y la carga por eje (×200/×81 → ±1023, 4000..10000 N → 0..1023).
 /// UpdateMixerOutputs (antes del mezclador) usa los valores de FX_SKID del paso anterior, como el juego.
-/// APROXIMACIÓN: superficie fija (Surface) hasta que SimSurface tenga nombre.
+/// APROXIMACIÓN: superficie fija (Surface) hasta que MWSimSurface tenga nombre.
 /// </summary>
-public sealed class CarSfxSkids
+public sealed class MWCarSfxSkids
 {
 	public string Surface = "asphalt";
 	const int Obj = 7;
 
 	static readonly float[] gWheelSlipSensitivity = new float[] { 200f, 81f };
-	static readonly SndSlope g_WheelLoadSlope = new SndSlope( 0f, 1023f, 4000f, 10000f );
+	static readonly MWSndSlope g_WheelLoadSlope = new MWSndSlope( 0f, 1023f, 4000f, 10000f );
 	const float MinForwardSpeedForSteer = 1f; // APROXIMACIÓN: MinForwardSpeedFor(Under|Over)steer no está en el decomp
 
 	MWCarSound _c;
-	AemsRuntime _skid;
+	MWAemsRuntime _skid;
 
 	public int FrontFB { get; private set; }
 	public int FrontLR { get; private set; }
@@ -814,9 +814,9 @@ public sealed class CarSfxSkids
 	public int VolBack { get; private set; }
 	public int VolSide { get; private set; }
 	public int PitchOffset { get; private set; }
-	public AemsRuntime Module => _skid;
+	public MWAemsRuntime Module => _skid;
 
-	public CarSfxSkids( MWCarSound c )
+	public MWCarSfxSkids( MWCarSound c )
 	{
 		_c = c;
 		_skid = c.NewModule( "Skid", c.SkidBank );
@@ -834,9 +834,9 @@ public sealed class CarSfxSkids
 		_c.SetDMIX_Input( Obj, 0, fwdval );
 		_c.SetDMIX_Input( Obj, 2, fwdval );
 		int sideval = Math.Clamp( Math.Max( Math.Abs( FrontLR ), Math.Abs( BackLR ) ) << 5, 0, 0x7FFF );
-		_c.SetDMIX_Input( Obj, 1, SndMath.SmoothI( _c.GetDMIX_InputValue( Obj, 1 ), sideval, 500, 500 ) );
+		_c.SetDMIX_Input( Obj, 1, MWSndMath.SmoothI( _c.GetDMIX_InputValue( Obj, 1 ), sideval, 500, 500 ) );
 		int loadval = Math.Max( fwdval, sideval );
-		_c.SetDMIX_Input( Obj, 3, SndMath.SmoothI( _c.GetDMIX_InputValue( Obj, 3 ), loadval, 3000, 3000 ) );
+		_c.SetDMIX_Input( Obj, 3, MWSndMath.SmoothI( _c.GetDMIX_InputValue( Obj, 3 ), loadval, 3000, 3000 ) );
 	}
 
 	/// <summary>CARSFX_Skids::ProcessUpdate.</summary>
@@ -844,16 +844,16 @@ public sealed class CarSfxSkids
 	{
 		if ( _skid == null ) return;
 		var susp = _c.Vehicle.Suspension;
-		VolFwd = _c.GetDMixOutput( Obj, 5, NFSMixMap.DMX_VOL );
-		VolSide = _c.GetDMixOutput( Obj, 7, NFSMixMap.DMX_VOL );
-		VolBack = _c.GetDMixOutput( Obj, 6, NFSMixMap.DMX_VOL );
-		PitchOffset = _c.GetDMixOutput( Obj, 8, NFSMixMap.DMX_PITCH );
+		VolFwd = _c.GetDMixOutput( Obj, 5, MWNFSMixMap.DMX_VOL );
+		VolSide = _c.GetDMixOutput( Obj, 7, MWNFSMixMap.DMX_VOL );
+		VolBack = _c.GetDMixOutput( Obj, 6, MWNFSMixMap.DMX_VOL );
+		PitchOffset = _c.GetDMixOutput( Obj, 8, MWNFSMixMap.DMX_PITCH );
 		_skid.SetClass( 0, Math.Clamp( VolFwd, 0, 0x7FFF ) );
 		_skid.SetClass( 1, Math.Clamp( VolSide, 0, 0x7FFF ) );
 		_skid.SetClass( 2, Math.Clamp( VolBack, 0, 0x7FFF ) );
-		_skid.SetClass( 21, Math.Clamp( _c.GetDMixOutput( Obj, 9, NFSMixMap.DMX_VOL ), 0, 0x7FFF ) );
+		_skid.SetClass( 21, Math.Clamp( _c.GetDMixOutput( Obj, 9, MWNFSMixMap.DMX_VOL ), 0, 0x7FFF ) );
 		_skid.SetClass( 5, Math.Clamp( PitchOffset, -0x4000, 0x4000 ) );
-		_skid.SetClass( 3, Math.Clamp( _c.GetDMixOutput( Obj, 1, NFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
+		_skid.SetClass( 3, Math.Clamp( _c.GetDMixOutput( Obj, 1, MWNFSMixMap.DMX_AZIM ), 0, 0xFFFF ) );
 		var st = _c.Data.SurfaceSkidType;
 		_skid.SetClass( 11, Math.Clamp( st != null && st.ContainsKey( Surface ) ? st[Surface] : 0, 0, 5 ) );
 		_skid.SetClass( 7, Math.Clamp( (int)_c.SpeedMph, 0, 1000 ) );
@@ -899,7 +899,7 @@ public sealed class CarSfxSkids
 	}
 
 	/// <summary>Chassis::CalculateUndersteerFactor.</summary>
-	float CalculateUndersteerFactor( SuspensionRacer s )
+	float CalculateUndersteerFactor( MWSuspensionRacer s )
 	{
 		float slipAvg = (s.Tires[0].LateralSpeed + s.Tires[1].LateralSpeed) / 2f;
 		float steer = (s.GetWheelSteerDegrees( 0 ) + s.GetWheelSteerDegrees( 1 )) / 2f;
@@ -911,7 +911,7 @@ public sealed class CarSfxSkids
 	}
 
 	/// <summary>Chassis::CalculateOversteerFactor (ruedas traseras de la física: 2 y 3).</summary>
-	float CalculateOversteerFactor( SuspensionRacer s )
+	float CalculateOversteerFactor( MWSuspensionRacer s )
 	{
 		var ctx = _c.Vehicle.Context;
 		float speed = ctx.AbsoluteSpeed;
@@ -923,28 +923,28 @@ public sealed class CarSfxSkids
 }
 
 /// <summary>
-/// Silbido de la caja recta (CAR_TRANNY en CARSFX_GinsuEngine): solo autos con engineaudio.Tranny (el del M3 GTR).
+/// Silbido de la caja recta (CAR_TRANNY en CARSFX_GinsuEngine): solo autos con engineaudio.Tranny (p. ej. el M3 GTR).
 /// Entradas como SetEngineParams de PC (004ee3e0): car_class = CarID, Magnitude = velocidad hacia adelante (m/s) · 15
 /// (0..10000), VOL = salida 3 del mezclador del motor, AZIMUTH = salida 0, PITCH_OFFSET = salida 4 (multiplicador de
 /// pitch, 4096 = neutro), LoPass = salida 5, seco/húmedo AEMS de SFXCTL_Tunnel y Single_Shot = 1 mientras
-/// SFXCTL_Shifting está activo. El módulo CAR_TRANNY (x86 del .abk) corre tal cual en <see cref="AemsRuntime"/>
+/// SFXCTL_Shifting está activo. El módulo CAR_TRANNY (x86 del .abk) corre tal cual en <see cref="MWAemsRuntime"/>
 /// (tools/aems_sim.py): mezcla las dos muestras del banco según la velocidad y con Single_Shot hace una caída con
 /// oscilación de ~1,5 s (no silencia).
 /// </summary>
-public sealed class CarSfxTranny
+public sealed class MWCarSfxTranny
 {
 	const float TRANNY_SCALER = 15f;
 
 	MWCarSound _c;
-	AemsRuntime _aems;
+	MWAemsRuntime _aems;
 	bool _enabled;
 
 	public int Magnitude { get; private set; }
 	public bool IsEnabledForCar => _enabled;
 	public int DMixVol { get; private set; }
-	public AemsRuntime Module => _aems;
+	public MWAemsRuntime Module => _aems;
 
-	public CarSfxTranny( MWCarSound c )
+	public MWCarSfxTranny( MWCarSound c )
 	{
 		_c = c;
 		if ( c.Data.P( "Tranny", 0f ) == 0f ) return; // CARSFX_GinsuEngine::InitializeEngine: solo con engineaudio.Tranny
@@ -959,13 +959,13 @@ public sealed class CarSfxTranny
 		if ( !_enabled ) return;
 		int obj = _c.GinsuSfxObj;
 		Magnitude = Math.Clamp( (int)(_c.Vehicle.Context.Speed * TRANNY_SCALER), 0, 10000 ); // GetForwardSpeed
-		DMixVol = _c.GetDMixOutput( obj, 3, NFSMixMap.DMX_VOL );
+		DMixVol = _c.GetDMixOutput( obj, 3, MWNFSMixMap.DMX_VOL );
 		_aems.SetClass( 0, Math.Clamp( (int)_c.Data.P( "CarID", 0f ), 0, 60 ) );
 		_aems.SetClass( 1, Magnitude );
 		_aems.SetClass( 2, Math.Clamp( DMixVol, 0, 0x8013 ) );
-		_aems.SetClass( 3, Math.Clamp( _c.GetDMixOutput( obj, 0, NFSMixMap.DMX_AZIM ), 0, 0x10000 ) );
-		_aems.SetClass( 4, Math.Clamp( _c.GetDMixOutput( obj, 4, NFSMixMap.DMX_PITCH ), -0x3FFF, 0x3FFF ) );
-		_aems.SetClass( 5, Math.Clamp( _c.GetDMixOutput( obj, 5, NFSMixMap.DMX_FREQ ), 0, 25000 ) );
+		_aems.SetClass( 3, Math.Clamp( _c.GetDMixOutput( obj, 0, MWNFSMixMap.DMX_AZIM ), 0, 0x10000 ) );
+		_aems.SetClass( 4, Math.Clamp( _c.GetDMixOutput( obj, 4, MWNFSMixMap.DMX_PITCH ), -0x3FFF, 0x3FFF ) );
+		_aems.SetClass( 5, Math.Clamp( _c.GetDMixOutput( obj, 5, MWNFSMixMap.DMX_FREQ ), 0, 25000 ) );
 		_aems.SetClass( 6, _c.AemsWetVol );
 		_aems.SetClass( 7, _c.AemsDryVol );
 		_aems.SetClass( 8, _c.ShiftingCtl.IsActive ? 1 : 0 );
@@ -975,23 +975,23 @@ public sealed class CarSfxTranny
 
 /// <summary>
 /// Capa AEMS del motor (Csis::CAR de CARSFX_GinsuEngine): el módulo del banco engineaudio.BankName_mainRAM
-/// (CAR_66_ENG_MB_EE en el M3 GTR, SPU_or_EE = 1) corre tal cual en <see cref="AemsRuntime"/>. Entradas como
+/// (p. ej. CAR_66_ENG_MB_EE en el M3 GTR, SPU_or_EE = 1) corre tal cual en <see cref="MWAemsRuntime"/>. Entradas como
 /// SetEngineParams de PC (004ee3e0): VOL_ENG = VOL_EXH = (m_EngVolAEMS · salida 1 del motor >> 15) − 0x7FFF,
 /// MAX_RPM = m_EngVolRedLine · salida 1 >> 15 (muestra de corte), RPM = RPM de GINSU, TORQUE = torque · 10,24 (0..0x400),
 /// PITCH_OFFSET = (salida 4 / 4096) · 16383 − 0x3FFF, ROTATION = 150 (SFXCTL_Engine::InitSFX, nadie lo cambia),
 /// AZIMUTH = salida 0, FX_DRY = seco − 0x7FFF, FX_AMOUNT = húmedo · salida 1 >> 15, FILTER = salida 5.
 /// El módulo elige muestra, pitch y volumen: acelerando las muestras 4/5/6 por bandas de RPM, soltando 0..3, corte 7.
 /// </summary>
-public sealed class CarSfxAemsEngine
+public sealed class MWCarSfxAemsEngine
 {
 	MWCarSound _c;
-	AemsRuntime _aems;
+	MWAemsRuntime _aems;
 	bool _enabled;
 
-	public AemsRuntime Module => _aems;
+	public MWAemsRuntime Module => _aems;
 	public bool IsEnabledForCar => _enabled;
 
-	public CarSfxAemsEngine( MWCarSound c )
+	public MWCarSfxAemsEngine( MWCarSound c )
 	{
 		_c = c;
 		_aems = c.NewModule( "Engine", c.Data.AemsEngine );
@@ -1007,9 +1007,9 @@ public sealed class CarSfxAemsEngine
 	{
 		if ( !_enabled ) return;
 		int obj = _c.GinsuSfxObj;
-		int dmix = _c.GetDMixOutput( obj, 1, NFSMixMap.DMX_VOL );
+		int dmix = _c.GetDMixOutput( obj, 1, MWNFSMixMap.DMX_VOL );
 		int vol = ((_c.EngVolAEMS * dmix >> 15) * 0x7FFF >> 15) - 0x7FFF;
-		float pitchMult = _c.GetDMixOutput( obj, 4, NFSMixMap.DMX_PITCH ) / 4096f;
+		float pitchMult = _c.GetDMixOutput( obj, 4, MWNFSMixMap.DMX_PITCH ) / 4096f;
 		int wet = _c.AemsWetVol;
 		int dry = _c.AemsDryVol;
 		_aems.SetClass( 1, Math.Clamp( (int)_c.GinsuRpm, 0, 10000 ) );
@@ -1018,10 +1018,10 @@ public sealed class CarSfxAemsEngine
 		_aems.SetClass( 5, Math.Clamp( vol, -0x7FFF, 0 ) );
 		_aems.SetClass( 13, Math.Clamp( dry - 0x7FFF, -0x7FFF, 0 ) );
 		_aems.SetClass( 14, Math.Clamp( wet * dmix >> 15, 0, 0x7FFF ) );
-		_aems.SetClass( 15, Math.Clamp( _c.GetDMixOutput( obj, 0, NFSMixMap.DMX_AZIM ), 0, 0x10000 ) );
+		_aems.SetClass( 15, Math.Clamp( _c.GetDMixOutput( obj, 0, MWNFSMixMap.DMX_AZIM ), 0, 0x10000 ) );
 		_aems.SetClass( 16, Math.Clamp( (int)(pitchMult * 16383f) - 0x3FFF, -0x3FFF, 0x3FFF ) );
 		_aems.SetClass( 17, 150 );
-		_aems.SetClass( 21, Math.Clamp( _c.GetDMixOutput( obj, 5, NFSMixMap.DMX_FREQ ), 0, 25000 ) );
+		_aems.SetClass( 21, Math.Clamp( _c.GetDMixOutput( obj, 5, MWNFSMixMap.DMX_FREQ ), 0, 25000 ) );
 		_aems.SetClass( 25, Math.Clamp( _c.EngVolRedLine * dmix >> 15, 0, 0x7FFF ) );
 		_aems.Update( t );
 	}
@@ -1035,18 +1035,18 @@ public sealed class CarSfxAemsEngine
 /// TORQUE = torque · 10,24, ROTATION = 150, AZIMUTH = salida 0, FILTER = salida 5. Seco/húmedo y MAX_RPM no se tocan.
 /// APROXIMACIÓN: FILTER es min(salida 5, m_DistanceFltr de SFXCTL_Engine::UpdateFilterFX), que no está portado.
 /// </summary>
-public sealed class CarSfxAiAemsEngine
+public sealed class MWCarSfxAiAemsEngine
 {
 	MWCarSound _c;
-	AemsRuntime _aems;
+	MWAemsRuntime _aems;
 	bool _enabled;
 	int _pitchOffset;
 
-	public AemsRuntime Module => _aems;
+	public MWAemsRuntime Module => _aems;
 	public bool IsEnabledForCar => _enabled;
 	public int ScaledRpm { get; private set; }
 
-	public CarSfxAiAemsEngine( MWCarSound c, int pitchOffset )
+	public MWCarSfxAiAemsEngine( MWCarSound c, int pitchOffset )
 	{
 		_c = c;
 		_pitchOffset = pitchOffset;
@@ -1064,9 +1064,9 @@ public sealed class CarSfxAiAemsEngine
 		var eng = _c.EngineCtl;
 		float maxRpm = _c.Data.P( "MaxRPM", 0f ), minRpm = _c.Data.P( "MinRPM", 0f );
 		ScaledRpm = (int)((eng.EngRPM - 1000f) * ((maxRpm - minRpm) / 9000f) + minRpm);
-		float pitchMult = _c.GetDMixOutput( obj, 4, NFSMixMap.DMX_PITCH ) / 4096f;
+		float pitchMult = _c.GetDMixOutput( obj, 4, MWNFSMixMap.DMX_PITCH ) / 4096f;
 		int curPitch = (int)((_pitchOffset + 16000) * pitchMult - 16000f);
-		int dmix = _c.GetDMixOutput( obj, 1, NFSMixMap.DMX_VOL );
+		int dmix = _c.GetDMixOutput( obj, 1, MWNFSMixMap.DMX_VOL );
 		_c.SetDMIX_Input( obj, 1, dmix );
 		int vol = ((eng.EngineVol * dmix >> 15) * 0x7FFF >> 15) - 0x7FFF;
 		_aems.SetClass( 4, Math.Clamp( vol, -0x7FFF, 0 ) );
@@ -1075,8 +1075,8 @@ public sealed class CarSfxAiAemsEngine
 		_aems.SetClass( 16, Math.Clamp( curPitch, -0x3FFF, 0x3FFF ) );
 		_aems.SetClass( 3, Math.Clamp( (int)(eng.EngTorque * 10.24f), 0, 0x400 ) );
 		_aems.SetClass( 17, 150 );
-		_aems.SetClass( 15, Math.Clamp( _c.GetDMixOutput( obj, 0, NFSMixMap.DMX_AZIM ), 0, 0x10000 ) );
-		_aems.SetClass( 21, Math.Clamp( _c.GetDMixOutput( obj, 5, NFSMixMap.DMX_FREQ ), 0, 25000 ) );
+		_aems.SetClass( 15, Math.Clamp( _c.GetDMixOutput( obj, 0, MWNFSMixMap.DMX_AZIM ), 0, 0x10000 ) );
+		_aems.SetClass( 21, Math.Clamp( _c.GetDMixOutput( obj, 5, MWNFSMixMap.DMX_FREQ ), 0, 25000 ) );
 		_aems.Update( t );
 	}
 }

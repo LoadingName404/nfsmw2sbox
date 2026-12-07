@@ -8,7 +8,7 @@ using System.Collections.Generic;
 ///   CARSFX_*::UpdateParams (entradas del mezclador) → NFSMixMaster::ProcessMixMap → CARSFX_*::ProcessUpdate (salidas).
 /// Motor: GINSU de aceleración y desaceleración (CARSFX_DualGinsuEng) con volúmenes de UpdateDualMixEng y la salida
 /// del mezclador. APROXIMACIONES: en .csx no hay SoundStream, así que GINSU se toca con bucles precalculados
-/// (<see cref="GinsuLoopBank"/>, tools/make_engine_loops.py) y SoundHandle.Pitch; falta la capa AEMS del motor (módulo x86).
+/// (<see cref="MWGinsuLoopBank"/>, tools/make_engine_loops.py) y SoundHandle.Pitch; falta la capa AEMS del motor (módulo x86).
 /// 2D para quien maneja (como en MW), 3D para los demás.
 /// Multijugador 07: los autos de otros jugadores suenan como los autos de IA de MW (EAXAITunerCar, ver MWSndAI.csx):
 /// <see cref="MWAiCarSound"/> (CSTATEMGR_AICar) los conecta, corre su paso y su mezclador (eMM_AIRACECAR).
@@ -21,33 +21,26 @@ public sealed class MWCarSound : Component
 	[Property] public MWVehicle Vehicle { get; set; }
 	[Property] public MWSandboxCar SandboxCar { get; set; }
 	[Property] public MWChaseCamera ChaseCamera { get; set; }
-	[Property] public string SoundFile { get; set; } = "mw_addon/sound/sound_bmwm3gtre46.json";
-	[Property] public ScriptResource SoundData { get; set; }
-	[Property] public string MixMapFile { get; set; } = "mw_addon/sound/mixmap.json";
-	[Property] public ScriptResource MixMapData { get; set; }
-	/// <summary>Módulos AEMS de cada sonido (aems_modules_&lt;auto&gt;.json de tools/make_engine_loops.py + aems_sim.py).</summary>
-	[Property] public string AemsModulesFile { get; set; } = "mw_addon/sound/aems_modules_bmwm3gtre46.json";
-	[Property] public ScriptResource AemsModulesData { get; set; }
-	[Property, Range( 0, 2 )] public float Volume { get; set; } = 1f;
+	public float Volume { get; set; } = 1f;
 	/// <summary>Usa el mezclador dinámico del juego. Sin él, sus salidas valen VOL 0x7FFF, PITCH 0x1000.</summary>
-	[Property] public bool UseMixer { get; set; } = true;
-	/// <summary>EAXCar::GetEngineUpgradeLevel (AEMS_LEVEL0..3): auto de serie = 0.</summary>
-	[Property] public int EngineUpgradeLevel { get; set; } = 0;
+	public bool UseMixer { get; set; } = true;
+	/// <summary>EAXCar::GetEngineUpgradeLevel (AEMS_LEVEL0..3): auto de serie = 0. Sale de MWCarDefinition.EngineUpgradeLevel.</summary>
+	public int EngineUpgradeLevel { get; set; } = 0;
 	/// <summary>
 	/// Multijugador 05. APROXIMACIÓN: distancia (m) a la cámara desde la que el sonido de un auto ajeno se apaga entero
 	/// (vuelve a arrancar al 90 %). No es del juego: es para el costo de correr el sonido de varios autos en .csx.
 	/// 0 = sin corte.
 	/// </summary>
-	[Property] public float RemoteMaxDistance { get; set; } = 150f;
+	public float RemoteMaxDistance { get; set; } = 150f;
 	/// <summary>Tope de pasos de 60 Hz por cuadro (ver OnUpdate).</summary>
-	[Property] public int MaxTicksPerUpdate { get; set; } = 3;
+	public int MaxTicksPerUpdate { get; set; } = 3;
 	/// <summary>
 	/// Multijugador 07: el auto de otro jugador suena como un auto de IA de MW (EAXAITunerCar: RPM y marcha inventadas
 	/// con la velocidad, solo motor, turbo y chirrido, mezclador eMM_AIRACECAR), que es lo que hace MW con los rivales
 	/// online (SoundRacer::Construct: todo auto sin conductor humano local es CONTEXT_AIRACER). Apagado: el camino
 	/// anterior (el sonido completo del jugador sin mezclador, multijugador 05) con <see cref="RemoteMaxDistance"/>.
 	/// </summary>
-	[Property] public bool RemoteAsAICar { get; set; } = true;
+	public bool RemoteAsAICar { get; set; } = true;
 
 	public const float TickRate = 60f;
 
@@ -55,23 +48,23 @@ public sealed class MWCarSound : Component
 	const float SMOOTHNESS_FACTOR = 0.2f;
 	const int MAX_VOL_CHANGE = 7000;
 	const float DELTA_RPM_OFFSET = 10f;
-	static readonly SndSlope TrqThreshold = new SndSlope( 0f, 1f, 0f, 35f );
+	static readonly MWSndSlope TrqThreshold = new MWSndSlope( 0f, 1f, 0f, 35f );
 
-	public CarSoundData Data { get; private set; }
-	public SfxPhysics PhysicsCtl { get; private set; }
-	public SfxShifting ShiftingCtl { get; private set; }
-	public SfxEngine EngineCtl { get; private set; }
+	public MWCarSoundData Data { get; private set; }
+	public MWSfxPhysics PhysicsCtl { get; private set; }
+	public MWSfxShifting ShiftingCtl { get; private set; }
+	public MWSfxEngine EngineCtl { get; private set; }
 	public MWMixer Mixer { get; private set; }
 	public float RunningTime { get; private set; }
 
-	public CarSfxShift Shift { get; private set; }
-	public CarSfxTurbo Turbo { get; private set; }
-	public CarSfxNitrous Nitrous { get; private set; }
-	public CarSfxSkids Skids { get; private set; }
-	public CarSfxRoadNoise RoadNoise { get; private set; }
-	public CarSfxWind Wind { get; private set; }
-	public CarSfxTranny Tranny { get; private set; }
-	public CarSfxAemsEngine AemsEngine { get; private set; }
+	public MWCarSfxShift Shift { get; private set; }
+	public MWCarSfxTurbo Turbo { get; private set; }
+	public MWCarSfxNitrous Nitrous { get; private set; }
+	public MWCarSfxSkids Skids { get; private set; }
+	public MWCarSfxRoadNoise RoadNoise { get; private set; }
+	public MWCarSfxWind Wind { get; private set; }
+	public MWCarSfxTranny Tranny { get; private set; }
+	public MWCarSfxAemsEngine AemsEngine { get; private set; }
 
 	// multijugador 07: auto de IA (EAXAITunerCar)
 	/// <summary>Este sonido corre como auto de IA, en el lugar <see cref="AiSlot"/> de <see cref="MWAiCarSound"/>.</summary>
@@ -79,16 +72,16 @@ public sealed class MWCarSound : Component
 	public int AiSlot { get; private set; } = -1;
 	/// <summary>CSTATEMGR_AICar::bUsingGinsu: CARSFX_SingleGinsuEng (GINSU de aceleración + capa AEMS) o CARSFX_AEMSEngine.</summary>
 	public bool AiUsingGinsu { get; private set; }
-	public SfxAIPhysics AIPhysicsCtl { get; private set; }
-	public CarSfxAiAemsEngine AiAemsEngine { get; private set; }
+	public MWSfxAIPhysics AIPhysicsCtl { get; private set; }
+	public MWCarSfxAiAemsEngine AiAemsEngine { get; private set; }
 	MWMixer _aiMixer;
 	MWAiCarSound _aiMgr;
 	int _aiPitchOffset;
 
-	GinsuLoopBank _accel;
-	GinsuLoopBank _decel;
-	Graph _decelCrossfade;
-	SndAverage _avgDeltaRpm = new SndAverage( 4 );
+	MWGinsuLoopBank _accel;
+	MWGinsuLoopBank _decel;
+	MWGraph _decelCrossfade;
+	MWSndAverage _avgDeltaRpm = new MWSndAverage( 4 );
 	float _prevPhysRpm;
 	float _mixAccelGinsu;
 	float _mixDecelGinsu;
@@ -99,7 +92,7 @@ public sealed class MWCarSound : Component
 	int _prevDeltaRpmMix;
 	Random _rnd = new Random();
 	float _tickAcc;
-	List<SndVoice> _voices = new List<SndVoice>();
+	List<MWSndVoice> _voices = new List<MWSndVoice>();
 	bool _ready;
 	bool _initLocal;
 	MWNetState _net;
@@ -141,8 +134,12 @@ public sealed class MWCarSound : Component
 		if ( SandboxCar == null ) SandboxCar = Components.Get<MWSandboxCar>();
 		if ( ChaseCamera == null ) ChaseCamera = Components.GetInDescendants<MWChaseCamera>();
 		_net = Components.Get<MWNetState>();
-		Data =Json.Deserialize<CarSoundData>( MWData.Text( SoundData, SoundFile ) );
-		if ( Data == null ) { Log.Warning( "MWCarSound: no se pudo leer " + SoundFile ); return; }
+		var def = MWCarDefinition.Find( this );
+		string soundJson = MWCarDefinition.SlotOf( this, "Sound" );
+		if ( soundJson == null ) { Enabled = false; return; }
+		EngineUpgradeLevel = def.EngineUpgradeLevel;
+		Data = Json.Deserialize<MWCarSoundData>( soundJson );
+		if ( Data == null ) { Log.Warning( "MWCarSound: no se pudo leer la ranura Sound" ); Enabled = false; return; }
 	}
 
 	/// <summary>
@@ -176,27 +173,27 @@ public sealed class MWCarSound : Component
 		bool ai = IsAI;
 		if ( Data.Ginsu != null && (!ai || AiUsingGinsu) )
 		{
-			_accel = new GinsuLoopBank( Data.Ginsu.Accel );
+			_accel = new MWGinsuLoopBank( Data.Ginsu.Accel );
 			// CARSFX_SingleGinsuEng (IA): solo la grabación de aceleración
-			if ( !ai ) _decel = new GinsuLoopBank( Data.Ginsu.Decel );
+			if ( !ai ) _decel = new MWGinsuLoopBank( Data.Ginsu.Decel );
 		}
 
 		// SFXCTL_HybridMotor::SetupSFX: ventana de RPM donde suena la grabación de desaceleración
 		float min = Data.P( "GINSU_Decel_MinRPM", 0f ), max = Data.P( "GINSU_Decel_MaxRPM", 0f );
 		float diff = max - min;
-		_decelCrossfade = new Graph( new float[] { 0f, 0f, min, 0f, min + diff * Data.P( "GINSU_DECEL_FADE_OUT", 0f ), 1f,
+		_decelCrossfade = new MWGraph( new float[] { 0f, 0f, min, 0f, min + diff * Data.P( "GINSU_DECEL_FADE_OUT", 0f ), 1f,
 			max - diff * Data.P( "GINSU_DECEL_FADE_IN", 0f ), 1f, max, 0f } );
 
-		PhysicsCtl = new SfxPhysics();
-		ShiftingCtl = new SfxShifting( Data.Shift, PhysicsCtl ); // SFXCTL_AIShifting no cambia nada de SFXCTL_Shifting
-		EngineCtl = new SfxEngine( PhysicsCtl, ShiftingCtl );
+		PhysicsCtl = new MWSfxPhysics();
+		ShiftingCtl = new MWSfxShifting( Data.Shift, PhysicsCtl ); // SFXCTL_AIShifting no cambia nada de SFXCTL_Shifting
+		EngineCtl = new MWSfxEngine( PhysicsCtl, ShiftingCtl );
 		EngineCtl.IsAI = ai;
 		ShiftingCtl.Attach( EngineCtl );
 		AIPhysicsCtl = null;
 		if ( ai )
 		{
 			// SFXCTL_AIPhysics::InitSFX: fMaxPhysRPM = mMaxRPM del motor; tope de marchas = relaciones − 1 (EAX_CarState)
-			AIPhysicsCtl = new SfxAIPhysics( PhysicsCtl, Vehicle.Spec != null ? Vehicle.Spec.Engine.MaxRpm : 0f, Vehicle.Engine.TopGear );
+			AIPhysicsCtl = new MWSfxAIPhysics( PhysicsCtl, Vehicle.Spec != null ? Vehicle.Spec.Engine.MaxRpm : 0f, Vehicle.Engine.TopGear );
 			AIPhysicsCtl.Attach( ShiftingCtl );
 		}
 		_avgDeltaRpm.Flush( 0f );
@@ -209,36 +206,37 @@ public sealed class MWCarSound : Component
 
 		if ( Modules == null )
 		{
-			var mods = Json.Deserialize<AemsModulesFile>( MWData.Text( AemsModulesData, AemsModulesFile ) );
-			Modules = mods != null && mods.Modules != null ? mods.Modules : new Dictionary<string, AemsModuleData>();
+			string modsJson = MWCarDefinition.SlotOf( this, "SoundModules" );
+			var mods = modsJson != null ? Json.Deserialize<MWAemsModulesFile>( modsJson ) : null;
+			Modules = mods != null && mods.Modules != null ? mods.Modules : new Dictionary<string, MWAemsModuleData>();
 		}
-		SkidBank = new List<SndSample>();
-		if ( Data.Skids != null ) foreach ( var f in Data.Skids ) SkidBank.Add( new SndSample { File = f } );
+		SkidBank = new List<MWSndSample>();
+		if ( Data.Skids != null ) foreach ( var f in Data.Skids ) SkidBank.Add( new MWSndSample { File = f } );
 
 		if ( ai )
 		{
 			// CSTATEMGR_AICar::EnterWorld: SFX 0x91 (CARSFX_AEMSEngine, Turbo, Skids) o 0x92 con GINSU (SingleGinsuEng).
 			// Sin cambios, nitro, rodadura, viento ni caja (CAR_TRANNY solo en CONTEXT_PLAYER, InitializeEngine).
-			if ( AiUsingGinsu ) AemsEngine = new CarSfxAemsEngine( this );
-			else AiAemsEngine = new CarSfxAiAemsEngine( this, _aiPitchOffset );
-			Turbo = new CarSfxTurbo( this );
-			Skids = new CarSfxSkids( this );
+			if ( AiUsingGinsu ) AemsEngine = new MWCarSfxAemsEngine( this );
+			else AiAemsEngine = new MWCarSfxAiAemsEngine( this, _aiPitchOffset );
+			Turbo = new MWCarSfxTurbo( this );
+			Skids = new MWCarSfxSkids( this );
 			return;
 		}
-		Shift = new CarSfxShift( this );
-		Turbo = new CarSfxTurbo( this );
-		Nitrous = new CarSfxNitrous( this );
-		Skids = new CarSfxSkids( this );
-		RoadNoise = new CarSfxRoadNoise( this );
-		Wind = new CarSfxWind( this );
-		Tranny = new CarSfxTranny( this );
-		AemsEngine = new CarSfxAemsEngine( this );
+		Shift = new MWCarSfxShift( this );
+		Turbo = new MWCarSfxTurbo( this );
+		Nitrous = new MWCarSfxNitrous( this );
+		Skids = new MWCarSfxSkids( this );
+		RoadNoise = new MWCarSfxRoadNoise( this );
+		Wind = new MWCarSfxWind( this );
+		Tranny = new MWCarSfxTranny( this );
+		AemsEngine = new MWCarSfxAemsEngine( this );
 	}
 
 	/// <summary>Mapa del mezclador (mixmap.json), leído una vez.</summary>
-	public MixMapSoundData LoadMixMap()
+	public MWMixMapSoundData LoadMixMap()
 	{
-		if ( _mixMapData == null ) _mixMapData = Json.Deserialize<MixMapSoundData>( MWData.Text( MixMapData, MixMapFile ) );
+		if ( _mixMapData == null ) _mixMapData = Json.Deserialize<MWMixMapSoundData>( MWData.Common( "mixmap" ) );
 		return _mixMapData;
 	}
 
@@ -276,12 +274,12 @@ public sealed class MWCarSound : Component
 		if ( IsAI ) Shutdown();
 	}
 
-	MixMapSoundData _mixMapData;
+	MWMixMapSoundData _mixMapData;
 
 	void CreateMixer()
 	{
 		var mm = LoadMixMap();
-		if ( mm == null || mm.Words == null || mm.Words.Count < 4 ) { Log.Warning( "MWCarSound: no se pudo leer " + MixMapFile ); return; }
+		if ( mm == null || mm.Words == null || mm.Words.Count < 4 ) { Log.Warning( "MWCarSound: no se pudo leer el dato común mixmap" ); return; }
 		float[][] basin = null;
 		if ( mm.BASinTable != null ) basin = mm.BASinTable.ToArray();
 		Mixer = new MWMixer( this, mm.Words.ToArray(), mm.Reverb, basin );
@@ -331,19 +329,19 @@ public sealed class MWCarSound : Component
 		AemsEngine = null;
 	}
 
-	public void AddVoice( SndVoice v ) { _voices.Add( v ); }
-	public void RemoveVoice( SndVoice v ) { _voices.Remove( v ); }
+	public void AddVoice( MWSndVoice v ) { _voices.Add( v ); }
+	public void RemoveVoice( MWSndVoice v ) { _voices.Remove( v ); }
 
 	/// <summary>Módulos AEMS por papel (Engine, Tranny, Shift, Sweet, Whine, Nitrous, Purge, Wind, RoadNoise, Skid).</summary>
-	public Dictionary<string, AemsModuleData> Modules { get; private set; }
+	public Dictionary<string, MWAemsModuleData> Modules { get; private set; }
 	/// <summary>Muestras de SKID_BIG_MB (Data.Skids) como banco.</summary>
-	public List<SndSample> SkidBank { get; private set; }
+	public List<MWSndSample> SkidBank { get; private set; }
 
 	/// <summary>`new Csis::Clase`: una instancia nueva del módulo AEMS del papel dado (null si no hay módulo o muestras).</summary>
-	public AemsRuntime NewModule( string role, List<SndSample> bank )
+	public MWAemsRuntime NewModule( string role, List<MWSndSample> bank )
 	{
 		if ( Modules == null || !Modules.ContainsKey( role ) || bank == null || bank.Count == 0 ) return null;
-		return new AemsRuntime( Modules[role], bank, this );
+		return new MWAemsRuntime( Modules[role], bank, this );
 	}
 
 	/// <summary>SndBase::GetDMIX_InputValue.</summary>
@@ -417,9 +415,9 @@ public sealed class MWCarSound : Component
 			bool mixed = _aiMixer != null && _aiMixer.IsReady;
 			if ( _accel != null )
 			{
-				GinsuDMixVol = GetDMixOutput( MWMixer.eCARSFX_SINGLE_GINSU, 2, NFSMixMap.DMX_VOL );
-				GinsuDMixPitch = GetDMixOutput( MWMixer.eCARSFX_SINGLE_GINSU, 4, NFSMixMap.DMX_PITCH );
-				_accel.Update( GinsuRpm, SndMath.Vol( _volAccelGinsu * GinsuDMixVol >> 15 ), GinsuDMixPitch / 4096f );
+				GinsuDMixVol = GetDMixOutput( MWMixer.eCARSFX_SINGLE_GINSU, 2, MWNFSMixMap.DMX_VOL );
+				GinsuDMixPitch = GetDMixOutput( MWMixer.eCARSFX_SINGLE_GINSU, 4, MWNFSMixMap.DMX_PITCH );
+				_accel.Update( GinsuRpm, MWSndMath.Vol( _volAccelGinsu * GinsuDMixVol >> 15 ), GinsuDMixPitch / 4096f );
 				_accel.Apply( pos, true, !mixed, Volume );
 			}
 			foreach ( var v in _voices ) v.Apply( pos, true, !mixed, Volume );
@@ -432,8 +430,8 @@ public sealed class MWCarSound : Component
 		int accel, decel;
 		if ( Mixer != null && Mixer.IsReady )
 		{
-			GinsuDMixVol = Mixer.GetDMixOutput( GinsuSfxObj, 2, NFSMixMap.DMX_VOL );
-			GinsuDMixPitch = Mixer.GetDMixOutput( GinsuSfxObj, 4, NFSMixMap.DMX_PITCH );
+			GinsuDMixVol = Mixer.GetDMixOutput( GinsuSfxObj, 2, MWNFSMixMap.DMX_VOL );
+			GinsuDMixPitch = Mixer.GetDMixOutput( GinsuSfxObj, 4, MWNFSMixMap.DMX_PITCH );
 			accel = _volAccelGinsu * GinsuDMixVol >> 15;
 			decel = _volDecelGinsu * GinsuDMixVol >> 15;
 			pitchMult = GinsuDMixPitch / 4096f;
@@ -446,8 +444,8 @@ public sealed class MWCarSound : Component
 		}
 
 		bool spatial = !(SandboxCar.IsValid() && SandboxCar.IsLocalDriver);
-		if ( _accel != null ) { _accel.Update( GinsuRpm, SndMath.Vol( accel ), pitchMult ); _accel.Apply( pos, spatial, Volume ); }
-		if ( _decel != null ) { _decel.Update( GinsuRpm, SndMath.Vol( decel ), pitchMult ); _decel.Apply( pos, spatial, Volume ); }
+		if ( _accel != null ) { _accel.Update( GinsuRpm, MWSndMath.Vol( accel ), pitchMult ); _accel.Apply( pos, spatial, Volume ); }
+		if ( _decel != null ) { _decel.Update( GinsuRpm, MWSndMath.Vol( decel ), pitchMult ); _decel.Apply( pos, spatial, Volume ); }
 		foreach ( var v in _voices ) v.Apply( pos, spatial, Volume );
 	}
 
@@ -554,7 +552,7 @@ public sealed class MWCarSound : Component
 		float accelDecelMix = TrqThreshold.GetValue( EngineCtl.EngTorque );
 		var sh = ShiftingCtl;
 		bool smoothing = true;
-		if ( sh.IsActive && (sh.State == ShiftStage.UpEngaging || (sh.State == ShiftStage.DownEngagingReattach && PhysicsCtl.IsAccelerating)) )
+		if ( sh.IsActive && (sh.State == MWShiftStage.UpEngaging || (sh.State == MWShiftStage.DownEngagingReattach && PhysicsCtl.IsAccelerating)) )
 			smoothing = false;
 
 		float dRpm = _avgDeltaRpm.Value;
@@ -568,19 +566,19 @@ public sealed class MWCarSound : Component
 		float decelAems = pctDecel * (Data.P( "DECEL_AEMSMix_L_RPM", 0f ) - Data.P( "DECEL_AEMSMix_S_RPM", 0f )) + Data.P( "DECEL_AEMSMix_S_RPM", 0f );
 		float decelGinsu = Data.P( "Ginsu_ACL_Neg_S_RPM", 0f ); // el juego resta L - L (siempre 0): queda solo S
 
-		_mixAems = U.Lerp( decelAems, accelAems, accelDecelMix );
-		_mixAccelGinsu = U.Lerp( decelGinsu, accelGinsu, accelDecelMix );
+		_mixAems = MWU.Lerp( decelAems, accelAems, accelDecelMix );
+		_mixAccelGinsu = MWU.Lerp( decelGinsu, accelGinsu, accelDecelMix );
 		_mixDecelGinsu = 0f;
 
 		float volFactor = EngineCtl.EngineVol / 32767f;
 		int volA = (int)(_mixAccelGinsu * Data.P( "GINSUAccelVol", 32767f ) * volFactor);
-		int tempAemsVol = (int)U.Lerp( Data.P( "DECEL_AEMSVol", 0f ), Data.P( "AEMSVol", 0f ), accelDecelMix );
+		int tempAemsVol = (int)MWU.Lerp( Data.P( "DECEL_AEMSVol", 0f ), Data.P( "AEMSVol", 0f ), accelDecelMix );
 		int volAems = (int)(_mixAems * tempAemsVol * volFactor);
 		if ( smoothing )
 		{
-			_volAccelGinsu = (int)SndMath.Smooth( _volAccelGinsu, volA, MAX_VOL_CHANGE );
-			_volDecelGinsu = (int)SndMath.Smooth( _volDecelGinsu, 0, MAX_VOL_CHANGE );
-			EngVolAEMS = (int)SndMath.Smooth( EngVolAEMS, volAems, MAX_VOL_CHANGE );
+			_volAccelGinsu = (int)MWSndMath.Smooth( _volAccelGinsu, volA, MAX_VOL_CHANGE );
+			_volDecelGinsu = (int)MWSndMath.Smooth( _volDecelGinsu, 0, MAX_VOL_CHANGE );
+			EngVolAEMS = (int)MWSndMath.Smooth( EngVolAEMS, volAems, MAX_VOL_CHANGE );
 		}
 		else
 		{
@@ -620,9 +618,9 @@ public sealed class MWCarSound : Component
 		var sh = ShiftingCtl;
 		if ( sh.IsActive )
 		{
-			if ( sh.State == ShiftStage.DownEngagingRise ) _avgDeltaRpm.Flush( audDelta );
-			else if ( sh.StageChanged == ShiftStage.UpEngaging ) _avgDeltaRpm.Flush( MathF.Abs( phyDelta ) );
-			else if ( sh.State == ShiftStage.UpEngaging || sh.State == ShiftStage.UpLfo ) _avgDeltaRpm.Record( MathF.Abs( audDelta ) );
+			if ( sh.State == MWShiftStage.DownEngagingRise ) _avgDeltaRpm.Flush( audDelta );
+			else if ( sh.StageChanged == MWShiftStage.UpEngaging ) _avgDeltaRpm.Flush( MathF.Abs( phyDelta ) );
+			else if ( sh.State == MWShiftStage.UpEngaging || sh.State == MWShiftStage.UpLfo ) _avgDeltaRpm.Record( MathF.Abs( audDelta ) );
 			else _avgDeltaRpm.Record( audDelta );
 		}
 		else _avgDeltaRpm.Record( phyDelta );
@@ -639,7 +637,7 @@ public sealed class MWCarSound : Component
 	void UpdateDualMixEng( float ginsuRpm )
 	{
 		float accelDecelMix = TrqThreshold.GetValue( EngineCtl.EngTorque );
-		bool smoothing = !(ShiftingCtl.IsActive && ShiftingCtl.State == ShiftStage.UpEngaging);
+		bool smoothing = !(ShiftingCtl.IsActive && ShiftingCtl.State == MWShiftStage.UpEngaging);
 
 		float dRpm = _avgDeltaRpm.Value;
 		float adt = Data.P( "AccelDeltaRPMThreshold", 100f );
@@ -658,14 +656,14 @@ public sealed class MWCarSound : Component
 		float window = _decelCrossfade.GetValue( ginsuRpm );
 		decelAems = (1f - window) + window * decelAems;
 
-		float newAccel = U.Lerp( accelGinsuD, accelGinsuA, accelDecelMix );
-		float newDecel = U.Lerp( decelGinsuD, 0f, accelDecelMix );
-		float newAems = U.Lerp( decelAems, accelAems, accelDecelMix );
+		float newAccel = MWU.Lerp( accelGinsuD, accelGinsuA, accelDecelMix );
+		float newDecel = MWU.Lerp( decelGinsuD, 0f, accelDecelMix );
+		float newAems = MWU.Lerp( decelAems, accelAems, accelDecelMix );
 		if ( smoothing )
 		{
-			_mixAccelGinsu = SndMath.Smooth( _mixAccelGinsu, newAccel, SMOOTHNESS_FACTOR );
-			_mixDecelGinsu = SndMath.Smooth( _mixDecelGinsu, newDecel, SMOOTHNESS_FACTOR );
-			_mixAems = SndMath.Smooth( _mixAems, newAems, SMOOTHNESS_FACTOR );
+			_mixAccelGinsu = MWSndMath.Smooth( _mixAccelGinsu, newAccel, SMOOTHNESS_FACTOR );
+			_mixDecelGinsu = MWSndMath.Smooth( _mixDecelGinsu, newDecel, SMOOTHNESS_FACTOR );
+			_mixAems = MWSndMath.Smooth( _mixAems, newAems, SMOOTHNESS_FACTOR );
 		}
 		else
 		{
@@ -677,14 +675,14 @@ public sealed class MWCarSound : Component
 		float volFactor = EngineCtl.EngineVol / 32767f;
 		int volA = (int)(_mixAccelGinsu * Data.P( "GINSUAccelVol", 32767f ) * volFactor);
 		int volD = (int)(_mixDecelGinsu * Data.P( "GinsuDecelVol", 32767f ) * volFactor);
-		int tempAemsVol = (int)U.Lerp( Data.P( "DECEL_AEMSVol", 0f ), Data.P( "AEMSVol", 0f ), accelDecelMix );
+		int tempAemsVol = (int)MWU.Lerp( Data.P( "DECEL_AEMSVol", 0f ), Data.P( "AEMSVol", 0f ), accelDecelMix );
 		int volAems = (int)(_mixAems * tempAemsVol * volFactor);
-		EngVolAEMS = smoothing ? (int)SndMath.Smooth( EngVolAEMS, volAems, MAX_VOL_CHANGE ) : volAems;
+		EngVolAEMS = smoothing ? (int)MWSndMath.Smooth( EngVolAEMS, volAems, MAX_VOL_CHANGE ) : volAems;
 		EngVolRedLine = (int)(Data.P( "AEMSVol", 0f ) * volFactor);
 		if ( smoothing )
 		{
-			_volAccelGinsu = (int)SndMath.Smooth( _volAccelGinsu, volA, MAX_VOL_CHANGE );
-			_volDecelGinsu = (int)SndMath.Smooth( _volDecelGinsu, volD, MAX_VOL_CHANGE );
+			_volAccelGinsu = (int)MWSndMath.Smooth( _volAccelGinsu, volA, MAX_VOL_CHANGE );
+			_volDecelGinsu = (int)MWSndMath.Smooth( _volDecelGinsu, volD, MAX_VOL_CHANGE );
 		}
 		else
 		{
@@ -712,10 +710,10 @@ public sealed class MWCarSound : Component
 		else _tSteadyDuration = RunningTime;
 
 		// entradas del mezclador
-		HybridMixOut0 = SndMath.SmoothI( HybridMixOut0, on ? 0x7FFF : 0, 983, 196 );
+		HybridMixOut0 = MWSndMath.SmoothI( HybridMixOut0, on ? 0x7FFF : 0, 983, 196 );
 		float adt = Data.P( "AccelDeltaRPMThreshold", 100f );
 		float pct = Math.Clamp( 1f - (adt - MathF.Abs( _avgDeltaRpm.LastRecorded() )) / adt, 0f, 1f );
-		int output = SndMath.SmoothI( HybridMixOut1, (int)(pct * 32767f), 3000, 3000 );
+		int output = MWSndMath.SmoothI( HybridMixOut1, (int)(pct * 32767f), 3000, 3000 );
 		if ( !EngineCtl.WasRedlining && EngineCtl.IsRedlining ) _prevDeltaRpmMix = output / 2;
 		if ( !ShiftingCtl.IsActive && WheelsOnGround() > 0 ) HybridMixOut1 = output;
 		if ( EngineCtl.IsRedlining ) HybridMixOut1 = _prevDeltaRpmMix;
@@ -731,9 +729,9 @@ public sealed class MWCarSound : Component
 			if ( _aiMixer != null && _aiMixer.IsReady ) return _aiMixer.GetAiOutput( AiSlot, sfxObj, idx, type );
 		}
 		else if ( Mixer != null && Mixer.IsReady ) return Mixer.GetDMixOutput( sfxObj, idx, type );
-		if ( type == NFSMixMap.DMX_PITCH ) return 0x1000;
-		if ( type == NFSMixMap.DMX_FREQ ) return 25000;
-		if ( type == NFSMixMap.DMX_AZIM ) return 0;
+		if ( type == MWNFSMixMap.DMX_PITCH ) return 0x1000;
+		if ( type == MWNFSMixMap.DMX_FREQ ) return 25000;
+		if ( type == MWNFSMixMap.DMX_AZIM ) return 0;
 		return 0x7FFF;
 	}
 
@@ -754,7 +752,7 @@ public sealed class MWCarSound : Component
 	/// <summary>Rueda de la física (FL, FR, RL, RR) para cada índice de sonido (Sound::EAX4WD_FL, FR, RR, RL).</summary>
 	public static readonly int[] SoundToPhysWheel = new int[] { 0, 1, 3, 2 };
 
-	Tire SoundTire( int soundIdx ) => Vehicle.Suspension.Tires[SoundToPhysWheel[soundIdx]];
+	MWTire SoundTire( int soundIdx ) => Vehicle.Suspension.Tires[SoundToPhysWheel[soundIdx]];
 
 	/// <summary>
 	/// SoundCar::OnService -> mWheelSlip del índice de sonido: (slip longitudinal menos 0,2·MaxSlip de tolerancia,
@@ -782,66 +780,66 @@ public sealed class MWCarSound : Component
 	}
 	public bool WheelOnGround( int soundIdx ) => SoundTire( soundIdx ).IsOnGround;
 
-	public static string At( List<SndSample> l, int i ) => l != null && i >= 0 && i < l.Count && l[i] != null ? l[i].File : "";
+	public static string At( List<MWSndSample> l, int i ) => l != null && i >= 0 && i < l.Count && l[i] != null ? l[i].File : "";
 }
 
 /// <summary>aems_modules_&lt;auto&gt;.json.</summary>
-public sealed class AemsModulesFile
+public sealed class MWAemsModulesFile
 {
-	public Dictionary<string, AemsModuleData> Modules { get; set; }
+	public Dictionary<string, MWAemsModuleData> Modules { get; set; }
 }
 
 /// <summary>sound_&lt;auto&gt;.json (tools/make_engine_loops.py desde engine_&lt;auto&gt;.json de make_sound.py).</summary>
-public sealed class CarSoundData
+public sealed class MWCarSoundData
 {
 	public string EngineAudio { get; set; }
 	public string GinsuAccel { get; set; }
 	public string GinsuDecel { get; set; }
 	public Dictionary<string, float> Params { get; set; }
 	public float[] PhysicsRPM_Map { get; set; }
-	public ShiftPatternData Shift { get; set; }
-	public List<SndSample> Sweeteners { get; set; }
-	public List<SndSample> Whine { get; set; }
-	public TurboData Turbo { get; set; }
-	public List<List<SndSample>> Nitrous { get; set; }
-	public List<List<SndSample>> Wind { get; set; }
-	public List<SndSample> RoadNoise { get; set; }
-	public List<SndSample> Tranny { get; set; }
+	public MWShiftPatternData Shift { get; set; }
+	public List<MWSndSample> Sweeteners { get; set; }
+	public List<MWSndSample> Whine { get; set; }
+	public MWTurboData Turbo { get; set; }
+	public List<List<MWSndSample>> Nitrous { get; set; }
+	public List<List<MWSndSample>> Wind { get; set; }
+	public List<MWSndSample> RoadNoise { get; set; }
+	public List<MWSndSample> Tranny { get; set; }
 	public string AemsEngineBank { get; set; }
-	public List<SndSample> AemsEngine { get; set; }
+	public List<MWSndSample> AemsEngine { get; set; }
 	public List<string> Skids { get; set; }
 	public Dictionary<string, int> SurfaceRoadNoiseLoop { get; set; }
 	public Dictionary<string, int> SurfaceSkidType { get; set; }
-	public GinsuLoopsData Ginsu { get; set; }
+	public MWGinsuLoopsData Ginsu { get; set; }
 
 	public float P( string k, float def ) => Params != null && Params.ContainsKey( k ) ? Params[k] : def;
 }
 
-public sealed class GinsuLoopsData
+public sealed class MWGinsuLoopsData
 {
-	public GinsuLoopSet Accel { get; set; }
-	public GinsuLoopSet Decel { get; set; }
+	public MWGinsuLoopSet Accel { get; set; }
+	public MWGinsuLoopSet Decel { get; set; }
 }
 
-public sealed class GinsuLoopSet
+public sealed class MWGinsuLoopSet
 {
 	public string Source { get; set; }
 	public float MinRpm { get; set; }
 	public float MaxRpm { get; set; }
-	public List<GinsuLoop> Loops { get; set; }
+	public List<MWGinsuLoop> Loops { get; set; }
 }
 
-public sealed class GinsuLoop
+public sealed class MWGinsuLoop
 {
 	public float Rpm { get; set; }
 	public string File { get; set; }
 }
 
 /// <summary>mixmap.json (tools/make_engine_loops.py): palabras del .mxb, g_REVERBFXMODULES y bASinTable del exe.</summary>
-public sealed class MixMapSoundData
+public sealed class MWMixMapSoundData
 {
 	public string Source { get; set; }
 	public List<int> Words { get; set; }
-	public List<ReverbModule> Reverb { get; set; }
+	public List<MWReverbModule> Reverb { get; set; }
 	public List<float[]> BASinTable { get; set; }
 }

@@ -18,7 +18,10 @@ using System.Collections.Generic;
 public class MWControls
 {
 	/// <summary>Archivo en FileSystem.Data (por jugador, queda entre partidas).</summary>
-	public const string FileName = "nfsmw_bmw_m3_gtr_controls.txt";
+	public const string FileName = "mw_vehicle_base_controls.txt";
+
+	/// <summary>Nombre del archivo antes de la base (tarea 08): se migra al nuevo la primera vez.</summary>
+	public const string OldFileName = "nfsmw_bmw_m3_gtr_controls.txt";
 
 	public const string Gas = "gas";
 	public const string Brake = "brake";
@@ -76,6 +79,7 @@ public class MWControls
 	public static Dictionary<string, string> ReadFile()
 	{
 		var map = new Dictionary<string, string>();
+		MigrateOldFile();
 		if ( !FileSystem.Data.FileExists( FileName ) ) return map;
 		foreach ( var raw in FileSystem.Data.ReadAllText( FileName ).Split( '\n' ) )
 		{
@@ -87,7 +91,17 @@ public class MWControls
 		return map;
 	}
 
-	public static void WriteFile( Dictionary<string, string> map )
+	/// <summary>Si existe el archivo viejo y no el nuevo, copia el contenido al nuevo y borra el viejo (así un
+	/// "Reset to Defaults" no lo resucita).</summary>
+	static void MigrateOldFile()
+	{
+		if ( !FileSystem.Data.FileExists( OldFileName ) ) return;
+		if ( !FileSystem.Data.FileExists( FileName ) )
+			FileSystem.Data.WriteAllText( FileName, FileSystem.Data.ReadAllText( OldFileName ) );
+		FileSystem.Data.DeleteFile( OldFileName );
+	}
+
+	public static void WriteFile(Dictionary<string, string> map )
 	{
 		var keys = map.Keys.OrderBy( k => k ).ToList();
 		string text = "";
@@ -98,6 +112,7 @@ public class MWControls
 	/// <summary>Borra el archivo: todo vuelve a los valores por defecto.</summary>
 	public static void ResetFile()
 	{
+		if ( FileSystem.Data.FileExists( OldFileName ) ) FileSystem.Data.DeleteFile( OldFileName );
 		if ( FileSystem.Data.FileExists( FileName ) ) FileSystem.Data.DeleteFile( FileName );
 	}
 

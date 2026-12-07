@@ -31,9 +31,9 @@ public static class MWSpace
 	public static Vector3 AngularToMW( Vector3 w ) => new Vector3( w.y, -w.z, -w.x );
 
 	/// <summary>Orientación de una Basis MW como Rotation de s&box (inversa de <see cref="ToBasis"/>).</summary>
-	public static Rotation ToRotation( Basis m ) => Rotation.LookAt( DirToSbox( m.Forward ), DirToSbox( m.Up ) );
+	public static Rotation ToRotation( MWBasis m ) => Rotation.LookAt( DirToSbox( m.Forward ), DirToSbox( m.Up ) );
 
-	public static Basis ToBasis( Rotation rot, Vector3 position ) => new Basis
+	public static MWBasis ToBasis( Rotation rot, Vector3 position ) => new MWBasis
 	{
 		Right = DirToMW( rot.Right ),
 		Up = DirToMW( rot.Up ),

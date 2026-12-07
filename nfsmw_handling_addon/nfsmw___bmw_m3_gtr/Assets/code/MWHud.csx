@@ -42,20 +42,18 @@ public sealed class MWHud : PanelComponent
 {
 	[Property] public MWVehicle Vehicle { get; set; }
 	[Property] public MWSandboxCar SandboxCar { get; set; }
-	[Property] public string HudFile { get; set; } = "data/hud/hud_singlerace.json";
-	[Property] public ScriptResource HudData { get; set; }
 	/// <summary>FEDatabase SpeedoUnits: km/h o mph.</summary>
-	[Property] public bool Metric { get; set; } = true;
-	[Property, Range( 0.5f, 2f )] public float Scale { get; set; } = 1f;
+	public bool Metric { get; set; } = true;
+	public float Scale { get; set; } = 1f;
 	/// <summary>APROXIMACIÓN: altura de los dígitos (TAC_NUMBERS a escala 1) en unidades de la pantalla de 480.</summary>
-	[Property] public float DigitFontSize { get; set; } = 28f;
+	public float DigitFontSize { get; set; } = 28f;
 	/// <summary>
 	/// APROXIMACIÓN: avance de TAC_NUMBERS (fuente monoespaciada del juego) en unidades de 480 a escala 1 = separación
 	/// de SPEED_DIGIT_1..3 en el .fng. Cada carácter va en su celda para que los "8" de fondo calcen con los dígitos.
 	/// </summary>
-	[Property] public float DigitAdvance { get; set; } = 17f;
+	public float DigitAdvance { get; set; } = 17f;
 	/// <summary>Dibujar aunque nadie maneje (pruebas).</summary>
-	[Property] public bool AlwaysShow { get; set; } = false;
+	public bool AlwaysShow { get; set; } = false;
 
 	// ---- valores del host (LocalPlayer::UpdateHud)
 	[Sync] public float NetRpm { get; set; }
@@ -82,7 +80,7 @@ public sealed class MWHud : PanelComponent
 	string _linesTex;
 
 	// estado de los elementos del juego
-	int _gear = Gear.Neutral;          // Tachometer::mGear
+	int _gear = MWGear.Neutral;          // Tachometer::mGear
 	int _shiftPotential;               // Tachometer::mShiftPotential
 	float _nos;                        // NitrousGauge::mNos
 	bool _visible;
@@ -94,8 +92,8 @@ public sealed class MWHud : PanelComponent
 	{
 		if ( Vehicle == null ) Vehicle = Components.Get<MWVehicle>( FindMode.EverythingInSelfAndAncestors );
 		if ( SandboxCar == null ) SandboxCar = Components.Get<MWSandboxCar>( FindMode.EverythingInSelfAndAncestors );
-		_layout = Json.Deserialize<MWHudLayout>( MWData.Text( HudData, HudFile ) );
-		if ( _layout == null || _layout.Elements == null ) { Log.Warning( "MWHud: no se pudo leer " + HudFile ); return; }
+		_layout = Json.Deserialize<MWHudLayout>( MWData.Common( "hud" ) );
+		if ( _layout == null || _layout.Elements == null ) { Log.Warning( "MWHud: no se pudo leer el dato común hud" ); return; }
 		_draw = _layout.Elements.OrderByDescending( e => e.Z ).ToList(); // FEng: mayor z = más atrás
 		_byName = new Dictionary<string, MWHudElement>();
 		foreach ( var e in _layout.Elements ) if ( !_byName.ContainsKey( e.Name ) ) _byName[e.Name] = e;
@@ -125,7 +123,7 @@ public sealed class MWHud : PanelComponent
 		var eng = Vehicle.Spec.Engine;
 		_maxRpm = eng.MaxRpm;
 		_redlineRpm = eng.RedLine;
-		_hasTurbo = PhysicsInfo.GetInductionType( Vehicle.Spec.Induction ) != InductionType.None; // FEngHud::SetHasTurbo
+		_hasTurbo = MWPhysicsInfo.GetInductionType( Vehicle.Spec.Induction ) != MWInductionType.None; // FEngHud::SetHasTurbo
 		_linesTex = _layout.LinesTexture.Replace( "%d", ((int)ChooseMaxRpmTextureNumber( _maxRpm )).ToString() );
 		if ( _byName.ContainsKey( "RPM_REDLINE" ) )
 		{
@@ -482,8 +480,8 @@ public sealed class MWHud : PanelComponent
 	/// <summary>Tachometer::GetLetterForGear (GearID: 0 = R, 1 = N, 2.. = 1..8).</summary>
 	public static char GetLetterForGear( int gear )
 	{
-		if ( gear >= Gear.First && gear <= Gear.First + 7 ) return (char)('1' + (gear - Gear.First));
-		if ( gear == Gear.Reverse ) return 'R';
+		if ( gear >= MWGear.First && gear <= MWGear.First + 7 ) return (char)('1' + (gear - MWGear.First));
+		if ( gear == MWGear.Reverse ) return 'R';
 		return 'N';
 	}
 

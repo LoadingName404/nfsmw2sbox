@@ -1,12 +1,12 @@
 using System;
 
 /// <summary>
-/// NFSMixShape (EAXSound/Dynamic_Mixer/NFSMixShape.cpp), portado completo: curvas del mezclador dinámico,
+/// MWNFSMixShape (EAXSound/Dynamic_Mixer/MWNFSMixShape.cpp), portado completo: curvas del mezclador dinámico,
 /// conversiones Q15 ↔ centésimas de dB y cents ↔ multiplicador de pitch. Las tablas son las del ejecutable
 /// (copiadas del decomp por script, no a mano).
 /// La clase <see cref="MixShape"/> de MWSndUtil.cs es una versión parcial anterior (5 curvas); el mezclador usa esta.
 /// </summary>
-public static class NFSMixShape
+public static class MWNFSMixShape
 {
 	// eMIXTABLEID (NFSMixerDefines.hpp)
 	public const int SHAPE_DWN_EQPWR = 0;
@@ -220,7 +220,7 @@ public static class NFSMixShape
 		return (nShapeOutput >> 15) + (ntemp3 >> 15);
 	}
 
-	// g_dBToQ15XForm[602] (NFSMixShape.cpp)
+	// g_dBToQ15XForm[602] (MWNFSMixShape.cpp)
 	public static readonly int[] g_dBToQ15XForm = new int[]
 	{
 		0x4000, 0x4014, 0x4026, 0x4039, 0x404C, 0x405F, 0x4072, 0x4085, 0x4098, 0x40AB, 0x40BE, 0x40D1, 0x40E5, 0x40F8, 0x410B, 0x411E,
@@ -263,7 +263,7 @@ public static class NFSMixShape
 		0x7E88, 0x7EAE, 0x7ED3, 0x7EF8, 0x7F1E, 0x7F43, 0x7F69, 0x7F8F, 0x7FB4, 0x7FDA,
 	};
 
-	// g_Q15todBXForm[512] (NFSMixShape.cpp)
+	// g_Q15todBXForm[512] (MWNFSMixShape.cpp)
 	public static readonly int[] g_Q15todBXForm = new int[]
 	{
 		0, 1, 3, 5, 6, 8, 0xA, 0xB, 0xD, 0xF, 0x10, 0x12, 0x14, 0x15, 0x17, 0x19,
@@ -300,7 +300,7 @@ public static class NFSMixShape
 		0x24C, 0x24D, 0x24E, 0x24E, 0x24F, 0x250, 0x251, 0x252, 0x253, 0x254, 0x254, 0x255, 0x256, 0x257, 0x258, 0x259,
 	};
 
-	// g_nArrayCosTable[513] (NFSMixShape.cpp)
+	// g_nArrayCosTable[513] (MWNFSMixShape.cpp)
 	public static readonly int[] g_nArrayCosTable = new int[]
 	{
 		0x7FFF, 0x7FFE, 0x7FFE, 0x7FFD, 0x7FFC, 0x7FFB, 0x7FF9, 0x7FF7, 0x7FF5, 0x7FF2, 0x7FEF, 0x7FEC, 0x7FE8, 0x7FE4, 0x7FE0, 0x7FDC,
@@ -338,13 +338,13 @@ public static class NFSMixShape
 		0,
 	};
 
-	// g_fPitchSemitoneTable[12] (NFSMixShape.cpp)
+	// g_fPitchSemitoneTable[12] (MWNFSMixShape.cpp)
 	public static readonly float[] g_fPitchSemitoneTable = new float[]
 	{
 		1.0f, 1.0594631f, 1.122462f, 1.1892071f, 1.2599211f, 1.3348398f, 1.4142135f, 1.4983071f, 1.587401f, 1.6817929f, 1.7817974f, 1.8877486f,
 	};
 
-	// g_fPitchCentTable[100] (NFSMixShape.cpp)
+	// g_fPitchCentTable[100] (MWNFSMixShape.cpp)
 	public static readonly float[] g_fPitchCentTable = new float[]
 	{
 		1.0f, 1.0005778f, 1.0011559f, 1.0017344f, 1.0023131f, 1.0028923f, 1.0034717f, 1.0040516f, 1.0046316f, 1.0052122f, 1.005793f, 1.0063741f, 1.0069555f, 1.0075374f, 1.0081195f, 1.0087019f,

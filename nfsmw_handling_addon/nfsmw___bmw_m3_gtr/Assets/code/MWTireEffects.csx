@@ -11,35 +11,33 @@ using System.Collections.Generic;
 public sealed class MWTireEffects : Component
 {
 	[Property] public MWVehicle Vehicle { get; set; }
-	[Property] public string FxFile { get; set; } = "data/fx/tirefx_bmwm3gtre46.json";
-	[Property] public ScriptResource FxData { get; set; }
 
 	/// <summary>Superficie del juego para todas las ruedas (por ahora no hay mapeo de materiales de s&box).</summary>
-	[Property] public string Surface { get; set; } = "asphalt";
-	[Property] public bool Raining { get; set; }
+	public string Surface { get; set; } = "asphalt";
+	public bool Raining { get; set; }
 
 	/// <summary>Tramos de marcas (de hasta 8 segmentos) antes de borrar el más viejo. World.cpp: InitSkids(128) (512 en drift).</summary>
-	[Property] public int MaxSkidSets { get; set; } = 128;
+	public int MaxSkidSets { get; set; } = 128;
 
 	/// <summary>
 	/// Multiplica el alfa de las marcas. La textura trae el alfa x2 (convención 0x80 = 1.0 del motor de MW: el ePoly
 	/// lleva color 0x80808080). Si en el juego de PC las marcas se ven más claras, probar 0.5 (= sin el x2).
 	/// </summary>
-	[Property, Range( 0, 1 )] public float SkidOpacity { get; set; } = 1f;
+	public float SkidOpacity { get; set; } = 1f;
 
-	[Property] public bool Smoke { get; set; } = true;
-	[Property] public bool SkidMarks { get; set; } = true;
+	public bool Smoke { get; set; } = true;
+	public bool SkidMarks { get; set; } = true;
 
 	// CarRenderConn.cpp
 	const float MinimumSkidWidthScale = 0.3f;
 	const float MinimumSkidIntensityScale = 0.3f;
 
-	TireFxData _data;
+	MWTireFxData _data;
 	Dictionary<string, MWParticleRenderer> _renderers = new Dictionary<string, MWParticleRenderer>();
-	TireFxWheel[] _wheels = new TireFxWheel[4];
-	List<SkidSet> _skidSets = new List<SkidSet>(); // SkidSetList (índice 0 = cabeza); LinkedList no existe en .csx
-	List<SkidSet> _visibleTmp = new List<SkidSet>();
-	List<SkidSet> _hiddenTmp = new List<SkidSet>();
+	MWTireFxWheel[] _wheels = new MWTireFxWheel[4];
+	List<MWSkidSet> _skidSets = new List<MWSkidSet>(); // SkidSetList (índice 0 = cabeza); LinkedList no existe en .csx
+	List<MWSkidSet> _visibleTmp = new List<MWSkidSet>();
+	List<MWSkidSet> _hiddenTmp = new List<MWSkidSet>();
 	Material _skidMaterial;
 
 
@@ -47,10 +45,12 @@ public sealed class MWTireEffects : Component
 	protected override void OnStart()
 	{
 		if ( Vehicle == null ) Vehicle = Components.Get<MWVehicle>();
-		_data = TireFxData.Load( FxData, FxFile );
+		string fx = MWCarDefinition.SlotOf( this, "TireFx" );
+		if ( fx == null ) { Enabled = false; return; }
+		_data = MWTireFxData.Load( fx );
 		// shaders/line.shader con SKID_ROAD: textura x color de vértice, sin luz, mezcla alfa (TEXBLEND_BLEND)
 		_skidMaterial = Material.Load( "mw_addon/skid_road.vmat" );
-		for ( int i = 0; i < 4; i++ ) _wheels[i] = new TireFxWheel();
+		for ( int i = 0; i < 4; i++ ) _wheels[i] = new MWTireFxWheel();
 		SetSurface( Surface );
 	}
 
@@ -66,12 +66,12 @@ public sealed class MWTireEffects : Component
 	public void SetSurface( string surface )
 	{
 		Surface = surface;
-		SurfaceFx s = null;
+		MWSurfaceFx s = null;
 		if ( _data.Surfaces.ContainsKey( surface ) ) s = _data.Surfaces[surface];
 		else if ( _data.Surfaces.ContainsKey( "default" ) ) s = _data.Surfaces["default"];
 		if ( s == null ) return;
 
-		int idx( List<TireEffectRecord> l ) => Raining && l.Count > 1 ? 1 : 0;
+		int idx( List<MWTireEffectRecord> l ) => Raining && l.Count > 1 ? 1 : 0;
 		foreach ( var w in _wheels )
 		{
 			w.Slip = MakeEffect( s.Slip.Count > 0 ? s.Slip[idx( s.Slip )] : null );
@@ -80,9 +80,9 @@ public sealed class MWTireEffects : Component
 		}
 	}
 
-	TireFxEffect MakeEffect( TireEffectRecord rec )
+	MWTireFxEffect MakeEffect( MWTireEffectRecord rec )
 	{
-		var e = new TireFxEffect();
+		var e = new MWTireFxEffect();
 		if ( rec is null || rec.Group is null || !_data.Groups.ContainsKey( rec.Group ) ) return e;
 		var g = _data.Groups[rec.Group];
 		e.Group = rec.Group;
@@ -141,7 +141,7 @@ public sealed class MWTireEffects : Component
 		var carVel = Vehicle.Components.Get<Rigidbody>()?.Velocity ?? Vector3.Zero;
 		var carVelMps = carVel * MWSpace.InchesToMeters;
 		float carSpeed = carVelMps.Length;
-		var car = _data.Car ?? new CarFx();
+		var car = _data.Car ?? new MWCarFx();
 
 		for ( int i = 0; i < 4; i++ )
 		{
@@ -181,7 +181,7 @@ public sealed class MWTireEffects : Component
 		if ( _data is null || Vehicle?.Suspension is null ) return;
 		var susp = Vehicle.Suspension;
 		var carRot = Vehicle.WorldRotation;
-		var car = _data.Car ?? new CarFx();
+		var car = _data.Car ?? new MWCarFx();
 
 		for ( int i = 0; i < 4; i++ )
 		{
@@ -213,11 +213,11 @@ public sealed class MWTireEffects : Component
 		}
 	}
 
-	/// <summary>TireState::TireFxEffect::Update.</summary>
-	static void UpdateEffect( TireFxEffect e, float value, float dt, Vector3 ground, Rotation orient, Vector3 carVel )
+	/// <summary>TireState::MWTireFxEffect::Update.</summary>
+	static void UpdateEffect( MWTireFxEffect e, float value, float dt, Vector3 ground, Rotation orient, Vector3 carVel )
 	{
 		if ( e is null || e.Emitters.Count == 0 ) return;
-		float intensity = U.Ramp( value, e.Min, e.Max );
+		float intensity = MWU.Ramp( value, e.Min, e.Max );
 		if ( intensity <= 0f )
 		{
 			foreach ( var em in e.Emitters ) em.Accumulation = 0f;
@@ -232,7 +232,7 @@ public sealed class MWTireEffects : Component
 	/// y izquierda, z arriba, metros) son los de s&box salvo la unidad, así que se calcula en metros con ejes de s&box.
 	/// <paramref name="tirePos"/> = mTirePos (centro de la rueda, pulgadas), <paramref name="deltaPosIn"/> = mTirePos − mPrevTirePos.
 	/// </summary>
-	void DoSkids( TireFxWheel w, int i, float intensity, Vector3 deltaPosIn, Vector3 tirePos, Rotation carRot, float skidWidth )
+	void DoSkids( MWTireFxWheel w, int i, float intensity, Vector3 deltaPosIn, Vector3 tirePos, Rotation carRot, float skidWidth )
 	{
 		// mWPos.OnValidFace(): el triángulo bajo la rueda (WWorldPos::Update) = traza hacia abajo desde la rueda
 		var face = Scene.Trace.Ray( tirePos + Vector3.Up * (0.5f * MWSpace.MetersToInches), tirePos - Vector3.Up * (2f * MWSpace.MetersToInches) )
@@ -301,7 +301,7 @@ public sealed class MWTireEffects : Component
 	/// lleno, se borra la cola. RenderSkids pasa a la cabeza cada tramo que dibuja, así que la cola es el tramo que
 	/// hace más tiempo que no se ve (ver <see cref="TouchVisibleSkids"/>).
 	/// </summary>
-	public SkidSet CreateNewSkidSet( SkidMaker maker, Vector3 pos, Vector3 delta, float intensity )
+	public MWSkidSet CreateNewSkidSet( MWSkidMaker maker, Vector3 pos, Vector3 delta, float intensity )
 	{
 		while ( _skidSets.Count >= MaxSkidSets && _skidSets.Count > 0 )
 		{
@@ -309,7 +309,7 @@ public sealed class MWTireEffects : Component
 			_skidSets.RemoveAt( _skidSets.Count - 1 );
 			old.Delete();
 		}
-		var set = new SkidSet( _skidMaterial, SkidOpacity, maker, pos, delta, intensity );
+		var set = new MWSkidSet( _skidMaterial, SkidOpacity, maker, pos, delta, intensity );
 		_skidSets.Insert( 0, set );
 		return set;
 	}
@@ -345,10 +345,10 @@ public sealed class MWTireEffects : Component
 	}
 }
 
-/// <summary>World/Skids.cpp: SkidMaker (PC @ 0072f120). Une los puntos de una rueda en tramos (SkidSet).</summary>
-public sealed class SkidMaker
+/// <summary>World/Skids.cpp: MWSkidMaker (PC @ 0072f120). Une los puntos de una rueda en tramos (MWSkidSet).</summary>
+public sealed class MWSkidMaker
 {
-	public SkidSet Set;
+	public MWSkidSet Set;
 
 	/// <summary>pCar es nullptr desde TireState::DoSkids, así que no se mira la distancia al auto.</summary>
 	public void MakeSkid( MWTireEffects owner, Vector3 pos, Vector3 delta, float intensity )
@@ -373,34 +373,34 @@ public sealed class SkidMaker
 }
 
 /// <summary>
-/// World/Skids.cpp: SkidSet (PC: AddSegment @ 0072b780, Render @ 00722140). Hasta 8 SkidSegment; cada uno guarda el
+/// World/Skids.cpp: MWSkidSet (PC: AddSegment @ 0072b780, Render @ 00722140). Hasta 8 MWSkidSegment; cada uno guarda el
 /// centro (metros, ejes de s&box = mundo de bWare), el medio ancho cuantizado a 1/64 m en int8 y la intensidad en byte.
 /// Render dibuja un ePoly por par de segmentos (ver Rebuild).
 /// En .csx no hay SceneWorld / SceneLineObject: cada tramo es un GameObject con una malla (Model.Builder) y el
 /// material mw_addon/skid_road.vmat (shaders/line.shader, que hace lo mismo que el ePoly: textura x color de vértice,
 /// sin luz, mezcla alfa).
 /// </summary>
-public sealed class SkidSet
+public sealed class MWSkidSet
 {
 	const int MaxSkidSegmentsPerSkidSet = 8;
 	const float SkidWayTooCurvyFactor = 0.2f;
 	const float SkidTooCurvyFactor = 0.002f;
-	const float SkidExtraHeight = 0.05f; // SkidSet::Render: extra_height
+	const float SkidExtraHeight = 0.05f; // MWSkidSet::Render: extra_height
 
 	GameObject _go;
 	ModelRenderer _mr;
 	Material _material;
 	float _opacity = 1f; // MWTireEffects.SkidOpacity
-	SkidSegment[] _segments = new SkidSegment[8];
+	MWSkidSegment[] _segments = new MWSkidSegment[8];
 	int _numSkidSegments;
 	Vector3 _lastNormal;
 	float _lastSegmentLength;
-	SkidMaker _skidMaker;
+	MWSkidMaker _skidMaker;
 	BBox _bbox; // pulgadas (para la visibilidad)
 
-	public SkidSegment LastSegment => _segments[_numSkidSegments - 1];
+	public MWSkidSegment LastSegment => _segments[_numSkidSegments - 1];
 
-	public SkidSet( Material material, float opacity, SkidMaker maker, Vector3 pos, Vector3 delta, float intensity )
+	public MWSkidSet( Material material, float opacity, MWSkidMaker maker, Vector3 pos, Vector3 delta, float intensity )
 	{
 		_skidMaker = maker;
 		_material = material;
@@ -418,7 +418,7 @@ public sealed class SkidSet
 		AddSegment( pos, delta, intensity );
 	}
 
-	/// <summary>SkidSet::AddSegment. Devuelve 1 si el tramo está lleno.</summary>
+	/// <summary>MWSkidSet::AddSegment. Devuelve 1 si el tramo está lleno.</summary>
 	public int AddSegment( Vector3 position, Vector3 deltaPosition, float intensity )
 	{
 		var newSegmentNormal = Vector3.Zero;
@@ -447,7 +447,7 @@ public sealed class SkidSet
 
 		if ( !expandLastSkidSegment && _numSkidSegments == MaxSkidSegmentsPerSkidSet ) return 1;
 
-		SkidSegment seg;
+		MWSkidSegment seg;
 		if ( expandLastSkidSegment )
 		{
 			seg = _segments[_numSkidSegments - 1];
@@ -455,7 +455,7 @@ public sealed class SkidSet
 		}
 		else
 		{
-			seg = new SkidSegment();
+			seg = new MWSkidSegment();
 			_segments[_numSkidSegments] = seg;
 			_numSkidSegments++;
 			if ( _numSkidSegments > 1 ) _lastNormal = newSegmentNormal;
@@ -480,7 +480,7 @@ public sealed class SkidSet
 		return new Vector3( 1f, 0f, 0f );
 	}
 
-	/// <summary>SkidSet::FinishedAddingSkids: la rueda deja de alimentar este tramo.</summary>
+	/// <summary>MWSkidSet::FinishedAddingSkids: la rueda deja de alimentar este tramo.</summary>
 	public void FinishedAddingSkids()
 	{
 		if ( _skidMaker is null ) return;
@@ -498,7 +498,7 @@ public sealed class SkidSet
 	}
 
 	/// <summary>
-	/// SkidSet::Render: por cada par de segmentos un ePoly con
+	/// MWSkidSet::Render: por cada par de segmentos un ePoly con
 	///   Vertices[0] = izq(n), [1] = izq(n+1), [2] = der(n+1), [3] = der(n) (GetEndPoints: izq = pos + delta),
 	///   z + 0.05 m, UV (0,0) (1,0) (1,1) (0,1) (ePoly::ePoly: u a lo largo, v a lo ancho; la textura se repite una
 	///   vez por segmento), color 0x808080 y alfa = intensidad del segmento.
@@ -554,17 +554,17 @@ public sealed class SkidSet
 
 	public void Delete()
 	{
-		// ~SkidSet: si una rueda lo sigue alimentando, MakeNoSkid
+		// ~MWSkidSet: si una rueda lo sigue alimentando, MakeNoSkid
 		FinishedAddingSkids();
 		if ( _go.IsValid() ) _go.Destroy();
 	}
 }
 
 /// <summary>
-/// World/Skids.hpp: SkidSegment (0x10 bytes). Position en float; DeltaPosition = (int8)(int)( delta * 64 )
+/// World/Skids.hpp: MWSkidSegment (0x10 bytes). Position en float; DeltaPosition = (int8)(int)( delta * 64 )
 /// (SetPoints), se lee como delta / 64 (GetPoints / GetEndPoints); Intensity en byte.
 /// </summary>
-public sealed class SkidSegment
+public sealed class MWSkidSegment
 {
 	public Vector3 Position;
 	public int Dx, Dy, Dz;
@@ -588,17 +588,17 @@ public sealed class SkidSegment
 	public Vector3 GetDelta() => new Vector3( Dx * (1f / 64f), Dy * (1f / 64f), Dz * (1f / 64f) );
 }
 
-public sealed class TireFxEffect
+public sealed class MWTireFxEffect
 {
 	public string Group;
 	public float Min, Max;
 	public List<MWEmitterInstance> Emitters = new List<MWEmitterInstance>();
 }
 
-public sealed class TireFxWheel
+public sealed class MWTireFxWheel
 {
-	public TireFxEffect Slip, Slide, Drive;
-	public SkidMaker Skids = new SkidMaker();
+	public MWTireFxEffect Slip, Slide, Drive;
+	public MWSkidMaker Skids = new MWSkidMaker();
 	public Vector3 PrevPos;
 	public bool HasPrev;
 }

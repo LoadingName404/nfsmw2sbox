@@ -32,11 +32,7 @@ public sealed class MWCollisionSound : Component
 	[Property] public MWCollisionFx Fx { get; set; }
 	[Property] public MWCarSound CarSound { get; set; }
 	[Property] public MWSandboxCar SandboxCar { get; set; }
-	[Property] public string SoundFile { get; set; } = "mw_addon/sound/collision_sound.json";
-	[Property] public ScriptResource SoundData { get; set; }
-	[Property] public string ScrapeModuleFile { get; set; } = "mw_addon/sound/aems_fx_scrape.json";
-	[Property] public ScriptResource ScrapeModuleData { get; set; }
-	[Property, Range( 0, 2 )] public float Volume { get; set; } = 1f;
+	public float Volume { get; set; } = 1f;
 
 	// SD_* (SoundCollision.hpp)
 	const int SD_IS_PRIMARY = 1, SD_SMOKABLE_INVOLVED = 2, SD_WALL_INVOLVED = 4, SD_TWO_CAR_COLLISION = 8, SD_IS_CAR_INVOLVED = 0x10,
@@ -51,16 +47,16 @@ public sealed class MWCollisionSound : Component
 	const float MaxEventDistance = 100f;    // CollisionEvent::Play/PlayScrape: DistanceToView > 100 m
 	const float StitchModuleLatency = 0.04f; // AEMS_StichCollision: 2 pasos de 20 ms antes del delaytrig (aems_sim.py)
 
-	CollisionSoundData _data;
-	AemsModuleData _scrapeModule;
-	List<SndCollisionSlot> _slots = new List<SndCollisionSlot>();
+	MWCollisionSoundData _data;
+	MWAemsModuleData _scrapeModule;
+	List<MWSndCollisionSlot> _slots = new List<MWSndCollisionSlot>();
 	Random _rnd = new Random();
 	int _impactCounter; // static int counter de InitAsImpact
 	bool _ready;
 
 	// roce (WorldEffectConn del Sim::Effect mScrape)
 	string _scrapeName;
-	SndCollisionEvent _scrapeEvent;
+	MWSndCollisionEvent _scrapeEvent;
 	bool _scrapeSilent;
 
 	/// <summary>Golpes que llegaron a sonar (depuración).</summary>
@@ -81,10 +77,10 @@ public sealed class MWCollisionSound : Component
 		if ( Fx == null ) Fx = Components.Get<MWCollisionFx>();
 		if ( CarSound == null ) CarSound = Components.Get<MWCarSound>();
 		if ( SandboxCar == null ) SandboxCar = Components.Get<MWSandboxCar>();
-		_data = Json.Deserialize<CollisionSoundData>( MWData.Text( SoundData, SoundFile ) );
-		_scrapeModule = Json.Deserialize<AemsModuleData>( MWData.Text( ScrapeModuleData, ScrapeModuleFile ) );
+		_data = Json.Deserialize<MWCollisionSoundData>( MWData.Common( "collision_sound" ) );
+		_scrapeModule = Json.Deserialize<MWAemsModuleData>( MWData.Common( "aems_fx_scrape" ) );
 		if ( _data == null || Fx == null || CarSound == null ) { Log.Warning( "MWCollisionSound: faltan datos o componentes" ); return; }
-		for ( int i = 0; i < MWMixer.CollisionInstances; i++ ) _slots.Add( new SndCollisionSlot { Inst = i } );
+		for ( int i = 0; i < MWMixer.CollisionInstances; i++ ) _slots.Add( new MWSndCollisionSlot { Inst = i } );
 		Fx.HitListeners.Add( OnHit );
 		if ( !CarSound.CollisionSounds.Contains( this ) ) CarSound.CollisionSounds.Add( this );
 		_ready = true;
@@ -116,7 +112,7 @@ public sealed class MWCollisionSound : Component
 	// ------------------------------------------------------------------ eventos (WorldConn / SoundCollision)
 
 	/// <summary>World_OneShotEffect, parte de audio (todos los clientes, por la RPC de MWCollisionFx).</summary>
-	void OnHit( CollisionFxHit h )
+	void OnHit( MWCollisionFxHit h )
 	{
 		if ( !_ready || Fx.Data == null || !Fx.Data.Effects.ContainsKey( h.Effect ) ) return;
 		if ( !CarSound.IsRunning ) return; // multijugador 05: sin conductor el sonido está apagado
@@ -140,9 +136,9 @@ public sealed class MWCollisionSound : Component
 		Attach( slot, ev );
 	}
 
-	SndCollisionEvent NewEvent( int description, float magnitude, Vector3 posInches )
+	MWSndCollisionEvent NewEvent( int description, float magnitude, Vector3 posInches )
 	{
-		var ev = new SndCollisionEvent();
+		var ev = new MWSndCollisionEvent();
 		ev.Description = description;
 		if ( IsLocalDriver ) ev.Description |= SD_IS_PRIMARY; // IsPrimaryTarget: el auto que sigue la cámara
 		ev.Intensity = (int)(Math.Clamp( magnitude, 0f, 1f ) * 127f);
@@ -153,7 +149,7 @@ public sealed class MWCollisionSound : Component
 	}
 
 	/// <summary>CollisionEvent::InitAsImpact.</summary>
-	void InitAsImpact( SndCollisionEvent ev, AudioImpactData imp, float magnitude, string name )
+	void InitAsImpact( MWSndCollisionEvent ev, MWAudioImpactData imp, float magnitude, string name )
 	{
 		int numLevels = 0;
 		for ( int i = 0; i < 4 && i < imp.Levels.Count && imp.Levels[i].Count != 0; i++ ) numLevels++;
@@ -205,7 +201,7 @@ public sealed class MWCollisionSound : Component
 	}
 
 	/// <summary>CollisionEvent::PlayScrape + InitAsScrape.</summary>
-	SndCollisionEvent PlayScrape( CollisionEffect e, float magnitude, Vector3 pos, Vector3 normal, float distance )
+	MWSndCollisionEvent PlayScrape( MWCollisionEffect e, float magnitude, Vector3 pos, Vector3 normal, float distance )
 	{
 		if ( distance > MaxEventDistance ) return null;
 		var aref = ChooseAudioAttributes( e, normal );
@@ -230,7 +226,7 @@ public sealed class MWCollisionSound : Component
 	}
 
 	/// <summary>ChooseAudioAttributes: normal contra adelante y arriba del auto.</summary>
-	CollisionAudioRef ChooseAudioAttributes( CollisionEffect e, Vector3 normal )
+	MWCollisionAudioRef ChooseAudioAttributes( MWCollisionEffect e, Vector3 normal )
 	{
 		if ( e.Audio == null ) return null;
 		var rot = WorldRotation;
@@ -248,11 +244,11 @@ public sealed class MWCollisionSound : Component
 	// ------------------------------------------------------------------ estados (STATEMGR_Collision / CSTATE_Collision)
 
 	/// <summary>CSTATEMGR_Collision::GetFreeState (sin la poda de "smokables" repetidos).</summary>
-	SndCollisionSlot GetFreeState( SndCollisionEvent ev )
+	MWSndCollisionSlot GetFreeState( MWSndCollisionEvent ev )
 	{
 		foreach ( var s in _slots ) if ( !s.Attached ) return s;
 		int cur = GetCollisionPriority( ev );
-		SndCollisionSlot smallest = null;
+		MWSndCollisionSlot smallest = null;
 		int smallestPri = 11;
 		foreach ( var s in _slots )
 		{
@@ -267,7 +263,7 @@ public sealed class MWCollisionSound : Component
 		return null;
 	}
 
-	static int GetCollisionPriority( SndCollisionEvent c )
+	static int GetCollisionPriority( MWSndCollisionEvent c )
 	{
 		if ( c.IsDescribed( SD_IS_EVENT ) ) return 10;
 		if ( c.IsDescribed( SD_IS_PRIMARY ) )
@@ -287,7 +283,7 @@ public sealed class MWCollisionSound : Component
 	}
 
 	/// <summary>CSTATE_Base::Attach → SFXObj_Collision::InitSFX.</summary>
-	void Attach( SndCollisionSlot s, SndCollisionEvent ev )
+	void Attach( MWSndCollisionSlot s, MWSndCollisionEvent ev )
 	{
 		s.Event = ev;
 		s.Attached = true;
@@ -322,7 +318,7 @@ public sealed class MWCollisionSound : Component
 		if ( ev.IsDescribed( SD_IS_SCRAPE ) )
 		{
 			s.ScrapeFade = 1f;
-			s.Scrape = new AemsRuntime( _scrapeModule, _data.ScrapeBank );
+			s.Scrape = new MWAemsRuntime( _scrapeModule, _data.ScrapeBank );
 			// Csis::FX_Scrape(volume 0, pitch 0, azimuth 0, terrain 0, impulse 0, LoPass 25000, HiPass 0, Dry 0x7FFF, Wet 0)
 			int[] init = new int[] { 0, 0, 0, 0, 0, 25000, 0, 0x7FFF, 0 };
 			for ( int i = 0; i < init.Length; i++ ) s.Scrape.SetClass( i, init[i] );
@@ -330,8 +326,8 @@ public sealed class MWCollisionSound : Component
 		else
 		{
 			// cStichWrapper::Play(0, 0, 0): cada muestra queda en cola hasta el próximo cSTICH_PlayBack::Update
-			s.Samples = new List<StitchVoice>();
-			foreach ( var r in ev.Stitch.Samples ) s.Samples.Add( new StitchVoice { Data = r, State = StitchVoice.QUEUED } );
+			s.Samples = new List<MWStitchVoice>();
+			foreach ( var r in ev.Stitch.Samples ) s.Samples.Add( new MWStitchVoice { Data = r, State = MWStitchVoice.QUEUED } );
 			s.StitchPlaying = true;
 			s.ParamVol = 0;
 			s.ParamPitch = 0;
@@ -339,7 +335,7 @@ public sealed class MWCollisionSound : Component
 	}
 
 	/// <summary>CSTATE_Collision::Detach → SFXObj_Collision::Destroy (corta las voces).</summary>
-	void Detach( SndCollisionSlot s )
+	void Detach( MWSndCollisionSlot s )
 	{
 		if ( s.Samples != null ) foreach ( var v in s.Samples ) v.Voice.Stop();
 		s.Samples = null;
@@ -356,12 +352,12 @@ public sealed class MWCollisionSound : Component
 	MWMixer Mixer => CarSound.Mixer != null && CarSound.Mixer.IsReady ? CarSound.Mixer : null;
 
 	/// <summary>SndBase::GetDMixOutput de la instancia (sin mezclador: VOL 0x7FFF, PITCH 0x1000).</summary>
-	int Out( SndCollisionSlot s, int idx, int type )
+	int Out( MWSndCollisionSlot s, int idx, int type )
 	{
 		var m = Mixer;
 		if ( m != null ) return m.GetCollisionOutput( s.Inst, idx, type );
-		if ( type == NFSMixMap.DMX_PITCH ) return 0x1000;
-		if ( type == NFSMixMap.DMX_AZIM ) return 0;
+		if ( type == MWNFSMixMap.DMX_PITCH ) return 0x1000;
+		if ( type == MWNFSMixMap.DMX_AZIM ) return 0;
 		return 0x7FFF;
 	}
 
@@ -377,14 +373,14 @@ public sealed class MWCollisionSound : Component
 			if ( !s.Attached || s.Samples == null ) continue;
 			foreach ( var v in s.Samples )
 			{
-				if ( v.State != StitchVoice.QUEUED ) continue;
+				if ( v.State != MWStitchVoice.QUEUED ) continue;
 				var d = v.Data;
 				v.LocalVol = d.RndVol != 0 ? d.Volume - _rnd.Next( Math.Abs( d.RndVol ) ) : d.Volume;
 				v.LocalPitch = d.RndPitch != 0 ? d.Pitch - _rnd.Next( Math.Abs( d.RndPitch ) ) : d.Pitch;
 				float pitchScale = (4096 - s.ParamPitch) * (1f / 4096f);
 				v.Pitch = (int)(v.LocalPitch * pitchScale);
 				v.Delay = d.Offset * 0.001f + StitchModuleLatency;
-				v.State = StitchVoice.DELAYING;
+				v.State = MWStitchVoice.DELAYING;
 			}
 		}
 
@@ -434,8 +430,8 @@ public sealed class MWCollisionSound : Component
 			if ( !s.Attached ) continue;
 			var ev = s.Event;
 			s.FirstUpdate = false;
-			int vol = Out( s, s.VolSlot, NFSMixMap.DMX_VOL ) * ev.Volume >> 15;
-			int pitch = Out( s, s.PitchSlot, NFSMixMap.DMX_PITCH );
+			int vol = Out( s, s.VolSlot, MWNFSMixMap.DMX_VOL ) * ev.Volume >> 15;
+			int pitch = Out( s, s.PitchSlot, MWNFSMixMap.DMX_PITCH );
 
 			if ( s.Samples != null )
 			{
@@ -447,20 +443,20 @@ public sealed class MWCollisionSound : Component
 				bool any = false;
 				foreach ( var v in s.Samples )
 				{
-					if ( v.State == StitchVoice.OFF ) continue;
+					if ( v.State == MWStitchVoice.OFF ) continue;
 					int tempVol = v.LocalVol * vol >> 15;
-					if ( v.State == StitchVoice.DELAYING )
+					if ( v.State == MWStitchVoice.DELAYING )
 					{
 						v.Delay -= t;
 						if ( v.Delay <= 0f )
 						{
-							v.State = StitchVoice.PLAYING;
-							v.Voice.Play( v.Data.File, SndMath.Vol( tempVol ), v.Pitch / 4096f );
+							v.State = MWStitchVoice.PLAYING;
+							v.Voice.Play( v.Data.File, MWSndMath.Vol( tempVol ), v.Pitch / 4096f );
 						}
 					}
-					else if ( v.State == StitchVoice.PLAYING && !v.Voice.IsPlaying ) v.State = StitchVoice.OFF;
-					v.Voice.Volume = SndMath.Vol( tempVol );
-					if ( v.State != StitchVoice.OFF ) any = true;
+					else if ( v.State == MWStitchVoice.PLAYING && !v.Voice.IsPlaying ) v.State = MWStitchVoice.OFF;
+					v.Voice.Volume = MWSndMath.Vol( tempVol );
+					if ( v.State != MWStitchVoice.OFF ) any = true;
 				}
 				s.StitchPlaying = any;
 			}
@@ -472,18 +468,18 @@ public sealed class MWCollisionSound : Component
 					s.ScrapeFade -= t / SCRAPE_FADE_OUT_MS;
 					if ( s.ScrapeFade < 0f ) { Detach( s ); continue; }
 				}
-				int svol = Out( s, eVOL_COLLISION_SCRAPE, NFSMixMap.DMX_VOL );
-				int spitch = Out( s, ePCH_COLLISION_SCRAPE_PITCH, NFSMixMap.DMX_PITCH );
+				int svol = Out( s, eVOL_COLLISION_SCRAPE, MWNFSMixMap.DMX_VOL );
+				int spitch = Out( s, ePCH_COLLISION_SCRAPE_PITCH, MWNFSMixMap.DMX_PITCH );
 				LastScrapeVol = svol;
 				LastScrapePitch = spitch;
 				// FX_ScrapeStruct: volume, pitch, azimuth, terrain_type, impulse_magnitude, LoPass, HiPass, Dry, Wet
 				s.Scrape.SetClass( 0, Math.Clamp( svol, 0, 0x7FFF ) );
 				s.Scrape.SetClass( 1, spitch );
-				s.Scrape.SetClass( 2, Out( s, eAZI_COLLISION_SCRAPE_AZI, NFSMixMap.DMX_AZIM ) );
+				s.Scrape.SetClass( 2, Out( s, eAZI_COLLISION_SCRAPE_AZI, MWNFSMixMap.DMX_AZIM ) );
 				s.Scrape.SetClass( 4, ev.Intensity );
 				s.Scrape.SetClass( 5, 25000 );
 				s.Scrape.SetClass( 7, 0x7FFF );
-				s.Scrape.SetClass( 8, Out( s, eVRB_COLLISION_RVRB_SCRP, NFSMixMap.DMX_VOL ) );
+				s.Scrape.SetClass( 8, Out( s, eVRB_COLLISION_RVRB_SCRP, MWNFSMixMap.DMX_VOL ) );
 				s.Scrape.Update( t );
 			}
 		}
@@ -519,12 +515,12 @@ public sealed class MWCollisionSound : Component
 }
 
 /// <summary>Sound::CollisionEvent (lo que usa el sonido).</summary>
-public sealed class SndCollisionEvent
+public sealed class MWSndCollisionEvent
 {
 	public int Description;
 	public int Intensity;
 	public int Volume = 0x7FFF; // mVolume
-	public StitchData Stitch;
+	public MWStitchData Stitch;
 	public bool Active;
 	public Vector3 InitialPos; // s&box, pulgadas
 	public Vector3 CurrentPos;
@@ -533,32 +529,32 @@ public sealed class SndCollisionEvent
 }
 
 /// <summary>Un CSTATE_Collision con su SFXObj_Collision.</summary>
-public sealed class SndCollisionSlot
+public sealed class MWSndCollisionSlot
 {
 	public int Inst;
 	public bool Attached;
-	public SndCollisionEvent Event;
+	public MWSndCollisionEvent Event;
 	public bool FirstUpdate;
 	public int VolSlot;
 	public int AzimSlot;
 	public int PitchSlot;
 	public int ReverbSlot;
 	// cStichWrapper
-	public List<StitchVoice> Samples;
+	public List<MWStitchVoice> Samples;
 	public bool StitchPlaying;
 	public int ParamVol;   // SndParams.Vol
 	public int ParamPitch; // SndParams.Pitch
 	// Csis::FX_Scrape
-	public AemsRuntime Scrape;
+	public MWAemsRuntime Scrape;
 	public float ScrapeFade;
 }
 
 /// <summary>cSampleWarpper + la voz del módulo AEMS_StichCollision.</summary>
-public sealed class StitchVoice
+public sealed class MWStitchVoice
 {
 	public const int OFF = 0, QUEUED = 1, DELAYING = 2, PLAYING = 3;
-	public StitchSampleData Data;
-	public SndVoice Voice = new SndVoice();
+	public MWStitchSampleData Data;
+	public MWSndVoice Voice = new MWSndVoice();
 	public int State;
 	public int LocalVol;
 	public int LocalPitch;
@@ -567,38 +563,38 @@ public sealed class StitchVoice
 }
 
 /// <summary>collision_sound.json (tools/make_collision_sound.py).</summary>
-public sealed class CollisionSoundData
+public sealed class MWCollisionSoundData
 {
-	public Dictionary<string, AudioImpactData> Impacts { get; set; } = new Dictionary<string, AudioImpactData>();
-	public Dictionary<string, AudioScrapeData> Scrapes { get; set; } = new Dictionary<string, AudioScrapeData>();
-	public Dictionary<string, StitchData> Stitches { get; set; } = new Dictionary<string, StitchData>();
-	public List<SndSample> ScrapeBank { get; set; }
+	public Dictionary<string, MWAudioImpactData> Impacts { get; set; } = new Dictionary<string, MWAudioImpactData>();
+	public Dictionary<string, MWAudioScrapeData> Scrapes { get; set; } = new Dictionary<string, MWAudioScrapeData>();
+	public Dictionary<string, MWStitchData> Stitches { get; set; } = new Dictionary<string, MWStitchData>();
+	public List<MWSndSample> ScrapeBank { get; set; }
 }
 
-public sealed class AudioImpactData
+public sealed class MWAudioImpactData
 {
 	public int Description { get; set; }
 	public List<int> Volumes { get; set; }
 	public List<List<int>> Levels { get; set; }
 }
 
-public sealed class AudioScrapeData
+public sealed class MWAudioScrapeData
 {
 	public int Description { get; set; }
 	public string Csis { get; set; }
 }
 
 /// <summary>SND_Stich.</summary>
-public sealed class StitchData
+public sealed class MWStitchData
 {
 	public int Volume { get; set; }
 	public int RndPitch { get; set; }
 	public int RndVol { get; set; }
-	public List<StitchSampleData> Samples { get; set; }
+	public List<MWStitchSampleData> Samples { get; set; }
 }
 
 /// <summary>SND_SampleRef (Pitch 0x1000 = 1, Offset en ms) con la ruta del WAV.</summary>
-public sealed class StitchSampleData
+public sealed class MWStitchSampleData
 {
 	public int Sample { get; set; }
 	public int Volume { get; set; }

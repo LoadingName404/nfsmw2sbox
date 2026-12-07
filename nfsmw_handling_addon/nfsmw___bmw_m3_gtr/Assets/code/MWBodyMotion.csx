@@ -20,15 +20,13 @@ using System;
 public sealed class MWBodyMotion : Component
 {
 	[Property] public MWVehicle Vehicle { get; set; }
-	[Property] public string DataFile { get; set; } = "data/render/bodymotion_bmwm3gtre46.json";
-	[Property] public ScriptResource DataRes { get; set; }
 
 	/// <summary>
 	/// APROXIMACIÓN: el port todavía no tiene el nombre de la superficie de cada rueda (tarea 04), así que la vibración
 	/// de carretera usa esta `simsurface` para todas las ruedas en el suelo. En asfalto RenderNoise es 0 (sin vibración);
 	/// p. ej. "gravel", "dirt", "grass", "cobble" la tienen.
 	/// </summary>
-	[Property] public string SurfaceOverride { get; set; } = "asphalt";
+	public string SurfaceOverride { get; set; } = "asphalt";
 
 	// ---- constantes del código (CarRenderConn.cpp; las que se ven en el código de PC están confirmadas)
 	const float Tweak_MaxCarAnimTime = 10f;
@@ -48,7 +46,7 @@ public sealed class MWBodyMotion : Component
 
 
 
-	public BodyMotionData Data { get; private set; }
+	public MWBodyMotionData Data { get; private set; }
 
 	// ---- estado (nombres de CarRenderConn)
 	Vector2 _extraBodyAngle;       // mExtraBodyAngle (x = roll, y = pitch), rad
@@ -71,7 +69,7 @@ public sealed class MWBodyMotion : Component
 	Vector3 _lastVel;
 	float _lastSimTime = -1f;
 	Vector3 _accel;
-	int _lastGear = Gear.Neutral;
+	int _lastGear = MWGear.Neutral;
 
 	// índice de render (FL, FR, RR, RL) -> rueda física (FL, FR, RL, RR)
 	static readonly int[] PhysIndex = new int[] { 0, 1, 3, 2 };
@@ -99,13 +97,15 @@ public sealed class MWBodyMotion : Component
 	protected override void OnAwake()
 	{
 		if ( Vehicle == null ) Vehicle = Components.Get<MWVehicle>();
-		Data = Json.Deserialize<BodyMotionData>( MWData.Text( DataRes, DataFile ) );
-		if ( Data is null ) Log.Warning( $"MWBodyMotion: no se pudo leer {DataFile}" );
+		string json = MWCarDefinition.SlotOf( this, "BodyMotion" );
+		if ( json == null ) { Enabled = false; return; }
+		Data = Json.Deserialize<MWBodyMotionData>( json );
+		if ( Data is null ) Log.Warning( "MWBodyMotion: no se pudo leer la ranura BodyMotion" );
 	}
 
 	bool Ready => Data is not null && Vehicle?.Suspension is not null && Vehicle.Body is not null;
 
-	static float Ramp( float a, float min, float max ) => U.Ramp( a, min, max );
+	static float Ramp( float a, float min, float max ) => MWU.Ramp( a, min, max );
 	static float D2R( float d ) => d * 0.017453f; // PC: ×0.017453
 
 	/// <summary>
@@ -127,7 +127,7 @@ public sealed class MWBodyMotion : Component
 		// APROXIMACIÓN: el juego la mide por cuadro de render; aquí la física corre a 60 Hz fijos y el cuadro puede
 		// ser más rápido, así que se mide por paso de simulación (si no, sale 0 o un pico según el cuadro).
 		float simTime = Vehicle.Context != null ? Vehicle.Context.SimTime : 0f;
-		if ( _lastSimTime < 0f || simTime < _lastSimTime ) { _lastVel = body.LinearVel; _accel = V3.Zero; _lastSimTime = simTime; }
+		if ( _lastSimTime < 0f || simTime < _lastSimTime ) { _lastVel = body.LinearVel; _accel = MWV3.Zero; _lastSimTime = simTime; }
 		else if ( simTime > _lastSimTime )
 		{
 			_accel = (body.LinearVel - _lastVel) * (1f / (simTime - _lastSimTime));
@@ -162,7 +162,7 @@ public sealed class MWBodyMotion : Component
 		}
 
 		// CarRenderConn::OnEvent(E_UPSHIFT / E_DOWNSHIFT).
-		// APROXIMACIÓN: no se encontró quién manda el evento al render; se dispara al cambiar la marcha de EngineRacer.
+		// APROXIMACIÓN: no se encontró quién manda el evento al render; se dispara al cambiar la marcha de MWEngineRacer.
 		if ( engine.CurrentGear != _lastGear )
 		{
 			_shifting = engine.CurrentGear > _lastGear ? 1f : -1f;
@@ -229,7 +229,7 @@ public sealed class MWBodyMotion : Component
 		UpdateRenderMatrix( bodyPivot, wheelPos, wheelRadius );
 	}
 
-	void AddRoadNoise( float speed, int tires, RoadNoiseRecord noise )
+	void AddRoadNoise( float speed, int tires, MWRoadNoiseRecord noise )
 	{
 		if ( noise is null || !(noise.Frequency * noise.Amplitude * noise.MaxSpeed > 0f) ) return;
 
@@ -266,8 +266,8 @@ public sealed class MWBodyMotion : Component
 	{
 		_roadNoise = Vector3.Zero;
 
-		RoadNoiseRecord roughness = null;
-		RoadNoiseRecord tireNoise = null;
+		MWRoadNoiseRecord roughness = null;
+		MWRoadNoiseRecord tireNoise = null;
 		string surfKey = SurfaceOverride ?? "asphalt";
 		if ( Data.SurfaceRenderNoise != null && Data.SurfaceRenderNoise.ContainsKey( surfKey ) ) tireNoise = Data.SurfaceRenderNoise[surfKey];
 		for ( int r = 0; r < 4; r++ )
@@ -294,8 +294,8 @@ public sealed class MWBodyMotion : Component
 	{
 		var m = Vehicle.Body.Matrix;
 		// mRenderMatrix.v1 = izquierda (MW: −Right), v0 = adelante
-		float leftAccel = -V3.Dot( _accel, m.Right ) / GRAVITY;
-		float fwdAccel = V3.Dot( _accel, m.Forward ) / GRAVITY;
+		float leftAccel = -MWV3.Dot( _accel, m.Right ) / GRAVITY;
+		float fwdAccel = MWV3.Dot( _accel, m.Forward ) / GRAVITY;
 		AccelG = new Vector2( fwdAccel, leftAccel );
 
 		var pitchControl = fwdAccel < 0f ? Data.BodyDive : Data.BodySquat;
@@ -327,11 +327,11 @@ public sealed class MWBodyMotion : Component
 		{
 			float shiftSpeed = D2R( Data.ShiftSpeed );
 			float maxPitch = D2R( Data.ShiftAngle );
-			int gear = _pktGear - Gear.First;
+			int gear = _pktGear - MWGear.First;
 
 			if ( 0f < shiftSpeed && 0f < maxPitch && gear >= 0 && Tweak_EngineAnimShiftMinSpeed < carSpeed )
 			{
-				float fwdAccel = V3.Dot( _accel, Vehicle.Body.Matrix.Forward ) / GRAVITY;
+				float fwdAccel = MWV3.Dot( _accel, Vehicle.Body.Matrix.Forward ) / GRAVITY;
 				float accelRatio = Ramp( MathF.Abs( fwdAccel ), Tweak_EngineAnimShiftMinAcc, Tweak_EngineAnimShiftMaxAcc );
 				float gearRatio = MathF.Pow( Tweak_EngineAnimShiftGearScale, gear );
 
@@ -382,7 +382,7 @@ public sealed class MWBodyMotion : Component
 		float roll = _wheelHop.x + _extraBodyAngle.x + _flatTireAngle.x + _roadNoise.y + _engineTorqueAngle + _engineVibrationAngle;
 		float pitch = _wheelHop.y + _extraBodyAngle.y + _flatTireAngle.y + _roadNoise.y + _enginePitchAngle + _shiftPitchAngle
 			+ D2R( Data.ExtraPitch );
-		float ride = _wheelHop.z + _roadNoise.z + _flatTireAngle.z + U.INCH2METERS( Data.RideHeight );
+		float ride = _wheelHop.z + _roadNoise.z + _flatTireAngle.z + MWU.INCH2METERS( Data.RideHeight );
 
 		// eRotateX / eRotateY (dextrógiros: +roll levanta el lado izquierdo, +pitch baja la trompa);
 		// rotmat = xmat·ymat en vectores fila = primero roll y después pitch.
@@ -393,7 +393,7 @@ public sealed class MWBodyMotion : Component
 
 		// WheelWell: si la parte de arriba de una rueda (en ejes de la carrocería girada) pasa el pasarruedas, se sube
 		// la carrocería; las ruedas quedan donde estaban en el mundo.
-		float wheelWell = U.INCH2METERS( Data.WheelWell );
+		float wheelWell = MWU.INCH2METERS( Data.WheelWell );
 		if ( 0f < wheelWell )
 		{
 			var inv = rot.Inverse;
@@ -414,15 +414,15 @@ public sealed class MWBodyMotion : Component
 	}
 }
 
-public sealed class BodyMotionCurve { public float DegPerG { get; set; } public float MaxGs { get; set; } public float DegPerSec { get; set; } }
+public sealed class MWBodyMotionCurve { public float DegPerG { get; set; } public float MaxGs { get; set; } public float DegPerSec { get; set; } }
 
-public sealed class RoadNoiseRecord { public float Frequency { get; set; } public float Amplitude { get; set; } public float MinSpeed { get; set; } public float MaxSpeed { get; set; } }
+public sealed class MWRoadNoiseRecord { public float Frequency { get; set; } public float Amplitude { get; set; } public float MinSpeed { get; set; } public float MaxSpeed { get; set; } }
 
-public sealed class BodyMotionData
+public sealed class MWBodyMotionData
 {
-	public BodyMotionCurve BodyRoll { get; set; }
-	public BodyMotionCurve BodySquat { get; set; }
-	public BodyMotionCurve BodyDive { get; set; }
+	public MWBodyMotionCurve BodyRoll { get; set; }
+	public MWBodyMotionCurve BodySquat { get; set; }
+	public MWBodyMotionCurve BodyDive { get; set; }
 	public float ShiftAngle { get; set; }
 	public float ShiftSpeed { get; set; }
 	public float EngineRev { get; set; }
@@ -437,7 +437,7 @@ public sealed class BodyMotionData
 	public float WheelHopScale { get; set; }
 	public float WheelWell { get; set; }
 	public float[][] TireOffsets { get; set; }
-	public System.Collections.Generic.Dictionary<string, RoadNoiseRecord> SurfaceRenderNoise { get; set; }
-	public RoadNoiseRecord BlowOutNoise { get; set; }
+	public System.Collections.Generic.Dictionary<string, MWRoadNoiseRecord> SurfaceRenderNoise { get; set; }
+	public MWRoadNoiseRecord BlowOutNoise { get; set; }
 }
 

@@ -37,7 +37,14 @@ python -I tools/ghidra/ghidra_decomp.py build     # código de PC decompilado en
 python -I tools/make_mwm_json.py bmwm3gtre46      # modelo .mwm -> JSON (los .csx no leen binarios)
 python -I tools/make_collision_sound.py          # sonido de choques (después de make_fx.py): stitches, FX_Scrape, mw_addon/sound/collision/
 python -I tools/make_engine_loops.py              # (también exporta los módulos AEMS con aems_sim.py) sonido del addon: bucles GINSU acel./desacel., muestras CARSFX a 48 kHz, mw_addon/sound/*.json (después de make_sound.py y mixmap.py)
-python -I tools/make_addon_data.py                # JSON -> mw_addon/data/*.csx y prefab (ScriptResource, MWAddonFiles)
+python -I tools/make_addon_data.py [auto]         # JSON -> mw_addon/cars/<auto>/<ranura>.csx, mw_addon/common/*.csx, prefab del auto (MWCarDefinition + su MWAddonFiles) y manifiesto de la base entity/mw_base_files.prefab
+# todo lo anterior para un auto, en orden y parando en el primer error (tarea 05):
+python -I tools/make_all.py --list                # autos de jugador (38, sin policías ni tráfico ni rx8speedt)
+python -I tools/make_all.py <auto>                # p. ej. bmwm3gtre46 (~50 s); deja el BMW sin diferencias (ver tarea 05)
+# auto propio sobre la base (tarea 07; ver docs/car_stats.md):
+python -I tools/new_car.py <auto_mw_base> <org> <auto_nuevo> [--addon <Assets>] [--sound <auto_mw>] [--camera] [--model prefab]
+python -I tools/new_car.py --pack <carpeta mwcar_...>     # valida y re-empaqueta data/*.json tras editar
+python -I tools/new_car.py --fit <handling.json> <geometria.json>   # copia la geometría de las ruedas (06) a las estadísticas
 # publicar (solo el usuario): tools/sbox/publish_sent_with_scripts.cs con run_csharp, Publicar = true
 ```
 `make_skid_tex.py` exporta SKID_ROAD (InGameA.bun) con alfa ×2 y **transpuesta** → `skid_road_rot.png` (la que se usa).
@@ -52,8 +59,14 @@ python -I tools/make_addon_data.py                # JSON -> mw_addon/data/*.csx 
 | `read_pc_consts.py` | Lee constantes de `speed.exe` usando `config/SPEED_EXE_1_3/symbols.json` (lista `names`, campo `addr`). Incluye lector PE mínimo (`load_pe`, `va_to_off`). |
 | `bchunk.py` | Árbol de bChunks (u32 id, u32 tamaño; bit 31 = contenedor). Nombres de `symbols/bchunks.txt`. |
 | `make_mwm_json.py` | `.mwm` → JSON para el addon (los `.csx` no leen binarios). |
-| `make_engine_loops.py` | Sonido del addon (`MWCarSound.csx`): bucles GINSU cortos (ciclos completos ≥ 45 ms desde la posición de la RPM, cruce de 0,5 ms en la unión como el salto de GINSU) cada 3 % de RPM para las grabaciones de aceleración (61) y desaceleración (46) → `mw_addon/engine/{accel,decel}_<rpm>.wav`; muestras de los CARSFX que se usan, remuestreadas a 48 kHz con bucle en el `.meta` → `mw_addon/sound/<tipo>/`; `sound_<auto>.json` (engine_<auto>.json con rutas nuevas + `Ginsu`) y `mixmap.json` (palabras del `.mxb`, reverb y bASin). |
-| `make_addon_data.py` | Empaqueta los JSON del addon en `.csx` de comentario y rellena el prefab (`MWAddonFiles`, propiedades `ScriptResource`). |
+| `make_engine_loops.py` | Sonido del addon (`MWCarSound.csx`): bucles GINSU cortos (ciclos completos ≥ 45 ms desde la posición de la RPM, cruce de 0,5 ms en la unión como el salto de GINSU) cada 3 % de RPM para las grabaciones de aceleración (61) y desaceleración (46) → `mw_addon/engine/<engineaudio>/{accel,decel}_<rpm>.wav` (una carpeta por grabación GINSU; el BMW usa `tvr_cerb`; los `.meta` con GUID se conservan al regenerar); muestras de los CARSFX que se usan, remuestreadas a 48 kHz con bucle en el `.meta` → `mw_addon/sound/<tipo>/`; `sound_<auto>.json` (engine_<auto>.json con rutas nuevas + `Ginsu`) y `mixmap.json` (palabras del `.mxb`, reverb y bASin). |
+| `make_addon_data.py` | (tareas 04/05) `make_addon_data.py [auto] [--prefab ruta] [--base] [--addon <Assets> --folder <carpeta>]`. Empaqueta los JSON del auto en `mw_addon/cars/<auto>/<ranura>.csx` (ranuras sin fuente se omiten: caen a `BaseCar`/`SoundCar`) y lo común en `mw_addon/common/`; rellena `MWCarDefinition` y el `MWAddonFiles` del prefab del auto **solo con lo suyo** (datos + materiales; si el prefab no existe lo crea copiando el del BMW con GUIDs nuevos: `entity/nfsmw_<auto>.prefab`). Lo común (todos los `code/*.csx`, `mw_addon/common/`, texturas fx/HUD, `skid_road.vmat`, biblioteca de sonido y bucles GINSU) va en el manifiesto `entity/mw_base_files.prefab` (prefab sin `.sent`; se regenera siempre, `--base` = solo eso). `--addon <Assets> --folder mwcar_<org>_<auto>` = auto de un tercero: todo bajo esa carpeta del otro proyecto (`data/<ranura>.csx` + `<auto>.prefab`), sin tocar la base; **no copia modelo ni sonido propios** (usan `BaseCar`/`SoundCar`). Los publicadores `tools/sbox/publish_sent_with_scripts.cs` y `publish_workshop.cs` suman los dos manifiestos. |
+| `make_all.py` | (tarea 05) `--list` y `<auto>`: vlt_extract → make_carspec → make_car_model → make_fx → make_sound → mixmap → make_skid_tex → make_camera → make_body_motion → make_hud → make_mwm_json → make_collision_sound → make_engine_loops → make_addon_data; para en el primer error nombrando el paso. `--list` filtra `pvehicle` por nombre (sin `cop*`, `cs_*`, `traf*`, `semi*`, `trailer*` ni clases padre). `--solo-sonido` **no implementado** (lo decide el usuario). |
+| `make_car_project.py` | (2026-12-06) Un proyecto de addon por auto de MW en `nfsmw_handling_addon/nfsmw_<auto>/` (Ident `nfsmw_<auto>`), que usa la base. `<auto>...`, `--all`, `--list`, `--regen`. Corre `make_all.py` si hace falta (escribe en la base) y MUEVE al proyecto lo del auto con las mismas rutas (`mw/cars/<auto>/`, `mw_addon/cars/<auto>/`, JSON intermedios, prefab/`.sent`, bancos de `mw_addon/sound/` y `mw_addon/engine/` que la base no usa; `BASE_CARS` = los que quedan en la base). Escribe `.sbproj` (conserva `WorkshopId`), `.sent` con el nombre del juego (`LANGUAGES/Labels.bin` + `English.bin`, etiquetas `CARNAME_*`), `code/nfsmw_<auto>_basecheck.csx` y `thumb.png` (la de la base). Al final `make_addon_data.py --base`. Logs en `tools/logs/`. |
+| `sbox/publish_cars.py` + `sbox/publish_car.cs` | (2026-12-06) Publica los proyectos de autos en lote: abre el editor de cada uno con `sbox-cli --project` (MCP por stdio), espera la compilación, corre `publish_car.cs` y lo cierra. En seco salvo `--publicar`; `--visibilidad` (Unlisted), `--cambios`, `--solo-nuevos`, `--sin-requerido`. Ítem nuevo si el `.sbproj` no tiene `WorkshopId`; ids en `tools/sbox/autos_workshop.json`. Marca la base como ítem requerido y pone la descripción de los ítems nuevos envolviendo `ProjectPublisher.WorkshopSubmit` (interno) con `Storage.Publisher.ChangeDependency`/`SetDescription` por reflexión (probado en seco que se arma; **sin probar** que Steam lo aplique). |
+| `new_car.py` | (Tarea 07) Crea un auto propio: copia COMPLETA de `Assets/data/cars/<auto_mw>.json` (con `Name` = CarId = `<org>_<auto>`) en `<Assets>/mwcar_<org>_<auto>/data/handling.json` (el que se edita) + `handling.csx` (empaquetado), prefab del BMW con GUIDs nuevos y `MWCarDefinition` (`BaseCar`, `SoundCar`, `ModelType`, solo `Handling` y opcional `Camera` propios), `.sent` y `code/<org><auto>basecheck.csx` (clase `<Org><Auto>BaseCheck`). `--pack` valida (regla espejo de `MWCarSpec.Validate`) y re-empaqueta; `--fit` copia `FrontAxle`/`WheelBase`/`TrackWidth` de `MWCarModel.PrefabGeometryJson` al JSON. Sin `--addon` escribe en el addon de la base (solo para pruebas). |
+| `make_test_rx8_addon.py` | (Tarea 02, prueba) Arma el proyecto `nfsmw_handling_addon/mwtest_rx8/`: addon aparte con el manejo del RX-8 (`rx8.json` de `make_carspec.py`), el prefab del BMW con GUIDs nuevos apuntando a los recursos de la base por ruta y el componente `MwTestRx8BaseCheck`. Todo bajo `Assets/mwtest_rx8/`. |
+| `make_test_prefab_car.py` | (Tarea 06, prueba) `make_test_prefab_car.py [x,y,z]`: escribe `Assets/test/mwtest_prefab_buggy.prefab`, un auto `ModelType = Prefab` (copia del prefab del BMW con GUID nuevos y sin recursos propios) con `Body` = buggy de Facepunch (`vehicles/buggy/buggy_rigged.vmdl`, montado con Sandbox; sus ruedas de la malla escondidas con huesos procedurales a escala 0,01), ruedas `models/construction/wheels/off_road_30/40`, marcadores y un `BRAKELIGHT_ON`. El argumento corre todos los hijos (el vector del aviso de `MWCarModel` lo centra: `-3.0092,0,-37.0843`). No se publica. |
 | `tools/sbox/publish_sent_with_scripts.cs` | (C# para `run_csharp`) Publica el `.sent` del addon agregando los `.csx` y todo lo que lista `MWAddonFiles` en el prefab (texturas de partículas y HUD, sonidos, materiales), que la publicación normal no sube. Prueba en seco por defecto. |
 | `ealz.py` | Descompresores EA: JDLZ (v2), HUFF, RAWW, COMP. Portados de `Misc/LZCompress.cpp`. Cabecera LZHeader 16 bytes. |
 | `tpk.py` | Texturas TPK (0xB3300000). Variante comprimida (autos: 0x33310003 entradas de 24 bytes → blob JDLZ/HUFF = píxeles + TextureInfo 124 + formato 32) y normal (GLOBAL: 0x33310004 TextureInfo[124], 0x33310005 formato[32], datos 0x33320002). Formatos DXT1/3/5, ARGB(0x15), P8(0x29, paleta en +0x34/+0x3C; en la variante comprimida +0x34 es absoluto y la paleta va detrás de los píxeles del blob: offset − imagen, corregido 2026-11-20). Solo mip 0. `write_png` propio. Tarea 16: lee también `ApplyAlphaSorting`, `AlphaUsageType`, `AlphaBlendType` y `Flags` del TextureInfo (+0x54..0x57). `geometry.py` (tarea 16): `Group.light_index` (+0x1D del grupo). |
@@ -62,6 +75,7 @@ python -I tools/make_addon_data.py                # JSON -> mw_addon/data/*.csx 
 | `make_fx.py` | (tarea 05) además `data/fx/collisionfx_<auto>.json`: registros `pvehicle.OnHit*/OnScrape*/OnBottom*`, colecciones `effects` (cuadráticas, distancias, `AudioFX_*`), grupos/emisores, cadena de superficies; cuadros de texturas animadas. Efectos de neumático: `simsurface` (TireSlip/Slide/DriveEffects = {grupo, min, max}), `emittergroup`, `emitterdata`, `ecar` (TireSkidWidth, SlipFX, SkidFX). Sprites recortados de `EMITTER_SYSTEM_TEXTURE_` usando la tabla de rangos UV del chunk 0x3BD00 (TexturePageRange 32 bytes); enum de texturas en `texenumgen_particletextures.h`. Además (tarea 11) `data/fx/carfx_<auto>.json`: grupos `ecar.NOSEffect`/`MissShiftEffect` con sus emisores, `ShiftAngle/Speed`, `Blowoff` (CF_BLOWOFF: `engine_current` != 0 o `pvehicle.engine_upgrades` == 0, de `put_maps` de PC) y `LightFlares`: las 22 colecciones `light_flares_cg` en el orden de `UpdateLightFlareParameters` (claves inmediatas del código), capas por tipo de flare (`LightFlareParameterIndicies`), `FlareSweep`, `FlareDiv`, `BrakeLightScaleFactor` (del exe) y las texturas `HEADLIGHTFLAREINNER/OUTER`, `HEADLIGHTGLOW` (GLOBALB.BUN, aditivas; la de 128×64 se guarda cuadrada porque el juego la estira a un cuadrado) → `mw/textures/fx/flare_*.png`. |
 | `abk.py` | Bancos AEMS `.abk` (ModuleBank): código x86 + banco `BNKl` en +0x20. Parches `PT` con etiquetas (0x84 frecuencia, 0x85 muestras, 0x86/0x87 loop, 0x88 offset de datos rel. al BNKl). Códec EA-XA v2: bloques 15 bytes/28 muestras, `s = ((nib<<28)>>shift + c1*h1 + c2*h2 + 128) >> 8`, shift = (info&0xF)+8, coef (0,0)(240,0)(460,-208)(392,-220); 0xEE = bloque crudo. |
 | `ghidra/` | Ghidra sin interfaz para `speed.exe`: nombres de `symbols.json` → proyecto analizado (`re/ghidra_project`) → una función decompilada por archivo en `re/speed_decomp/` (+ `index.tsv`). `ghidra_decomp.py build/export/func <regex>`; `disasm "<regex>~<regex>"` vuelca el desensamblado (`DumpDisasm.java`) cuando el decompilador pierde el `this` de una llamada. Ver `tools/ghidra/README.md`. Las rutas se pasan en formato 8.3 porque los `.bat` de Ghidra fallan con el `&` de la carpeta. |
+| `qwen/` | (tarea 01) Ejecutor de tareas `modelo: qwen` con Ollama local. `ejecutar.ps1 <tarea.md>`: lee el encabezado (`destino`, `plantillas`, `verificar: json\|compilar\|ninguno`), manda al modelo el cuerpo hasta la primera `---` + plantillas, escribe el destino (`.bak` si existía; GUIDs nuevos en `.prefab`/`.sent`), verifica (JSON o `sbox-cli`: `editor_status` + `read_console` buscando el archivo) y reintenta hasta 3 veces con el error exacto; si falla restaura el `.bak`. Deja `respuestas/` y `reportes/` (en `.gitignore`). `contexto.txt` = reglas de Qwen (resumen de `00_COMUN.md`); `Modelfile` = modelo `qwen-nfsmw` (`ollama create qwen-nfsmw -f tools/qwen/Modelfile`; sin crearlo usa `qwen2.5-coder:7b` con `contexto.txt` como system). Si cambias `contexto.txt`, copia el texto al `SYSTEM` del `Modelfile`. `keep_alive` 1 min y descarga el modelo al terminar. Probado: JSON desde plantilla (1 intento, 10 s) y `.csx` con `compilar` (el error de sintaxis aparece en la consola con el nombre del archivo en minúsculas). |
 | `make_body_motion.py` | Movimiento visual de la carrocería → `Assets/data/render/bodymotion_<auto>.json`: `ecar` (BodyRoll/Squat/Dive = DegPerG, MaxGs, DegPerSec; ShiftAngle/Speed, EngineRev*, EngineVibration*, ExtraPitch, RideHeight, RoadNoise, WheelHopScale, WheelWell, TireOffsets), `simsurface.RenderNoise` por superficie (en asfalto es 0) y `_Tweak_BlowOutNoise`. Comprueba que los hashes de atributo del código de PC coinciden con los nombres. |
 | `make_camera.py` | Cámara de manejo → `Assets/data/camera/camera_<auto>.json`: `ecar` CameraInfo_* → `camerainfo` (LAG, HEIGHT, LATOFFSET, ANGLE, FOV, TILTING, SELECTABLE; índice 0 = pantalla completa) por POV; de speed.exe: tablas de ajuste por POV (tTable de entradas de 0xB0 bytes en 0x8EE040, por velocidad/71 m/s), CameraAccelerationCurve, GearChanging, ImpactH/V, lag según velocidad (0x8EE0CC), ruido (0x8EDF30/70/B0), Graph de dirección (0x8EE02C), umbrales/escalas del oyente de choques de CDActionDrive (FUN_00472460: 0x894B64/0x890DC4, 0x894820/0x8916CC, 0x8945EC/0x890EA8); `simsurface` CAMERA_NOISE. Los inmediatos (cantidad/mín/máx de tablas armadas en la pila) van en la herramienta con su dirección. |
 | `feng.py` | Paquetes FEng (`.fng`, chunk 0x30203 o 0x30210 comprimido en los `.BUN`), port de `FEPackageReader`: recursos (`RsNm`/`RsRq`), objetos (`ObjD`: tipo, hash, GUID, padre, datos estáticos `SA` = FEObjData/FEImageData/FEMultiImageData, texto, justificación, texturas de multiimagen) y scripts (`Sh`, pistas `FI` + offset `To` = u32 en PC, claves `Kd`: la 1.ª es la base, el resto deltas; colores b,g,r,a). Pose inicial = script Init. Nombres quitados: solo hash `FEHashUpper`. `python -I tools/feng.py <bun> [paquete] [regex]`. |
@@ -195,7 +209,523 @@ en R no hace nada; gas → sale a 1.ª; archivo en automática → `AutomaticShi
 - El M3 GTR de MW usa la grabación de motor del **TVR Cerbera** (`engineaudio` = `tvr_cerb`, banco CAR_66).
 - Agarre muy alto en curva (~4 g a 85 km/h) sale de los datos: downforce lineal `speed·2·AERO_COEFFICIENT·1000`.
 
+## Base de vehículos (enfoque desde 2026-12-06)
+
+El addon pasa a ser una base de vehículos con la física de MW (como simfphys/WAC); el BMW M3 GTR queda como auto de
+ejemplo incluido. Tareas nuevas en `tareas/README.md` (cada una con modelo y esfuerzo; las viejas 01–18 se borraron y
+siguen en git, commit `1a701c6` y anteriores). Qwen local (`qwen2.5-coder:7b`, Ollama) se usa para tareas mecánicas,
+siempre supervisado por un chat de Claude (tarea 01).
+
+- **Distribución** (tarea 02): decidida, ver "Base de vehículos: distribución" abajo.
+- **Diseño** (tarea 03): decidido, ver "Base de vehículos: diseño" abajo. Nombre de la base: **MW Vehicle Base**.
+- **Definición de auto** (tarea 04, 2026-12-06): implementada, ver "Base de vehículos: implementación de la definición".
+
+## Base de vehículos: distribución (tarea 02, 2026-12-06)
+
+### Decisión
+**Un addon base de Workshop con todo el código, los datos comunes y los autos de MW que hagamos nosotros (el BMW y los
+que vengan, tarea 10). Los autos de terceros son addons aparte que traen solo su prefab, su `.sent` y sus datos, y
+usan las clases de la base sin copiarlas** (como simfphys). Condición: quien hospeda la partida tiene que tener la base
+suscrita y activada; el motor no la instala solo (ver evidencia). Por eso el addon de un auto declara la base como
+"ítem requerido" en Steam y trae un aviso propio si la base no está cargada.
+
+Descartadas:
+- **Cada auto copia los componentes en su addon:** todos los `.csx` montados van a un solo espacio de nombres por ruta
+  (`code/mwvehicle.csx`). Dos addons con la misma ruta → queda uno solo, sin aviso, y un auto corre con la versión de
+  la base que trajo otro auto. Con rutas distintas y las mismas clases, el resultado no está probado (ver pendientes)
+  y el prefab no sabría a cuál `MWVehicle` se refiere. Renombrar todas las clases por auto es inmanejable (~45
+  archivos por auto, dos páginas de ajustes, dos HUD).
+- **Paquete de sbox.game (`sent`) con dependencia:** `Cloud.Load` sí instala las `PackageReferences` de un paquete
+  del backend, pero publicar un asset no las llena: lo que el asset usa de otro paquete va a `EditorReferences` y se
+  **copia** dentro (`ProjectPublisher.AddCodePackageReference` instala el asset ajeno y lo agrega al manifiesto). No
+  encontramos forma de que un `.sent` dependa de otro paquete sin copiarlo. El paquete `azx.bmw_m3_gtr` (`sent`) puede
+  seguir existiendo como "BMW suelto", pero no sirve como base para otros (decisión de la 12).
+- **Un solo addon con todos los autos y sin autos de terceros:** es lo que hacemos con los autos de MW, pero cerrarlo
+  a terceros contradice el enfoque de "base de vehículos".
+
+### Qué va en cada paquete
+- **Base** (el addon actual, ítem 3843708092): todos los `.csx` (`code/`), los datos comunes (mezclador y `mixmap`,
+  HUD, texturas de partículas y marcas, sonidos de choques y CARSFX comunes, cámara si es común), la página de ajustes y
+  los controles, y los autos de MW nuestros completos (BMW hoy). Su `.sbproj` no cambia de `Ident` ni de ítem (la 03 y
+  la 12 deciden el título).
+- **Auto de tercero** (addon aparte, `ParentPackage: facepunch.sandbox`): prefab con los componentes de la base por
+  nombre de tipo + `MWCarDefinition` (tarea 03/04), `.sent`, sus datos (JSON empaquetado en `.csx` de comentario),
+  modelo, materiales y sonidos. **Nada de la base**: ni `.csx` de `code/`, ni datos comunes. **Todas sus rutas bajo
+  una carpeta propia** (p. ej. `mwcar_<org>_<auto>/...`), porque comparte el sistema de archivos con la base y con
+  otros autos. Lleva un `.csx` chico con nombre de clase único (`<Auto>BaseCheck`) que, si
+  `TypeLibrary.GetType( "MWVehicle" )` es null, avisa "falta la base de NFSMW" (sus scripts sí cargan aunque falte la
+  base). En Steam marca la base como ítem requerido.
+- Los autos de MW nuestros siguen la misma regla de rutas (el nombre interno del auto ya va en cada archivo:
+  `bmwm3gtre46`), así que un auto nuestro se puede sacar a su propio addon más adelante sin cambiar código.
+
+### Evidencia (motor 26.12.01, leída en el editor por reflexión y en el código de Sandbox)
+1. **Scripts de varios paquetes:** `Game.Scripting` es un solo `Sandbox.ScriptSystem` por partida con un solo ensamblado
+   (`Sandbox.Game.Scripts`). En el editor tenía a la vez nuestros `.csx` (`code/` y `mw_addon/data/`), los de Sandbox
+   (`postprocess/`, `tools/`) y los del Cessna de Junior (`scripts/*.csx`), con 208 tipos en el espacio global. Las
+   claves son la ruta relativa sin paquete (`_namedFiles`: `code/mwvehicle.csx`). Por eso un prefab de otro addon
+   encuentra `MWVehicle` por nombre si la base está montada, y Junior prefija sus clases (`JuniorsControls`). Los
+   clientes usan los scripts del host (`GlobalContext.ReceivesNetworkScripts`, `ScriptSystem.ReceivesNetworkFiles`).
+2. **Cómo se montan los addons:** al cargar un juego con `AllowsAddons`, el host llama
+   `WorkshopAddons.GetEnabledAddonsAsync` (ítems **suscritos** con etiquetas `addon` y `target_ident:facepunch.sandbox`
+   que el usuario no desactivó) y monta cada uno con `WorkshopItems.LoadAsync( id, "addon" )` (IL de
+   `GameInstance.LoadAsync`). `WorkshopItems.InstallItemAsync` solo comprueba que el ítem sea addon de este juego y lo
+   monta: **no mira dependencias**. Los ítems requeridos de Steam (`Storage.QueryItem.Children`) solo los usa
+   `WorkshopServerItems.ExpandCollectionsAsync` (servidor dedicado). Los clientes montan los addons del host
+   (`WorkshopItems.LoadAsync` con `Networking.IsClient`; `GetMountedAddonIds`). El menú de entidades de Sandbox
+   (`EntityListCloud`) lista los `.sent` montados (`ResourceLibrary.GetAll<ScriptedEntity>()`) y los paquetes `sent` de
+   sbox.game (`EntitySpawner`: `Cloud.Load<ScriptedEntity>( ruta, true )`).
+3. **Dependencias de paquetes del backend:** `PackageManager.InstallAsync` → `InstallDependencies` →
+   `Package.EnumerateInstallDependencies` = `PackageReferences` del backend (`RemotePackage.UpdateFromDto`), con orden
+   por referencias y aviso de ciclos (`Package.SortByReferences`). Consultados: `azx.bmw_m3_gtr` (tipo `sent`),
+   `facepunch.sandbox`, tres mapas: todos `PackageReferences = []`; `facepunch.construct` tiene cientos de
+   `EditorReferences` (assets usados, copiados).
+4. **Junior:** el Cessna (ítem 3848484778) es un addon autocontenido (`scripts/*.csx`, `CodePackageReferences: []`);
+   no reparte código. El addon "Rust Vehicles" (3842105935) es un solo addon con 14 vehículos.
+5. Código de Sandbox para leer (no copiar): `workshop/content/590830/3832911306/.bin/package.facepunch.sandbox.cll` es
+   gzip con los fuentes en JSON (`"Text"`, `"LocalPath"`). IL del motor: reflexión con `run_csharp`
+   (`MethodBody.GetILAsByteArray` + `Module.ResolveMember`).
+
+### Respuestas a las preguntas de la tarea
+1. **¿Un addon puede depender de otro?** En código, sí: comparten clases si los dos están montados. Como paquete, no
+   hay dependencia automática para addons del Workshop: el usuario (el host) tiene que suscribirse a los dos.
+2. **Mismos `.csx` en dos paquetes:** misma ruta → uno tapa al otro sin aviso (claves por ruta; ya visto con el `sent`
+   publicado tapando archivos locales). Distinta ruta y misma clase: **sin probar** (la prueba en el editor compartido
+   quedó bloqueada por permisos; ver pendientes). En cualquier caso, copiar la base en cada auto queda descartado.
+3. **Junior:** no lo resolvió; un addon por vehículo, todo adentro.
+4. **Datos por ruta:** `FileSystem.Mounted` es la unión de todo lo montado, así que un auto lee archivos de la base y
+   la base del auto (`MWData.Text` con ruta). Cuidados: (a) rutas únicas por auto; (b) el prefab del auto no debe
+   referenciar recursos de la base (`ScriptResource` apuntando a un `.csx` de la base): al publicar, el editor
+   copiaría ese archivo al addon del auto con la misma ruta → choque del punto 2. Lo común lo carga la base por su
+   cuenta; el auto solo referencia sus archivos. `MWAddonFiles` del auto lista solo lo suyo.
+5. **Versiones:** Steam actualiza la base sola a todos. Un auto hecho contra una base vieja se rompe si la base
+   renombra o quita un componente, una propiedad `[Property]` que el prefab guarda, o un campo del formato de datos
+   (el prefab guarda tipos y propiedades por nombre: lo que no existe se pierde en silencio). Reglas para la base:
+   no renombrar ni quitar lo que usa un prefab de auto (solo agregar, con valor por defecto); `MWCarDefinition` con
+   `FormatVersion` y la base con una constante de versión: si el auto pide una versión mayor, aviso en consola y en el
+   HUD. Los cambios que rompen se anotan en las notas de parche del Workshop.
+
+### Addon de prueba `mwtest_rx8` (2026-12-06)
+Para la prueba real se armó `nfsmw_handling_addon/mwtest_rx8/` con `tools/make_test_rx8_addon.py`: proyecto addon
+aparte (`Ident mwtest_rx8`, `ParentPackage facepunch.sandbox`, sin ítem de Workshop todavía) con solo cuatro archivos
+propios bajo `Assets/mwtest_rx8/`: el manejo del RX-8 de MW (`rx8.json` + su `.csx` de comentario; 1631 kg, 192 Nm,
+corte a 9000 rpm, contra 1300 kg y 467 Nm del BMW), el prefab y el `.sent`, y `MwTestRx8BaseCheck` (busca `MWVehicle`
+por nombre con `TypeLibrary.GetType`; si falta, aviso en consola y texto sobre el auto 15 s; `Analyze` sin errores).
+Modelo, sonido, efectos, cámara y HUD son los del BMW, leídos de la base por las rutas del prefab (20 recursos), que
+no existen en el proyecto de prueba y por eso no se copian al publicar. Se ve como el BMW pero maneja como el RX-8.
+El sonido es el del BMW con un motor que llega a 10 000 rpm (puede sonar raro arriba: no es parte de la prueba).
+**Resultado en el juego real (2026-12-06, el usuario):** publicado con `tools/sbox/publish_mwtest_rx8.cs` (Workshop,
+no listado). Sin la base: el `.sent` aparece y muestra el texto "Falta el addon base" encima. Con la base: aparece el
+BMW manejando con las estadísticas del RX-8. Confirma la decisión: un addon aparte usa las clases y lee los recursos
+de la base sin copiarlos, el editor publica un prefab con componentes que no conoce, y el `BaseCheck` funciona.
+
+### Riesgos
+- Auto sin base (el jugador se suscribe solo al auto): el auto aparece sin componentes; lo cubre el `BaseCheck` y el
+  ítem requerido de Steam (Steam suele avisar al suscribirse desde la página web, sin probar; el menú del juego no
+  los instala: evidencia 2).
+- Choques de rutas o de nombres de clase con otros addons de Sandbox: nuestras clases ya llevan prefijo `MW` salvo
+  algunas (`CarSpec`, `Tire`, `Gear`, `Table`, `U`, `V3`...); decidido en la 03: se prefijan todas en la 04.
+- Todo lo de arriba sale del código del motor de hoy; el juego real puede diferir. Falta la prueba con dos addons
+  reales (pendientes).
+
+## Base de vehículos: diseño (tarea 03, 2026-12-06)
+
+### Resumen
+- Nombre de la base: **MW Vehicle Base** (elegido por el usuario). Cambian títulos y textos; el `Ident`
+  (`nfsmw___bmw_m3_gtr`), la carpeta y el ítem del Workshop 3843708092 **no** cambian.
+- Un componente **`MWCarDefinition`** en la raíz del prefab junta todo lo que es del auto. Los demás componentes no
+  tienen rutas ni datos propios: leen de la definición.
+- Cada dato del auto es una **ranura** (`Handling`, `CarFx`, `Sound`…). Se toma (1) del recurso propio del auto
+  (`ScriptResource` de la definición) o, si falta, (2) del auto de MW de la base que nombra `BaseCar` (`SoundCar` para el
+  sonido), por ruta fija `mw_addon/cars/<auto>/<ranura>.csx`. Así el auto mínimo es "mis estadísticas + todo lo demás
+  como el BMW", y nunca referencia archivos de la base.
+- Dos tipos de auto según `ModelType`: **`Mw`** (malla y marcadores de MW, como hoy) y **`Prefab`** (modelo de s&box;
+  carrocería, ruedas, luces y escapes son hijos del prefab con nombre fijo). Solo cambia `MWCarModel`; física, sonido,
+  cámara, red, choques y HUD son iguales para los dos.
+- Lo común lo carga la base sola por ruta (`mw_addon/common/*.csx`): mezclador, HUD, sonido de choques, roce.
+- Prueba (2026-12-06): `FileSystem.Mounted.ReadAllText( "mw_addon/data/...csx" )` anda en el editor, y la copia
+  instalada del ítem 3843708092 (`steamapps/workshop/content/590830/3843708092/`) guarda los `.csx` de datos como
+  archivos sueltos (`mw_addon/data/*.csx`, `code/*.csx`): el addon montado los tiene en su sistema de archivos. Falta
+  confirmarlo leyendo por ruta en el juego real (ver pendientes).
+
+### `MWCarDefinition` campo por campo
+Todos `[Property]`. Los nombres son **permanentes** desde que un auto de tercero los guarde (regla de la 02: solo se
+agrega, con valor por defecto). Los valores iniciales son literales (regla de `.csx`); el enum no lleva inicializador
+(su primer valor es el por defecto).
+
+| Campo | Tipo | Por defecto | ¿Obligatorio? | Qué es → quién lo lee |
+|---|---|---|---|---|
+| `FormatVersion` | int | 1 | sí (lo pone la herramienta) | Versión del formato con que se hizo el auto. Si es mayor que `MWBaseInfo.FormatVersion` (constante de la base): aviso en consola y texto sobre el auto (como el `BaseCheck`), y el auto intenta andar igual. |
+| `CarId` | string | "" | sí | Id único: minúsculas, dígitos y `_` (`bmwm3gtre46`, `azx_rx8`). Autos de MW = nombre de la colección. Mensajes y nombres en ejecución. |
+| `DisplayName` | string | "" | no | "BMW M3 GTR". Mensajes (y menú/HUD si algún día hace falta). |
+| `BaseCar` | string | "bmwm3gtre46" | no | Auto de MW **de la base** del que salen las ranuras que el auto no trae. En un auto de MW de la base = él mismo. |
+| `SoundCar` | string | "" | no | Auto de MW de la base para `Sound` y `SoundModules` si el auto no los trae ("suena como el Porsche"). Vacío = `BaseCar`. |
+| `ModelType` | enum `MWModelType { Mw, Prefab }` | `Mw` | — | `Mw`: `MWCarModel` arma la malla de `MwModel` + `MwMesh`. `Prefab`: hijos del prefab (ver "Tipo Prefab"). |
+| `Handling` | ScriptResource | — | no (cae a `BaseCar`) | Estadísticas: `CarSpec` (`data/cars/<auto>.json`) → `MWVehicle` (y por él suspensión, motor, choques). |
+| `MwModel` | ScriptResource | — | solo `Mw` (cae a `BaseCar`) | `mw/cars/<auto>/<auto>.json`: TireOffsets, caja, marcadores, material de freno → `MWCarModel`. |
+| `MwMesh` | ScriptResource | — | solo `Mw` (cae a `BaseCar`) | `<auto>.mwm.json` → `MWCarModel`. |
+| `CarFx` | ScriptResource | — | no | `carfx_<auto>.json`: flares, `NOSEffect`, blowoff → `MWCarLights`, `MWExhaustFx`. |
+| `TireFx` | ScriptResource | — | no | `tirefx_<auto>.json` → `MWTireEffects`. |
+| `CollisionFx` | ScriptResource | — | no | `collisionfx_<auto>.json` → `MWCollisionFx`. |
+| `BodyMotion` | ScriptResource | — | no | `bodymotion_<auto>.json` → `MWBodyMotion`. |
+| `Camera` | ScriptResource | — | no | `camera_<auto>.json` → `MWChaseCamera`. |
+| `Sound` | ScriptResource | — | no (cae a `SoundCar`) | `sound_<auto>.json` (rutas a WAV de la biblioteca de la base o de la carpeta del auto) → `MWCarSound`, `MWAiCarSound`. |
+| `SoundModules` | ScriptResource | — | no (cae a `SoundCar`) | `aems_modules_<auto>.json` → `MWCarSound`. |
+| `EngineUpgradeLevel` | int | 0 | no | Hoy `MWCarSound.EngineUpgradeLevel` (mejora de motor para el sonido). |
+| `FitPhysicsBox` | bool | true | no | Hoy `MWCarModel.FitPhysicsBox`: caja de la física = caja del modelo (`Mw`: bounds del `.json`; `Prefab`: bounds de `Body`). |
+| `HalfExtents` | Vector3 | 0,0,0 | si `FitPhysicsBox` = false | Media caja en m, ejes MW (hoy `MWVehicle.HalfExtentsMeters`, que queda como valor de ejecución sin `[Property]`). |
+
+Resolución de una ranura (`MWCarDefinition`, con caché por ranura): recurso propio → `mw_addon/cars/<BaseCar o
+SoundCar>/<ranura en minúsculas>.csx` por `FileSystem.Mounted` (quitando el comentario, como `MWData.Text`) → si no
+está, `Log.Error( "<CarId>: falta <ranura> y la base no tiene mw_addon/cars/<x>/<ranura>.csx" )` y el componente que la
+pidió se desactiva (nada de `NullReferenceException` cada cuadro). Con `ModelType = Prefab` no se consultan `MwModel`
+ni `MwMesh`. Los componentes encuentran la definición con `Components.Get<MWCarDefinition>()` (misma raíz). Sin
+definición en el prefab: error claro (los prefabs anteriores a este formato, como el `mwtest_rx8` publicado, dejan de
+andar hasta regenerarlos).
+
+### Dónde vive cada cosa
+- **Base:** `code/*.csx` (todo el código); `mw_addon/common/{mixmap,hud,collision_sound,aems_fx_scrape}.csx` (datos
+  comunes empaquetados); `mw_addon/skid_road.vmat`; texturas `mw/textures/{fx,hud}/`; **biblioteca de sonido** por banco
+  (`mw_addon/sound/<tipo>/<banco>_NN.wav`, como hoy, y choques en `mw_addon/sound/collision/`) y motores GINSU por
+  grabación en `mw_addon/engine/<engineaudio>/{accel,decel}_<rpm>.wav` (**cambio**: hoy van sueltos en
+  `mw_addon/engine/` y un segundo motor pisaría los del BMW); los autos de MW incluidos: datos empaquetados en
+  `mw_addon/cars/<auto>/<ranura>.csx` (handling, mwmodel, mwmesh, carfx, tirefx, collisionfx, bodymotion, camera, sound,
+  soundmodules) y modelo/materiales/texturas en `mw/cars/<auto>/` (como hoy).
+- El prefab y el `.sent` del BMW **no se mueven** (`entity/nfsmw_bmw_m3_gtr.prefab`, `entity/bmw_m3_gtr.sent`): el
+  `.sent` y lo que guarde Sandbox de autos aparecidos los nombran por ruta.
+- **Manifiesto (`MWAddonFiles`):** hoy el del BMW lista todo el addon. Pasa a: lo común en un prefab propio de la base
+  `entity/mw_base_files.prefab` (sin `.sent`) y el de cada auto solo lo suyo. El publicador de la base (12) suma los dos.
+- **Auto de tercero:** todo bajo `mwcar_<org>_<auto>/`: `data/<ranura>.csx` (las que trae), modelo, materiales, sonidos
+  propios, prefab, `.sent` y `<Org><Auto>BaseCheck.csx` (clase única por auto).
+- Datos fuente sin empaquetar (`data/`, `mw/cars/<auto>/<auto>.json`, `mw_addon/*.json`): siguen donde los dejan las
+  herramientas; solo viajan los `.csx`.
+
+### Prefab de un auto
+**Tipo `Mw`** (autos de MW de la base; lo genera la herramienta, 05/09). Es el del BMW de hoy más la definición:
+```
+<DisplayName>                     raíz (objeto de red)
+  Sandbox.Rigidbody, Sandbox.BoxCollider     MWVehicle pone masa (CarSpec.Mass) y escala (HalfExtents)
+  MWCarDefinition                 primero de la lista; ModelType Mw, CarId, BaseCar = CarId, recursos propios
+  MWVehicle, MWNetState, MWResetCar, Sandbox.BaseChair, MWSandboxCar
+  MWCarModel, MWBodyMotion, MWCarLights, MWExhaustFx, MWTireEffects, MWCollisionFx
+  MWCarSound, MWCollisionSound
+  MWAddonFiles                    solo los archivos del auto
+  Seat, Eye                       hijos: asiento y ojos (BaseChair), por auto
+  ChaseCamera                     hijo: MWChaseCamera
+  Hud                             hijo: Sandbox.ScreenPanel + MWHud
+```
+**Tipo `Prefab`** (modelo de s&box): lo mismo con `ModelType = Prefab`, `Handling` propio (copia editada de un auto de
+MW, 07) y el resto de `BaseCar`/`SoundCar` salvo lo que el auto traiga, más estos hijos (nombres fijos y permanentes;
+detalle y ejes en la 06):
+- `Body`: carrocería (uno o más `ModelRenderer`, con hijos si quiere). Es el pivote que mueve `MWBodyMotion`.
+- `Wheel_FL`, `Wheel_FR`, `Wheel_RL`, `Wheel_RR`: rueda con su modelo, colocada en reposo. Su posición hace de
+  `ecar.TireOffsets` (posición de render) y el tamaño de su modelo da el radio de render.
+- Marcadores con los nombres de MW (los que ya leen `MWCarLights`/`MWExhaustFx`): `LEFT_HEADLIGHT`, `RIGHT_HEADLIGHT`,
+  `CENTRE_HEADLIGHT`, `LEFT_BRAKELIGHT`, `CENTRE_BRAKELIGHT`, `RIGHT_BRAKELIGHT`, `LEFT_REVERSE`, `RIGHT_REVERSE`,
+  `EXHAUST`, `LEFT_EXHAUST`, `RIGHT_EXHAUST`. Posición y dirección = las del objeto (convertidas a la matriz del
+  marcador de MW en la 06). Normalmente hijos de `Body`, para que se muevan con la carrocería.
+- Opcional: luz de freno con textura (en MW, `BRAKELIGHT_ON`): decidido en la 06, un hijo `BRAKELIGHT_ON` que se prende
+  con las luces de freno (ver "Modelo propio").
+
+**Componentes que faltan:** `MWCarDefinition` crea en `OnAwake` (`Components.GetOrCreate`) los componentes de la base que
+no estén en el prefab y avisa en consola. Es una red de seguridad para autos hechos con una base vieja cuando la base
+agrega un componente; el camino normal sigue siendo el prefab completo que escribe la herramienta. Hay que probar que un
+componente creado así antes de `NetworkSpawn` funciona en red (`[Sync]`, `[Rpc]`).
+
+### Qué componente lee qué
+`MWCarModel` pasa a ser la única puerta al modelo: expone `BodyPivot`, las ruedas y **`Markers`** (lista de `MWMarker`:
+nombre + matriz en ejes del modelo de MW), armada desde `MwModel` (tipo `Mw`) o desde los hijos del prefab (tipo
+`Prefab`). `MWCarLights` y `MWExhaustFx` dejan de leer el modelo por su cuenta.
+
+| Componente | De la definición | Común (base, por ruta) | Del prefab / otros componentes |
+|---|---|---|---|
+| `MWVehicle` | `Handling` | — | Rigidbody, BoxCollider; caja de `MWCarModel` |
+| `MWCarModel` | `ModelType`, `MwModel`, `MwMesh`, `FitPhysicsBox`, `HalfExtents` | — | tipo `Prefab`: `Body`, `Wheel_*`, marcadores |
+| `MWBodyMotion` | `BodyMotion` | — | `MWCarModel.BodyPivot` |
+| `MWCarLights` | `CarFx` | texturas de flares | `MWCarModel.Markers`, `BodyPivot` |
+| `MWExhaustFx` | `CarFx` | sprites de partículas | `MWCarModel.Markers`, `BodyPivot` |
+| `MWTireEffects` | `TireFx` | `skid_road.vmat`, sprites | — |
+| `MWCollisionFx` | `CollisionFx` | sprites | — |
+| `MWChaseCamera` | `Camera` | — | — |
+| `MWCarSound` | `Sound`, `SoundModules`, `EngineUpgradeLevel` | `mixmap` | biblioteca de WAV |
+| `MWAiCarSound` | (de cada auto, por su `MWCarSound`) | `mixmap` | — |
+| `MWCollisionSound` | — | `collision_sound`, `aems_fx_scrape` | — |
+| `MWHud` | — | `hud` | motor del auto |
+| `MWSandboxCar`, `MWNetState`, `MWResetCar` | — | — | `BaseChair`, `Seat`, `Eye` |
+| `MWControls`, `MWSettingsPage`, `MWControlsSettings` | — | archivo de controles de la base | — (no van en el prefab) |
+
+### `[Property]` de los componentes
+Un prefab guarda el valor de **todas** las `[Property]` de sus componentes. En un auto de tercero esos valores quedan
+congelados: si la base cambia un valor por defecto, el auto no se entera. Regla:
+- Lo que es del auto → a la definición (`CarFile`/`CarData`, `ModelFile`/`ModelData`/`MeshData`, `FxFile`/`FxData`,
+  `DataFile`/`DataRes`, `SoundFile`/`SoundData`, `AemsModulesFile`/`AemsModulesData`, `CameraFile`/`CameraData`,
+  `FitPhysicsBox`, `HalfExtentsMeters`, `EngineUpgradeLevel`). Se **quitan** de los componentes ahora, antes de que haya
+  autos de terceros (último momento para quitar sin romper a nadie).
+- Lo común (`MixMapFile`/`MixMapData`, `HudFile`/`HudData`, `SoundFile`/`ScrapeModuleFile` de `MWCollisionSound`) →
+  la base lo lee por ruta; se quitan.
+- Referencias entre componentes (`Vehicle`, `CarModel`, `ChaseCamera`, `Seat`, `SandboxCar`, `Fx`, `CarSound`, `Target`)
+  → siguen como `[Property]` opcionales (todas se buscan solas si están vacías).
+- Depuración, ajustes finos y opciones del jugador (`ShowDebug`, `ShowForces`, `ReadLocalInput`, `AutomaticShift`,
+  `StabilityControl`, `ExitHoldSeconds`, `IsPlayer`, `GroundNormalMinUp`, `Surface`/`SurfaceOverride`, `Raining`,
+  `MaxSkidSets`, `Smoke`, `SkidMarks`, `SkidOpacity`, `HorPlusFov`, `WorldClearance`, `CameraNoise`, `CameraShake`,
+  `RunCamera`, `PovType`, `Volume`, `UseMixer`, `RemoteMaxDistance`, `MaxTicksPerUpdate`, `RemoteAsAICar`, `Metric`,
+  `Scale`, `DigitFontSize`, `DigitAdvance`, `AlwaysShow`) → propiedades públicas **sin** `[Property]` (por script siguen
+  andando). Las que son del jugador (km/h o mph, cámara inicial) pueden ir a la página de ajustes (08).
+
+### Estadísticas (qué se edita y qué se deriva)
+- Formato = el JSON de `CarSpec` de hoy, en las **unidades de MW** (las de `attributes.bin`; el código convierte como el
+  juego: lb/in, pulgadas, Nm, rpm, %). No se pasa a SI: sería inventar conversiones en el medio del port.
+- Un auto propio **parte siempre de una copia completa** de un auto de MW (`new_car.py`, 07) y se edita. Sin herencia ni
+  JSON parciales: un archivo completo por auto, validado al cargar (07).
+- Editables a mano (la 07 documenta cada campo con su origen y rango): masa; motor (`Torque` por rpm, `RedLine`,
+  `MaxRpm`, `Idle`, `FlywheelMass`, `EngineBraking`); caja (`GearRatio`, `FinalGear`, `GearEfficiency`, `ShiftSpeed`,
+  `OptimalShift`, `ClutchSlip`, `TorqueConverter`), tracción (`TorqueSplit`, `Differential`); turbo (`Induction`); nitro
+  (`Nos`); neumáticos (agarre `StaticGrip`/`DynamicGrip`/`GripScale`, `YawControl`, `YawSpeed`, `Steering`, medidas
+  `SectionWidth`/`AspectRatio`/`RimSize`); frenos; suspensión (resortes, amortiguadores, barras, `RideHeight`, `Travel`,
+  `RollCenter`); aerodinámica (`AeroCoefficient`, `DragCoefficient`, `AeroCG`, `FrontWeightBias`).
+- Geometría (`WheelBase`, `TrackWidth`, `FrontAxle`): en MW son datos de la física, separados de la posición de render de
+  las ruedas (`TireOffsets`); aquí igual. En un auto `Prefab` las ruedas del prefab son el render y la física sigue en
+  `CarSpec`; la herramienta (06/07) puede copiar la geometría de las ruedas al JSON, y al cargar se avisa si difieren
+  más de unos cm.
+- Se derivan o no se tocan: radio físico de la rueda (de `SectionWidth`·`AspectRatio` + `RimSize`, como MW), media caja
+  (del modelo), masa del Rigidbody (de `Mass`), `Name`/`Model` (identidad: manda `CarId`), `Gravity`, `RigidBody`
+  (respuesta a choques de rigidbodyspecs, copia del auto de partida) y `TensorScale` (copia).
+
+### Sonido
+- La **base** trae: la biblioteca de WAV por banco y por grabación GINSU, el código, `mixmap`, el sonido de choques y
+  roce, y el preset de sonido (`sound.csx` + `soundmodules.csx`) de cada auto de MW que incluye.
+- Un auto propio **elige el sonido por nombre de auto de MW** (`SoundCar`): el `sound_<auto>.json` de MW junta motor
+  (GINSU + AEMS), caja, cambios, turbo y nitro según los datos de ese auto; elegir "el banco del motor" suelto no sirve
+  porque el patrón de cambios, el turbo y las mejoras son del auto. Solo puede elegir autos cuyo sonido esté en la base.
+- Si quiere un banco que la base no trae: lo convierte con las herramientas (05, `--addon`) y lo lleva en su carpeta
+  (`Sound`/`SoundModules` propios y WAV en `mwcar_<org>_<auto>/sound/`).
+- Opción a decidir con el usuario en la 10/12, midiendo antes el tamaño: presets de **solo sonido** en la base para más
+  motores de MW (sin modelo), para que los autos propios tengan dónde elegir.
+
+### Lo común (una sola vez, en la base)
+Controles y página de ajustes (`MWControls`, `MWSettingsPage`, `MWControlsSettings`; no van en el prefab), HUD (código,
+layout y texturas), cámara (código; los datos de cámara son por auto), red (`MWNetState`, traspaso de propiedad en
+`MWSandboxCar`), choques (`MWCollision*`; los efectos son datos por auto), mezclador, sonido de autos ajenos
+(`MWAiCarSound`), marcas y partículas (material y texturas).
+
+### Compatibilidad del BMW
+Mismo prefab y `.sent` (mismas rutas), con `MWCarDefinition` (`CarId` y `BaseCar` = `bmwm3gtre46`, todos sus recursos
+propios puestos por la herramienta para no depender de la lectura por ruta). La 04 mide antes y después: `CarSpec`
+cargado, velocidad máxima, 0–100, sonido, luces, efectos, sin errores. El auto no debe cambiar en nada visible.
+
+### Nombre: qué se renombra y cuándo
+| Qué | Hoy | Nuevo | Cuándo |
+|---|---|---|---|
+| Página de ajustes | "NFS Most Wanted" → "BMW M3 GTR" | "MW Vehicle Base" → "Settings" | 08 |
+| Archivo de controles | `nfsmw_bmw_m3_gtr_controls.txt` | `mw_vehicle_base_controls.txt` (copia el viejo si no existe el nuevo) | 08 |
+| Código y comentarios que hablan del BMW como si fuera la base | — | genéricos ("p. ej. el M3 GTR" solo como ejemplo) | 04 |
+| Clases sin prefijo (`CarSpec`, `Tire`, `Gear`, `Table`, `U`, `V3`, `EngineRacer`, `NFSMixMap`… ~120) | — | todas con prefijo `MW` | 04 (paso 0) |
+| Título del proyecto (`.sbproj`) | "NFSMW - BMW M3 GTR" | "MW Vehicle Base" | 12 |
+| Ítem del Workshop 3843708092 | título y miniatura del BMW | "MW Vehicle Base - NFS Most Wanted handling", miniatura de la base (con el BMW) | 12 (lo publica el usuario) |
+| `.sent` del BMW | "BMW M3 GTR (NFS Most Wanted)" | sin cambio (es el auto) | — |
+| `Ident`, carpeta del addon, ítem del Workshop | `nfsmw___bmw_m3_gtr`, 3843708092 | **sin cambio** (cortaría las actualizaciones) | — |
+| Paquete `azx.bmw_m3_gtr` (sbox.game, oculto) | copia vieja del código con las mismas rutas | recomendar al usuario archivarlo: si alguien lo aparece con la base montada, sus `code/*.csx` tapan o son tapados por los de la base | 12 |
+
+Clases: no se guardan en los prefabs (solo los componentes, que ya empiezan con `MW`), así que renombrarlas no rompe
+autos; se hace ya porque todos los addons montados comparten un ensamblado y un `Tire` o `Table` de otro addon chocaría.
+
+### Orden de implementación
+1. **04** (sonnet/high): paso 0, prefijo `MW` en todas las clases (con un script; commit aparte). Después `MWBaseInfo` +
+   `MWCarDefinition` + resolución de ranuras; `MWCarModel` con `Markers`; componentes leyendo de la definición; quitar
+   y degradar `[Property]` según la lista; datos empaquetados en `mw_addon/cars/<auto>/` y `mw_addon/common/` (ajuste
+   mínimo de `make_addon_data.py`); red de seguridad de componentes; regresión del BMW; probar en el editor un auto con
+   solo `Handling` propio (resto por ruta desde `BaseCar`); regenerar `mwtest_rx8` con el formato nuevo.
+2. **08** (sonnet/medium): en paralelo con la 04 una vez hecho su paso 0 (toca otros archivos).
+3. **05** (sonnet/medium): después de la 04 (los dos tocan `make_addon_data.py`). Por auto, `--addon`, GINSU en
+   `mw_addon/engine/<engineaudio>/`, manifiesto común en `entity/mw_base_files.prefab`, `make_all.py`.
+4. **06** (opus/high): después de la 04; puede ir en paralelo con la 05.
+5. **07** (después de 04 y 05), **09 → 10**, **11** (después de 06 y 07), **12** al final.
+Pruebas en el juego real (las hace el usuario cuando publique la base con el formato nuevo, antes de anunciarla para
+autos de terceros): la lectura por ruta (`mw_addon/cars/...`, `mw_addon/common/...`) con `mwtest_rx8` regenerado sin
+recursos de la base, y un auto con un componente faltante con dos jugadores.
+
+## Base de vehículos: implementación de la definición (tarea 04, 2026-12-06)
+
+- **Prefijo `MW`:** las 145 clases y enums de nivel superior de `Assets/code/*.csx` lo llevan ya (script one-shot, no se
+  versionó; se reemplazó por palabra completa fuera de cadenas, `.` y comentarios, revisando a mano `U`, `Table`, `Gear`).
+  Los 8 archivos sin prefijo se renombraron: `MWCarFxData`, `MWCarSpec`, `MWEngineRacer`, `MWInputControls` (era
+  `Controls.csx`), `MWPhysicsInfo`, `MWSuspensionRacer`, `MWTire`, `MWTireFxData` (con sus `.meta`, mismo guid). Quedaron
+  sin renombrar los enums anidados (`DriftState`, `ShiftPotential`…, no chocan entre addons). El `TypeLibrary.GetType(...)`
+  por nombre ahora usa `MWInputControls`.
+- **`MWBaseInfo`** (`FormatVersion = 1`) y **`MWCarDefinition`** (todos los campos de la tabla de la 03, primero del prefab).
+  `Slot( ranura )` devuelve el JSON del recurso propio o de `mw_addon/cars/<BaseCar|SoundCar>/<ranura>.csx` (caché por
+  ranura; error de consola una sola vez y el componente se apaga con `Enabled = false`); `SlotOf( this, ranura )` es el
+  atajo de los componentes. Lo común: `MWData.Common( "mixmap" | "hud" | "collision_sound" | "aems_fx_scrape" )`.
+  Aviso si `FormatVersion` > la de la base. Red de seguridad: crea (aviso) los componentes de la raíz que falten
+  (`FindMode.EverythingInSelf`: un componente apagado cuenta como presente).
+- **`MWCarModel`** expone `Markers` (de `MwModel.Markers`; vacío con `ModelType = Prefab`) y lee `FitPhysicsBox` /
+  `HalfExtents` de la definición; `MWCarLights` y `MWExhaustFx` toman los marcadores de ahí (se quitó `MWCarMarkers`).
+  Las rutas `data/...` ya no están en ningún componente (`grep bmwm3gtre46 Assets/code` → solo el valor por defecto de
+  `MWCarDefinition.BaseCar`). Las `[Property]` de datos se quitaron y las de depuración/ajustes pasaron a propiedades
+  normales; **`MWVehicle.ShowDebug` ahora es `false` por defecto** (el prefab del BMW lo tenía en false).
+- **`make_addon_data.py`** reescrito: empaqueta en `mw_addon/cars/bmwm3gtre46/*.csx` y `mw_addon/common/*.csx`, borra
+  `mw_addon/data/`, pone `MWCarDefinition` en el prefab y limpia las propiedades obsoletas (`OBSOLETE`). Los publicadores
+  `tools/sbox/publish_*.cs` ahora recorren `code`, `mw_addon/cars` y `mw_addon/common`. Lo de por auto (generalizar `CAR`) es de la 05.
+- **`make_test_rx8_addon.py`** regenerado: el prefab del `mwtest_rx8` solo trae `MWCarDefinition` con `Handling` propio
+  (`mwtest_rx8/data/handling.csx`) y `BaseCar = bmwm3gtre46`; no referencia ningún archivo de la base (0 rutas).
+- **Regresión (editor, mismo Play, suelo plano, gas a fondo, medición en tiempo real con ruido de ±0,5 s):**
+  `Json.Serialize( MWVehicle.Spec )` idéntico antes y después (3327 caracteres, hash 417277618); antes: 0–100 km/h 2,9 s
+  y 4,0 s en dos corridas, vmáx 390–395 km/h (≥ 40 s); después: 0–100 2,6 / 3,1 / 3,9 s, vmáx 353–359 km/h en 25 s
+  (todavía acelerando; las corridas largas antes llegaban a ~390); 12 marcadores, 6 flares, 2 escapes; sonido, cámara,
+  HUD, efectos de choque, ruedas y movimiento de carrocería cargados; sin errores en consola; con `DebugAsProxy` no
+  simula (como antes) y sin errores.
+- **Auto con solo `Handling` (por ruta):** el prefab de prueba (RX-8: masa 1631, `Name = rx8`) se ve, suena y maneja con
+  el modelo y el sonido del BMW (170 km/h en 12 s). Sin `MWTireEffects` en el prefab: la base lo crea (aviso) y anda.
+  `BaseCar = "noexiste"`: un error claro por ranura (`falta la ranura X y la base no tiene mw_addon/cars/noexiste/x.csx`),
+  los componentes de esas ranuras quedan apagados y el auto maneja sin errores por cuadro.
+- **Lección del editor:** renombrar clases/archivos o cambiar firmas en muchos archivos deja el hot-reload atascado: hubo que
+  cerrar y reabrir el editor dos veces (ver `00_COMUN.md`).
+
+## Base de vehículos: modelo propio (tarea 06, 2026-12-06)
+
+Formato `ModelType = Prefab`. Lo implementan `MWCarModel` y el ayudante `MWPrefabModel.csx` (nombres, búsqueda, cajas,
+matriz de marcador); ningún otro componente distingue el tipo. Nombres fijos y permanentes en `MWPrefabModel`.
+- **Búsqueda de hijos:** nombre exacto, a cualquier profundidad bajo la raíz, en profundidad y en el orden de los hijos;
+  se usa el primero y se avisa si hay repetidos. Sin `Body`: aviso (sin carrocería; flares y escape siguen al pivote).
+  Falta una rueda o no tiene `ModelRenderer`: error, esa rueda no se dibuja y no se mide la geometría (la física sale
+  igual de `Handling`). Sin marcadores de luces o sin marcadores de escape: un aviso por grupo.
+- **Copias locales:** los hijos del prefab son la descripción y **no se mueven nunca**. `Body`, cada rueda y
+  `BRAKELIGHT_ON` se copian (`GameObject.Clone()` + `NotSaved`/`NotNetworked`/`NetworkMode.Never` en todo el árbol) al
+  mismo árbol local del tipo Mw (`Model > BodyPivot > Body`, `Model > WheelXX > Wheel_XX`) y los originales se apagan.
+  Motivo: quien entra tarde recibe el auto ya andando; si se animaran los originales, le llegarían corridos y su reposo
+  saldría mal. Las ruedas que cuelguen de `Body` se borran de la copia de la carrocería. **`Seat`, `Eye`, `ChaseCamera`
+  y `Hud` no van dentro de `Body` ni de una rueda** (se apagarían con el original). Los colliders de `Body` no se usan
+  (la física es la caja).
+- **Ejes y caja:** ejes de la raíz = ejes del modelo de MW (X adelante, Y izquierda, Z arriba). Caja en reposo =
+  `Model.Bounds` de cada `ModelRenderer` (también apagados) de `Body` (sin las ruedas) y de las ruedas, en ejes de la
+  raíz. `FitPhysicsBox` → media caja = la mitad de esa; si no, `HalfExtents`. Origen del modelo = centro de la caja en X
+  e Y y su fondo en Z (como en el tipo Mw, donde el fondo de la caja de la física es el origen del modelo; ahí gira
+  `MWBodyMotion`). **La raíz del prefab va en el centro de esa caja** (como el BMW). Si está corrida más de 1 in, carrocería,
+  ruedas y marcadores se dibujan corridos (`PrefabShift`) y un aviso da el vector para mover todos los hijos; `Seat`/`Eye`
+  no se corren (no se puede hacer en red sin correrlos dos veces).
+- **Ruedas:** centro = centro de la caja de su modelo; radio de render = mitad de su alto (Z). `ecar.TireOffsets` =
+  (x, y, centro − radio, radio): con compresión = altura de manejo la rueda queda donde está en el prefab. El soporte
+  local está en el centro (gira bien aunque el origen del modelo de la rueda no esté en el eje) y giro/dirección van
+  encima de la rotación de reposo (una rueda izquierda puede ir girada 180°).
+- **Marcadores:** posición y giro del objeto → matriz de MW: **v2 = +X del objeto** (flecha roja: hacia donde apunta la
+  luz o salen las llamas; `MWCarLights` usa v2 como dirección del flare y `MWParticles` echa las partículas por v2),
+  v0 = +Z (arriba), v1 = derecha (v0 × v1 = v2, como los faros del M3).
+- **Luz de freno:** hijo opcional `BRAKELIGHT_ON` (lo que sea: modelo emisivo, copia con otro material, luz): se prende
+  con `MWCarLights.BrakeOn`, como `UpdateLightStateTextures`. No necesita campo en la definición.
+- **Geometría (APROXIMACIÓN):** como en MW, la física sale de `Handling` y las ruedas son solo el render (en MW no están
+  atadas: el M3 dibuja las ruedas a ±0,91 m con `TRACK_WIDTH` 1,608 m). Medido en las ruedas: `FrontAxle` = eje
+  delantero respecto del centro de la caja, `WheelBase`, `TrackWidth` = distancia entre centros de las ruedas de un eje
+  (el sentido real de trocha), radio de render. Aviso si algo difiere más de 5 cm de `Handling` (también el radio físico
+  de `SectionWidth`/`AspectRatio`/`RimSize`), con el JSON para copiar. **Para la 07:** `MWCarModel.PrefabGeometryJson`
+  (propiedad con valor, se lee por reflexión con `run_csharp` en Play) tiene `FrontAxle`, `WheelBase`, `TrackWidth`,
+  `RenderTireRadius` y `HalfExtents`.
+- **`MWBodyMotion`:** toma `TireOffsets` de las ruedas del prefab. Si el auto no trae su `BodyMotion` (usa el de
+  `BaseCar`), `RideHeight`, `ExtraPitch` y `WheelWell` van a 0 (APROXIMACIÓN: son retoques de pose de la malla de otro
+  auto; la carrocería queda como en el prefab). Balanceo, cabeceo, cambios y vibración siguen.
+- **Red:** como el BMW: cada cliente coloca las ruedas con el estado de la suspensión (simulada o `MWNetState.PlaceWheels`).
+- Otros archivos: `MWCarDefinition.HasOwn( ranura )` (solo lectura); `make_addon_data.py` corrido (el manifiesto de la base
+  suma `code/mwprefabmodel.csx`; el prefab del BMW quedó igual byte a byte).
+- **Pruebas (editor, Play, 2026-12-06)** con `tools/make_test_prefab_car.py` (buggy de Facepunch + ruedas de construcción,
+  estadísticas del BMW por `BaseCar`): sin centrar avisa el corrimiento (−3,0; 0; −37,1 in) y centrado no; caja
+  1,29 × 1,00 × 2,42 m (media); aviso de geometría con los valores esperados (FrontAxle 1,98, WheelBase 3,35, trocha
+  2,12/2,13, radios 0,44/0,58 contra los del BMW). Maneja con el manejo del BMW (0→212 km/h en ~7 s con cambios, giro con
+  balanceo, compresión distinta por rueda al girar, ruedas que giran y doblan), 6 flares (2 faros, 2 freno, 2 reversa),
+  `BRAKELIGHT_ON` prendido al frenar, llamas del escape en cada cambio desde `EXHAUST` (24 de 250 cuadros). Copia del auto
+  andando (= cliente que entra tarde: originales apagados): mismas caja, geometría y marcadores. `DebugAsProxy`: ruedas
+  apoyadas por `PlaceWheels`. **BMW:** mismo árbol, 12 marcadores, cabeceo, textura de freno y datos de `BodyMotion` sin
+  tocar; sin errores en consola.
+
+## Base de vehículos: estadísticas editables (tarea 07, 2026-12-06)
+
+- **`docs/car_stats.md`** (en inglés, para modders): flujo de trabajo, unidades, y cada campo de `handling.json` con su
+  unidad, rango visto en los 38 autos de jugador de MW, si se edita (E), con cuidado (C) o se deja (D), y qué hace en la
+  física (leído de `MWSuspensionRacer`/`MWPhysicsInfo`/`MWEngineRacer`/`MWTire`). La 12 decide si se copia a la guía.
+- **`tools/new_car.py`**: ver la tabla de herramientas. Un auto de tercero sale en `<Assets>/mwcar_<org>_<auto>/`
+  (prefab y `.sent` en la raíz de la carpeta, `data/` con JSON + `.csx`). `--camera` copia la cámara del auto de partida.
+  `--fit` recibe el texto de `MWCarModel.PrefabGeometryJson`, no el prefab (las medidas solo existen en ejecución).
+  Pruebas: creado en una carpeta de prueba (`--addon`), `--pack` rechaza `Mass = -5`, `--fit` y `--pack` ok, se niega a
+  pisar una carpeta existente y a partir de un auto no convertido.
+- **Validación al cargar:** `MWCarSpec.Load` ya no lanza; valida (`MWCarSpec.Validate( errors, warnings )`), deja **un**
+  `Log.Error` con todos los problemas y devuelve `null`; `MWVehicle` se apaga (`Enabled = false`, como cuando falta la
+  ranura) y `MWCarModel.MeasurePrefabGeometry` no mide la geometría si hay errores. Avisos: valores fuera de rango.
+  `MWCarDefinition.Validate()` (en `OnAwake`): `CarId` vacío o mal escrito, `BaseCar`/`SoundCar` que no están en la base,
+  `FitPhysicsBox` apagado con `HalfExtents` en 0. **Probado en el editor (Play):** un auto con `Torque` borrado,
+  `SectionWidth` de 1 número y `WheelBase` 0 → un solo error claro con los tres problemas y `MWVehicle` apagado, sin
+  errores por cuadro; con `BaseCar`/`SoundCar` inexistentes y `CarId` "Bad-Id" → los avisos; el BMW igual que antes.
+  Las reglas de `MWCarSpec.Validate` y `check_spec` de `new_car.py` están duplicadas: si cambia una, cambia la otra.
+  Se probaron contra los 38 autos de MW: **0 errores y 0 avisos** (la regla "RideHeight > Travel" daba aviso en 26 autos
+  y se quitó: en MW es normal).
+- Se tocaron fuera de lo previsto, mínimo: `MWVehicle.OnStart` (una línea: apagar si `Spec` es null) y
+  `MWCarModel.MeasurePrefabGeometry` (usa `Validate` en vez de comprobar nulos a mano).
+- No quedó tarea `qwen` de comentarios `/// <summary>`: los archivos chicos ya los tienen.
+
+## Auto de ejemplo con modelo propio: Buggy (tarea 11, 2026-12-06)
+
+Auto de tercero hecho solo con lo que tendría un modder, en un proyecto aparte: **`nfsmw_handling_addon/mwcar_azx_buggy/`**
+(`.sbproj` con `ParentPackage: facepunch.sandbox`; todo en `Assets/mwcar_azx_buggy/`). Modelo elegido con el usuario: el
+buggy de Facepunch (`vehicles/buggy/buggy_rigged.vmdl`, ya montado con Sandbox, sin descargas) con ruedas
+`models/construction/wheels/off_road_30.vmdl`. `CarId = azx_buggy`, `BaseCar = bmwm3gtre46` (sonido, cámara, efectos y
+resto de ranuras salen de ahí, sin `SoundCar` propio), `Handling` propio, `AzxBuggyBaseCheck`. **No se tocó ninguna línea
+de la base** (`Assets/code/`, `tools/`).
+
+**Pasos, en orden (borrador de la guía de la 12):**
+1. Crear el proyecto addon (`.sbproj`, `Type: addon`, `ParentPackage: facepunch.sandbox`, carpeta `Assets/`).
+2. `python -I tools/new_car.py bmwm3gtre46 azx buggy --addon <Assets> --model prefab --name "Buggy (MW example)"`: crea
+   `mwcar_azx_buggy/` con `data/handling.json` (copia completa de las estadísticas del BMW) + `.csx`, `buggy.prefab`,
+   `buggy.sent`, `code/azxbuggybasecheck.csx`.
+3. Poner estadísticas propias en `handling.json` (aquí: `Mass` 900, `Torque` ×0,6) y `python -I tools/new_car.py --pack <carpeta>`.
+4. Al prefab (con el editor; aquí por script) agregar los hijos del tipo `Prefab`: `Body` (carrocería; con el buggy hubo que
+   esconder las ruedas de la malla achicando sus huesos `wheel_*`), `Wheel_FL/FR/RL/RR` (modelos sueltos, mismo modelo en las
+   cuatro: con dos tamaños distintos el radio físico no puede coincidir con los dos), marcadores `LEFT/RIGHT_HEADLIGHT`,
+   `LEFT/RIGHT_BRAKELIGHT`, `LEFT/RIGHT_REVERSE`, `EXHAUST` (+x del objeto = hacia donde apunta la luz/salen las llamas),
+   `BRAKELIGHT_ON` opcional, y mover `Seat` y `Eye` al lugar del auto (la herramienta los deja en los del BMW).
+5. Spawnear en Play: `MWCarModel` avisa (a) cuánto correr los hijos para centrar la caja y (b) las medidas de las ruedas
+   (`PrefabGeometryJson`). Mover **todos** los hijos espaciales (`Body`, ruedas, `Seat`, `Eye`) el vector del aviso (aquí
+   2 vueltas: el primer vector venía de la prueba de la 06 y quedó (1,5046, 0, −0,0069) in), repetir hasta que no avise.
+6. Copiar el JSON de medidas a un archivo y `python -I tools/new_car.py --fit data/handling.json medidas.json` (copia
+   `FrontAxle`, `WheelBase`, `TrackWidth`), y a mano `Tires.SectionWidth/AspectRatio/RimSize` para que el radio físico =
+   `RenderTireRadius` (aquí 270 mm / 84 % / 17": 0,4427 m contra 0,4432). `--pack` otra vez. Sin avisos de geometría.
+7. Probar: aparecer, manejar, ver ruedas y luces, otro cliente (`DebugAsProxy`).
+
+**Resultado en Play (editor, 2026-12-06):** cero errores y cero avisos nuevos en consola (solo el "No SpawnPoint" de
+siempre). Maneja con la base: sale de 0 a los ~4 s del log (la primera corrida se quedó ~4 s quieta: el editor compilaba y avisó
+"Stall"), 100 km/h ≈ 2,4 s después, 200 ≈ 7 s después, 295 km/h a los 24 s del log (aún subiendo; sin dirección va derecho). Ruedas, faros y luces en su sitio; con el
+jugador sentado se ve el interior del buggy con el HUD; con `DebugAsProxy` las ruedas siguen puestas. No se oyó el
+sonido (lo comprueba el usuario). **Cómo se probó:** el editor solo abre un proyecto (el de la base), así que se copió
+`mwcar_azx_buggy/` a `Assets/` de la base para la prueba y se borró después; no se probó el montaje real de un addon
+aparte (pendiente 19).
+
+**Problemas encontrados (de la base/herramientas; no se arreglaron, para la 12 o una tarea nueva):**
+- `new_car.py --model prefab` deja el prefab **sin** `Body`/`Wheel_*`/marcadores y con `Seat`/`Eye` del BMW: un modder
+  sin script tiene que armarlos en el editor y adivinar nombres y ejes. Idea: que la herramienta cree un esqueleto con
+  los hijos vacíos y los marcadores en lugares razonables (y que `--fit` también corra el prefab).
+- El aviso de centrado no dice que `Seat`/`Eye` también se mueven (las copias de render sí se corren solas, ellos no).
+- `--fit` no toca el radio físico (`SectionWidth`/`AspectRatio`/`RimSize`): se calcula a mano
+  (`RimSize·0,0127 + SectionWidth·AspectRatio/100000`); la herramienta podría ofrecerlo.
+- `run_csharp`: en el editor `Game.ActiveScene.GetAllComponents<Component>()` devuelve 0 aunque el auto exista; buscar con
+  `GetAllObjects( true )` y `go.Components.GetAll()`.
+- El auto sigue sonando como el BMW (sin `SoundCar` propio); si usa `911turbo` sonaría con turbo sin `Induction` (ver tarea 10).
+
+## Autos de MW como addons aparte (2026-12-06)
+
+Decisión del usuario: cada auto de MW (menos el BMW, que queda en la base) es un addon propio, **no listado** en el
+Workshop (proyecto personal, por copyright), que usa la base. Herramientas: `tools/make_car_project.py` y
+`tools/sbox/publish_cars.py` (tabla de herramientas).
+- Rutas: iguales a las que tendría el auto en la base; son únicas por auto. Un banco de sonido que usan dos autos y no
+  la base va en los dos (mismo contenido y misma ruta: uno tapa al otro sin diferencia).
+- `make_car_model.py`: si el auto no tiene `KIT00_REAR_BRAKE`, atrás va el freno delantero (como `CarRenderInfo`,
+  `CarRender.cpp` ~1832; Gallardo). `tpk.write_png` reintenta si el editor de la base tiene el PNG abierto y no reescribe
+  si es igual.
+- Nombres: `CARNAME_*` de `Labels.bin` → texto de `English.bin` (tabla 0x39000: cantidad, offset de la tabla de
+  (hash, offset) y de los textos). Alias a mano para `corvette`, `imprezawrx`, `rx8speedt`, `a3`, `a4`, `is300`;
+  `bmwm3gtr` lleva "(bmwm3gtr)" porque el juego lo llama igual que el BMW de la base.
+- Publicación en seco probada con el 911 Turbo: el editor abre, compila (~3 min la primera vez), 174 archivos, 3,9 MB.
+- Sin probar: publicar de verdad, que Steam marque el ítem requerido, y un auto aparte montado desde el Workshop junto a
+  la base en el juego real (sí se probó con `mwtest_rx8`).
+- Miniatura: todos usan la de la base hasta que haya capturas por auto (`thumb.png` del proyecto).
+
 ## Dudas abiertas / pendientes
+
+(Las tareas citadas abajo son las viejas, borradas el 2026-12-06; están en el historial de git.)
 
 1. **Marcas** (tarea 01, addon 2026-11-20): portadas 1:1 contra el código de PC (ver "Marcas en el addon"). Queda: confirmar con capturas del juego si el ×2 del alfa es correcto (`SkidOpacity` 1 = ×2, 0,5 = sin ×2: depende del shader de PC, no visto); la visibilidad para el orden de borrado es aproximada; las marcas se calculan por paso de física (60 Hz) y no por cuadro; el `.cs` viejo (`Code/MW`) no se actualizó.
 2. Convención PS2 (0x80 = 1.0) aplicada a colores/alfa de partículas: verificar contra el juego.
@@ -223,3 +753,42 @@ en R no hace nada; gas → sale a 1.ª; archivo en automática → `AutomaticShi
     tira "GetUninitializedObject … MWSettingsPage" (sin efecto visible; la página nueva se arma bien).
     Controles 03: falta manejar en manual en el juego real (teclas, limitador, reversa) y actualizar a mano la
     descripción del Workshop (no está en el repo). Con la rueda del ratón en manual es fácil saltarse marchas.
+18. Distribución (tarea 02): falta (a) probar qué pasa con dos `.csx` de rutas distintas que declaran la misma clase
+    (en el editor compartido quedó bloqueado por permisos; hacerlo con permiso del usuario, con `LoadFile`/`RemoveFile`
+    de nombres de prueba y sin `LoadFiles`), y (b) con `mwtest_rx8` (base activada y desactivada: **probado, funciona**): falta
+    un segundo jugador entrando (que reciba los dos addons sin suscribirse) y el BMW y el RX-8 a la vez.
+20. Definición de auto (tarea 04): falta probar en el juego real un auto con un componente creado por
+    `MWCarDefinition.EnsureComponents` en red (`[Sync]`, `[Rpc]`, con dos jugadores) y regenerar/publicar `mwtest_rx8`
+    con el formato nuevo (es la prueba del pendiente 19). El 0–100 y la vmáx se midieron en tiempo real del editor (ruido
+    ±0,5 s): comparar a ojo en el juego. Los comentarios de `MWControls`/`MWSettingsPage` y el nombre del archivo de
+    controles siguen diciendo "BMW M3 GTR" (tarea 08).
+19. Diseño de la base (tarea 03): sin probar en el juego real (a) leer los datos por ruta (`FileSystem.Mounted`) desde
+    un addon montado del Workshop (en el editor anda y el paquete publicado los tiene como archivos sueltos) y (b) un
+    componente creado por `MWCarDefinition` en `OnAwake` en red. Si (a) falla: el auto de tercero referencia los
+    recursos de la base (anduvo con `mwtest_rx8`) y su publicador excluye los archivos de la base. Cámara de un auto
+    `Prefab` con los datos de `BaseCar`: las alturas de capó/paragolpes serán las del otro auto (el auto puede traer su
+    `Camera`).
+22. Estadísticas (tarea 07): `new_car.py --model prefab` deja el prefab con `ModelType = Prefab` pero **sin** `Body`/`Wheel_*` (hay que agregarlos a mano en el editor; no probado un auto completo hecho con la herramienta y un modelo propio). Sin probar en el juego real el auto de tercero en otro addon (usa `FileSystem.Mounted` por ruta, pendiente 19). El texto de `car_stats.md` sobre `TorqueConverter`, `ClutchSlip` y `YawControl` es descriptivo (no se verificó cada uno contra el decomp). Las reglas de validación están duplicadas en C# y Python.
+21. Modelo propio (tarea 06): falta probar un auto `Prefab` con 2 jugadores de verdad (ruedas y carrocería en el otro
+    cliente, alguien que entra con el auto andando) y ver a ojo flares y llamas del escape (las capturas no alcanzaron a
+    tomar las llamas). Falta probar un modelo con ruedas de origen fuera del eje y ruedas izquierdas giradas 180°, y un
+    `Body` con varios `ModelRenderer`/`SkinnedModelRenderer`. El buggy de prueba trae sus ruedas en la malla: el generador
+    las esconde achicando sus huesos `wheel_*` (`ProceduralBone`, escala 0,01; la copia local los conserva). `Seat`/`Eye` no se corren con `PrefabShift` (el autor tiene que centrar el prefab).
+
+## Herramientas por auto (tarea 05, 2026-12-06)
+
+- `make_addon_data.py` por auto + `--addon/--folder` + manifiesto de la base; `make_engine_loops.py` escribe los GINSU en `mw_addon/engine/<engineaudio>/` y ya no borra la biblioteca de sonido compartida ni los `.meta` (conservan el GUID); `make_all.py`.
+- **Regresión del BMW** (`make_all.py bmwm3gtre46` desde cero, 51 s, sin errores): datos idénticos salvo (a) `aems_fx_scrape.json`/`common/aems_fx_scrape.csx` ahora llevan `Class` y `DestructorAddr` (el archivo del repositorio era de antes de que `aems_sim.py` los agregara; `MWAems` ya los lee: solo cambia el borrado del módulo de roce) y (b) las rutas `Ginsu/*/File` del sonido (`mw_addon/engine/tvr_cerb/...`; los 107 WAV se movieron y el contenido es el mismo). En la primera corrida los `.meta` de choques perdieron su GUID (la herramienta los borraba); ya no pasa, y una segunda corrida deja los Assets byte a byte iguales.
+- **Tamaño de un auto** (WAV a 48 kHz, sin los `.vsnd_c`): bucles GINSU ~0,64 MB (107 WAV), banco AEMS del motor ~0,8 MB (`sound/engine_aems/`), datos empaquetados `mw_addon/cars/<auto>/` ~1,6 MB (casi todo `mwmesh` y `sound`), modelo+texturas+materiales ~0,7 MB. Biblioteca compartida `mw_addon/sound/`: ~6,5 MB entre todo (choques 1,6; rodadura 1,2; viento 0,8; chirridos 0,75; nitro 0,4...). Un auto nuevo suma ≈ 3,5–4 MB si comparte bancos de sonido con los que ya hay (menos de 2 MB si solo cambia el modelo). Convertir los 39 autos sin avisar no: ≈ 150 MB.
+- **Pendiente (usuario):** decidir si la base trae presets de solo sonido (`--solo-sonido`, tareas 10/12). `publish_sent_with_scripts.cs` y `publish_workshop.cs` están con `Publicar = true` en el repositorio (no lo cambié): ponlos en `false` si no quieres publicar al correrlos.
+
+## Segundo auto de MW: 911 Turbo (tarea 10, 2026-12-06)
+
+- **Auto elegido con el usuario:** `911turbo` (difiere del BMW en turbo 12 psi, tracción integral `TorqueSplit` 0,5, banco de sonido `por_996`/`CAR_46`, sin nitro, otra carrocería). Prefab `entity/nfsmw_911turbo.prefab` y `entity/911turbo.sent` ya los había hecho la 09; `make_all.py 911turbo` corre completo y sin errores.
+- **Arreglo en la herramienta (no a mano):** `make_car_model.py` exportaba una lista fija de piezas del BMW y el 911 salía **sin capó ni espejos** (en el 911 son piezas aparte: `KIT00_HOOD_A`, `KIT00_LEFT/RIGHT_SIDE_MIRROR_A`; en el BMW van en `KIT00_BODY`). Ahora la lista las incluye (un prefijo que el auto no tiene se ignora). `KIT00_SPOILER_A`/`KIT00_UNIVERSAL_SPOILER_BASE_A` son piezas instalables y no se exportan: **falta confirmar con el usuario** que el 911 de serie no lleva alerón en MW. Otras piezas del 911 que no se exportan: `KIT01..04_*` (kits de carrocería), `STYLE*_HOOD` (capós opcionales), `*_DAMAGE0_*`.
+- **Seat/Eye por auto:** el prefab clonado del BMW dejaba el asiento y los ojos en los mismos puntos. `make_addon_data.py` ahora los corre (`fit_seat`) lo que el centro del conductor de MW (`KIT00_DRIVER_A`) está corrido respecto al del BMW, relativo al centro de la caja del modelo (911: x −6,2 in, y +0,2, z +0,3). `--reseat` lo vuelve a calcular en un prefab que ya existe (parte de los del BMW). APROXIMACIÓN: no hay dato del juego para el asiento del personaje de Sandbox; no se escala el techo ni el ancho. Falta que el usuario vea al personaje sentado en el 911.
+- **Nombre:** `DISPLAY_NAMES` suma `911turbo` → "Porsche 911 Turbo" (prefab y `MWCarDefinition.DisplayName`).
+- **Prueba en Play (script con `OverrideControls`, gas a fondo en recta, piso grande):** BMW y 911 a la vez en la misma escena, cada uno con su manejo, sin errores ni avisos en la consola (salvo el aviso de siempre "No SpawnPoint"). BMW: 100 km/h a ≈2,5 s, 200 a ≈6,5 s, 310 km/h a los 16 s (aún subiendo). 911: 100 km/h a ≈3 s, 200 km/h a ≈10,6 s, 240 a los 16 s (aún subiendo). Sin dirección el 911 (AWD) va derecho y el BMW (RWD) se desvía ≈24 m en 900 m. No comparado con el juego (eso lo hace el usuario). Turbo del 911: `PSI` sube a 12 con el gas y baja en cada cambio (y es −5,5 psi de vacío en el ralentí); `MWCarSfxTurbo` activo (`IsEnabledForCar`), en el BMW apagado. Sonido: cada auto carga su banco (`tvr_cerb` / `por_996`).
+- **Primer Play tras convertir:** los WAV nuevos (`por_996`, turbo, AEMS del 46) se compilan al vuelo la primera vez y esa primera corrida avisa "Error loading resource file … vsnd_c" (97 avisos); ya compilados no vuelve a pasar. Con un editor que ya los tenga compilados no sale.
+- **Camino de `SoundCar` (paso 6):** un BMW con `SoundCar = "911turbo"` **y** sin recurso propio `Sound`/`SoundModules` (los pone en null) suena como el 911: `EngineAudio por_996`, GINSU del 996 y turbo activo; la física sigue siendo la del BMW (PSI 0). Ojo: el BMW del repositorio trae su `Sound`/`SoundModules` en el prefab, y entonces `SoundCar` **no** tiene efecto (es lo documentado: solo cubre ranuras vacías). El sonido del turbo (`MWCarSfxTurbo`) lo mueve el par motor del sonido (`EngTorque`), como en el juego, no el `PSI` de la física: un auto propio que "suena como el 911" pero no tiene `Induction` va a sonar con turbo. Pendiente de decidir con el usuario si hay que atarlo a `Induction` o dejarlo así.
+- **Tamaño que suma el 911** (WAV a 48 kHz, sin los compilados): modelo+texturas+materiales 1,14 MB; datos `mw_addon/cars/911turbo/` 1,23 MB (1,08 MB es `mwmesh`); GINSU `por_996` 0,54 MB; banco AEMS `CAR_46` ≈ 0,69 MB; turbo exótico 0,42 MB (compartible con otros autos). **≈ 4 MB.** Un preset de **solo sonido** de un auto (GINSU + AEMS + `sound.csx`/`soundmodules.csx`) pesa ≈ 1,3 MB (≈ 1,7 con turbo); 39 autos de solo sonido ≈ 50 MB si no comparten bancos (mucho menos compartiendo). Decisión pendiente del usuario.

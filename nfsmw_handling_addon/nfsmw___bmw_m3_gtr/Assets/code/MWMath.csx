@@ -5,7 +5,7 @@ using System;
 // metros) usan el Vector3 de s&box como contenedor; V3 queda como clase de funciones (UMath).
 
 /// <summary>Funciones de vector de MW sobre Vector3 (UMath).</summary>
-public static class V3
+public static class MWV3
 {
 	public static readonly Vector3 Zero = new Vector3( 0f, 0f, 0f );
 
@@ -34,14 +34,14 @@ public static class V3
 /// Orientación + posición de un cuerpo (las filas v0..v3 de la UMath::Matrix4 de MW).
 /// En .csx es clase (no hay struct): copiar con <see cref="Copy"/> cuando se necesite una copia independiente.
 /// </summary>
-public sealed class Basis
+public sealed class MWBasis
 {
 	public Vector3 Right;   // v0
 	public Vector3 Up;      // v1
 	public Vector3 Forward; // v2
 	public Vector3 Position; // v3
 
-	public Basis Copy() => new Basis { Right = Right, Up = Up, Forward = Forward, Position = Position };
+	public MWBasis Copy() => new MWBasis { Right = Right, Up = Up, Forward = Forward, Position = Position };
 
 	/// <summary>UMath::Rotate: local -> mundo (sin traslación).</summary>
 	public Vector3 Rotate( Vector3 v ) => Right * v.x + Up * v.y + Forward * v.z;
@@ -50,14 +50,14 @@ public sealed class Basis
 	public Vector3 RotateTranslate( Vector3 v ) => Rotate( v ) + Position;
 
 	/// <summary>ConvertWorldToLocal sin traslación.</summary>
-	public Vector3 InvRotate( Vector3 v ) => new Vector3( V3.Dot( v, Right ), V3.Dot( v, Up ), V3.Dot( v, Forward ) );
+	public Vector3 InvRotate( Vector3 v ) => new Vector3( MWV3.Dot( v, Right ), MWV3.Dot( v, Up ), MWV3.Dot( v, Forward ) );
 }
 
 /// <summary>
 /// Funciones y conversiones de unidades del juego (ConversionUtil.hpp, UMath.h, UTil.h).
 /// Los valores de las constantes se copian tal cual del decomp.
 /// </summary>
-public static class U
+public static class MWU
 {
 	public const float Epsilon = 0.000001f;
 	public const float PI = 3.14159265f;
@@ -130,13 +130,13 @@ public static class U
 }
 
 /// <summary>Table (Misc/Table.cpp): tabla de valores equiespaciados entre MinArg y MaxArg.</summary>
-public sealed class Table
+public sealed class MWTable
 {
 	float[] _data;
 	float _min;
 	float _indexMultiplier;
 
-	public Table( float[] data, float min, float max )
+	public MWTable( float[] data, float min, float max )
 	{
 		_data = data;
 		_min = min;
@@ -164,12 +164,12 @@ public sealed class Table
 /// Graph / tGraph&lt;float&gt; (Misc/Table.cpp): curva por puntos (x, y).
 /// En .csx no hay tuplas ni params: los puntos van intercalados { x0, y0, x1, y1, ... }.
 /// </summary>
-public sealed class Graph
+public sealed class MWGraph
 {
 	float[] _x;
 	float[] _y;
 
-	public Graph( float[] xy )
+	public MWGraph( float[] xy )
 	{
 		int n = xy.Length / 2;
 		_x = new float[n];
@@ -204,8 +204,8 @@ public sealed class Graph
 	}
 }
 
-/// <summary>AverageWindow (Misc/Table.cpp): promedio de los valores registrados en una ventana de tiempo.</summary>
-public sealed class AverageWindow
+/// <summary>MWAverageWindow (Misc/Table.cpp): promedio de los valores registrados en una ventana de tiempo.</summary>
+public sealed class MWAverageWindow
 {
 	float _timeWindow;
 	float[] _data;
@@ -216,7 +216,7 @@ public sealed class AverageWindow
 	float _total;
 	float _average;
 
-	public AverageWindow( float timeWindow, float frequency )
+	public MWAverageWindow( float timeWindow, float frequency )
 	{
 		_timeWindow = timeWindow;
 		int slots = (int)(timeWindow * frequency + 0.5f);

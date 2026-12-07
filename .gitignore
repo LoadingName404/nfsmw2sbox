@@ -13,3 +13,13 @@
 __pycache__/
 *.pyc
 re/decomp_tmp/
+
+# Qwen (ejecutor local: respuestas, reportes y pruebas)
+/tools/qwen/respuestas/
+/tools/qwen/reportes/
+/tools/qwen/_prueba/
+*.bak
+
+# Publicación y conversión por lotes (tools/make_car_project.py, tools/sbox/publish_cars.py)
+/tools/logs/
+/tools/sbox/publish_cars_config.json

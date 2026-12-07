@@ -1,0 +1,10 @@
+{
+  "Prefab": "entity/nfsmw_lancerevo8.prefab",
+  "Title": "Mitsubishi Lancer EVOLUTION VIII (NFS Most Wanted)",
+  "Description": "Mitsubishi Lancer EVOLUTION VIII with the handling, sound and effects of Need for Speed: Most Wanted. Needs the NFS Most Wanted base addon. Get in with the use key.",
+  "Category": "Vehicle",
+  "IncludeCode": true,
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

@@ -1,44 +1,44 @@
 using System;
 using System.Collections.Generic;
 
-// Port del mezclador dinámico de NFS:MW: EAXSound/Dynamic_Mixer/NFSMixMap.cpp, NFSMixMapState.cpp, NFSMixMaster.cpp
+// Port del mezclador dinámico de NFS:MW: EAXSound/Dynamic_Mixer/MWNFSMixMap.cpp, MWNFSMixMapState.cpp, NFSMixMaster.cpp
 // (NFSMixerDefines.hpp). El mapa (.mxb) se recorre como arreglo de int32 con desplazamientos en bytes, igual que el juego.
 // Los punteros int* del juego se representan con DmxRef (arreglo + índice); los bloques de memoria con listas.
 // La lógica sigue el decomp línea por línea; lo que cambia está marcado.
 
 /// <summary>Puntero a int del juego: arreglo + índice. En .csx es clase (no hay struct): null = puntero nulo.</summary>
-public sealed class DmxRef
+public sealed class MWDmxRef
 {
 	public int[] A;
 	public int I;
-	public DmxRef( int[] a, int i ) { A = a; I = i; }
-	public static bool IsNull( DmxRef r ) => r == null || r.A == null;
+	public MWDmxRef( int[] a, int i ) { A = a; I = i; }
+	public static bool IsNull( MWDmxRef r ) => r == null || r.A == null;
 	public int V { get { return A[I]; } set { A[I] = value; } }
 	public int Get( int k ) => A[I + k];
 	public void Set( int k, int v ) { A[I + k] = v; }
 }
 
-// Estructuras de NFSMixerDefines.hpp (en el juego anidadas en NFSMixMap; .csx no admite clases anidadas)
+// Estructuras de NFSMixerDefines.hpp (en el juego anidadas en MWNFSMixMap; .csx no admite clases anidadas)
 // ---------------------------------------------------------------- estructuras (NFSMixerDefines.hpp)
 
-public sealed class CurveDataProc
+public sealed class MWCurveDataProc
 {
 	public int nINPUTID;
-	public DmxRef pInputParam;
+	public MWDmxRef pInputParam;
 	public int[] Out = new int[] { 0, 0x7FFF }; // [0] dBOutput, [1] Q15Output
 	public int Q15Output { get { return Out[1]; } set { Out[1] = value; } }
 }
 
-public sealed class MixCtlShared { public int Params; public int MIXCTLOBJID, nOffset, nRatio; }
-public sealed class MixCtlUnique { public CurveDataProc pstCurveData; public int ppScaleRatios = -1; public int[] CmpdBOut = new int[1]; }
-public sealed class MixCtlProc { public MixCtlShared S; public MixCtlUnique U; }
+public sealed class MWMixCtlShared { public int Params; public int MIXCTLOBJID, nOffset, nRatio; }
+public sealed class MWMixCtlUnique { public MWCurveDataProc pstCurveData; public int ppScaleRatios = -1; public int[] CmpdBOut = new int[1]; }
+public sealed class MWMixCtlProc { public MWMixCtlShared S; public MWMixCtlUnique U; }
 
-public sealed class ThreeDShared { public int MapParams, CurStateParams, CurCamState, PrevCamState, msSinceCamTrans; }
-public sealed class ThreeDUnique
+public sealed class MWThreeDShared { public int MapParams, CurStateParams, CurCamState, PrevCamState, msSinceCamTrans; }
+public sealed class MWThreeDUnique
 {
 	public int nINPUTID;
 	public int pInputsId;
-	public DmxRef pInputs;
+	public MWDmxRef pInputs;
 	public int[] V = new int[4]; // azimuth, dBRolloff, q15Rolloff, DopplerCents
 	public float fPrevDist, fPrevDeltaDist;
 	public int azimuth { get { return V[0]; } set { V[0] = value; } }
@@ -46,28 +46,28 @@ public sealed class ThreeDUnique
 	public int q15Rolloff { get { return V[2]; } set { V[2] = value; } }
 	public int DopplerCents { get { return V[3]; } set { V[3] = value; } }
 }
-public sealed class ThreeDProc { public ThreeDShared S; public ThreeDUnique U; }
+public sealed class MWThreeDProc { public MWThreeDShared S; public MWThreeDUnique U; }
 
-public sealed class EvtShared { public int MapParms; }
-public sealed class EvtUnique
+public sealed class MWEvtShared { public int MapParms; }
+public sealed class MWEvtUnique
 {
 	public float msTimeElapsed, msResetTime;
 	public int reset, reset_level;
 	public int TriggerId;
-	public DmxRef pTriggerPtr;
+	public MWDmxRef pTriggerPtr;
 	public int ppScaleRatios = -1;
 	public int[] V = new int[] { 0, 0x7FFF }; // output, qoutput
 	public int output { get { return V[0]; } set { V[0] = value; } }
 	public int qoutput { get { return V[1]; } set { V[1] = value; } }
 }
-public sealed class EvtProc { public EvtShared S; public EvtUnique U; }
+public sealed class MWEvtProc { public MWEvtShared S; public MWEvtUnique U; }
 
-public sealed class SubShared { public int MapParams, MIXCHINID, NumInputs; }
-public sealed class SubUnique { public int pInputs = -1; public int[] Output = new int[1]; }
-public sealed class SubProc { public SubShared S; public SubUnique U; }
+public sealed class MWSubShared { public int MapParams, MIXCHINID, NumInputs; }
+public sealed class MWSubUnique { public int pInputs = -1; public int[] Output = new int[1]; }
+public sealed class MWSubProc { public MWSubShared S; public MWSubUnique U; }
 
-public sealed class MasterShared { public int MapParams, MIXCHINID, NumInputs; public int pPRESETS = -1; }
-public sealed class MasterUnique
+public sealed class MWMasterShared { public int MapParams, MIXCHINID, NumInputs; public int pPRESETS = -1; }
+public sealed class MWMasterUnique
 {
 	public int outputID;
 	public int pInputs = -1;
@@ -75,10 +75,10 @@ public sealed class MasterUnique
 	public int p3DData = -1;
 	public int[] pOutputs;
 }
-public sealed class MasterProc { public MasterShared S; public MasterUnique U; }
+public sealed class MWMasterProc { public MWMasterShared S; public MWMasterUnique U; }
 
 
-public sealed class NFSMixMap
+public sealed class MWNFSMixMap
 {
 	// NFSMixerDefines.hpp / SFXObj_Enums.hpp
 	public const int DMX_VOL = 0, DMX_PITCH = 1, DMX_FREQ = 2, DMX_AZIM = 3, DMX_DEPTH = 4;
@@ -103,7 +103,7 @@ public sealed class NFSMixMap
 	public int NumStates;
 	int StateTableOffset;
 	public int[] m_StateRefCount = new int[13];
-	public NFSMixMapState[] m_pStateProcs;
+	public MWNFSMixMapState[] m_pStateProcs;
 
 	int m_PrevCamState, m_CurCamState;
 	float m_fDeltaTime, m_msDeltaTime;
@@ -117,32 +117,32 @@ public sealed class NFSMixMap
 	int[,] m_CurveProcsTotal = new int[10, 2];
 
 	// bloques (en el juego, memoria contigua asignada en AllocateMixerMemory)
-	List<CurveDataProc>[] m_CurveGroups = new List<CurveDataProc>[10];
+	List<MWCurveDataProc>[] m_CurveGroups = new List<MWCurveDataProc>[10];
 	int[] m_pScaleIds;
-	DmxRef[] m_pScalePtrArray;
-	public List<MixCtlShared> m_pMixCtlData_S = new List<MixCtlShared>();
-	public List<MixCtlProc> m_pMixCtlProc = new List<MixCtlProc>();
-	public List<ThreeDShared> m_p3DMixCtlData_S = new List<ThreeDShared>();
-	public List<ThreeDProc> m_p3DMixCtlProc = new List<ThreeDProc>();
-	public List<EvtProc> m_pEvtMixCtlProc = new List<EvtProc>();
-	public List<SubProc> m_pSubChProc = new List<SubProc>();
-	public List<MasterProc> m_pMasterChProc = new List<MasterProc>();
+	MWDmxRef[] m_pScalePtrArray;
+	public List<MWMixCtlShared> m_pMixCtlData_S = new List<MWMixCtlShared>();
+	public List<MWMixCtlProc> m_pMixCtlProc = new List<MWMixCtlProc>();
+	public List<MWThreeDShared> m_p3DMixCtlData_S = new List<MWThreeDShared>();
+	public List<MWThreeDProc> m_p3DMixCtlProc = new List<MWThreeDProc>();
+	public List<MWEvtProc> m_pEvtMixCtlProc = new List<MWEvtProc>();
+	public List<MWSubProc> m_pSubChProc = new List<MWSubProc>();
+	public List<MWMasterProc> m_pMasterChProc = new List<MWMasterProc>();
 	List<int> m_SubInputIds = new List<int>();
-	DmxRef[] m_pSubChannelInputs;
+	MWDmxRef[] m_pSubChannelInputs;
 	List<int> m_MasterInputIds = new List<int>();
-	DmxRef[] m_pMasterChannelInputs;
-	ThreeDProc[] m_pMasterChannel3D;
+	MWDmxRef[] m_pMasterChannelInputs;
+	MWThreeDProc[] m_pMasterChannel3D;
 
 	/// <summary>(short)x del juego.</summary>
 	public static int S16( int x ) => ((x & 0xFFFF) ^ 0x8000) - 0x8000;
 
 	public bool IsMapReady { get; private set; }
 
-	public NFSMixMap( int[] words, MWMixer host )
+	public MWNFSMixMap( int[] words, MWMixer host )
 	{
 		m_pMixMap = new int[words.Length]; for ( int i = 0; i < words.Length; i++ ) m_pMixMap[i] = words[i]; // el juego modifica el mapa en memoria (AddScaleIDs, CreateEvtMixCtls)
 		m_Host = host;
-		for ( int i = 0; i < 10; i++ ) m_CurveGroups[i] = new List<CurveDataProc>();
+		for ( int i = 0; i < 10; i++ ) m_CurveGroups[i] = new List<MWCurveDataProc>();
 	}
 
 	// ================================================================ NFSMixMaster::InitMixMap
@@ -150,7 +150,7 @@ public sealed class NFSMixMap
 	public void InitMixMap()
 	{
 		InitMixMapHeader();
-		m_pStateProcs = new NFSMixMapState[NumStates];
+		m_pStateProcs = new MWNFSMixMapState[NumStates];
 
 		for ( int i = 0; i < 13 && i < NumStates; i++ )
 			for ( int n = 0; n < m_StateRefCount[i]; n++ )
@@ -171,7 +171,7 @@ public sealed class NFSMixMap
 		IsMapReady = true;
 	}
 
-	/// <summary>NFSMixMap::InitMixMap + PreProcessMixMap (conteos para dimensionar los bloques).</summary>
+	/// <summary>MWNFSMixMap::InitMixMap + PreProcessMixMap (conteos para dimensionar los bloques).</summary>
 	void InitMixMapHeader()
 	{
 		m_MapType = m_pMixMap[0];
@@ -302,13 +302,13 @@ public sealed class NFSMixMap
 
 	public int RefCount( int state ) => state >= 0 && state < 13 ? m_StateRefCount[state] : 0;
 
-	// ================================================================ creación (NFSMixMap.cpp)
+	// ================================================================ creación (MWNFSMixMap.cpp)
 
 	void CreateMainMapState( int estate, int numstates, int objnum )
 	{
 		if ( m_pStateProcs[estate] is null )
 		{
-			m_pStateProcs[estate] = new NFSMixMapState( this );
+			m_pStateProcs[estate] = new MWNFSMixMapState( this );
 			m_pStateProcs[estate].Initialize( estate, numstates, objnum );
 		}
 
@@ -326,14 +326,14 @@ public sealed class NFSMixMap
 	public int ReadWord( int byteOff ) => W( byteOff );
 	public void WriteWord( int byteOff, int v ) => SetW( byteOff, v );
 
-	public CurveDataProc GetCurveDataPtr( int nINPUTID )
+	public MWCurveDataProc GetCurveDataPtr( int nINPUTID )
 	{
 		int ncurve = (nINPUTID >> 24) & 0xF;
 		var group = m_CurveGroups[ncurve];
 		foreach ( var c in group )
 			if ( c.nINPUTID == nINPUTID ) return c;
 		// el juego reserva m_CurveProcsTotal[ncurve][0] entradas por curva; aquí la lista crece
-		var pcdp = new CurveDataProc { nINPUTID = nINPUTID };
+		var pcdp = new MWCurveDataProc { nINPUTID = nINPUTID };
 		group.Add( pcdp );
 		m_CurveProcsTotal[ncurve, 1]++;
 		return pcdp;
@@ -381,11 +381,11 @@ public sealed class NFSMixMap
 		if ( i < m_pScaleIds.Length ) m_pScaleIds[i] = id;
 	}
 
-	public MixCtlShared AssignMixCtlDataPtrs( MixCtlProc pmixctl, int pparms, int nstateindex, int ctlcount )
+	public MWMixCtlShared AssignMixCtlDataPtrs( MWMixCtlProc pmixctl, int pparms, int nstateindex, int ctlcount )
 	{
 		if ( nstateindex == 0 )
 		{
-			var s = new MixCtlShared();
+			var s = new MWMixCtlShared();
 			m_pMixCtlData_S.Add( s );
 			pmixctl.S = s;
 		}
@@ -395,9 +395,9 @@ public sealed class NFSMixMap
 			int MIXCTLOBJID = (inId & 0x0F000000) | (inId & 0x00FF0000) | ((inId >> 16) & 0xE000) | ctlcount | (m_MapType << 8);
 			foreach ( var ps in m_pMixCtlData_S )
 				if ( ps.MIXCTLOBJID == MIXCTLOBJID ) pmixctl.S = ps;
-			pmixctl.S ??= new MixCtlShared();
+			pmixctl.S ??= new MWMixCtlShared();
 		}
-		pmixctl.U = new MixCtlUnique();
+		pmixctl.U = new MWMixCtlUnique();
 		return pmixctl.S;
 	}
 
@@ -436,14 +436,14 @@ public sealed class NFSMixMap
 		}
 	}
 
-	/// <summary>NFSMixMap::GetObjectPtr. Para 3D con bHACKINIT devuelve el proc en <paramref name="proc3D"/>.</summary>
+	/// <summary>MWNFSMixMap::GetObjectPtr. Para 3D con bHACKINIT devuelve el proc en <paramref name="proc3D"/>.</summary>
 	/// <remarks>.csx no admite out: el proc 3D queda en <see cref="_proc3D"/>.</remarks>
-	ThreeDProc _proc3D;
+	MWThreeDProc _proc3D;
 
-	DmxRef GetObjectPtr( int sfxid, bool busedB, bool bHACKINIT )
+	MWDmxRef GetObjectPtr( int sfxid, bool busedB, bool bHACKINIT )
 	{
 		_proc3D = null;
-		var ptr = new DmxRef( DUMMYINPUT, 0 );
+		var ptr = new MWDmxRef( DUMMYINPUT, 0 );
 		int ntype = (sfxid >> 29) & 7; // tipo 0x00/0x20/.../0xA0 >> 5
 		int nstate = (sfxid >> 16) & 0xFF;
 		int ninst = (sfxid >> 11) & 0x1F;
@@ -456,7 +456,7 @@ public sealed class NFSMixMap
 				{
 					var p = sp?.GetMixCtlProc( nidx, ninst );
 					if ( p is null ) break; // en el juego, puntero nulo
-					ptr = busedB ? new DmxRef( p.U.CmpdBOut, 0 ) : new DmxRef( p.U.pstCurveData.Out, 1 );
+					ptr = busedB ? new MWDmxRef( p.U.CmpdBOut, 0 ) : new MWDmxRef( p.U.pstCurveData.Out, 1 );
 					break;
 				}
 			case 1:
@@ -464,12 +464,12 @@ public sealed class NFSMixMap
 					if ( (sfxid & 0x10000000) == 0 )
 					{
 						var pmch = sp?.GetMasterMixChProc( nidx, ninst );
-						if ( pmch is not null ) ptr = new DmxRef( pmch.U.Output, 0 );
+						if ( pmch is not null ) ptr = new MWDmxRef( pmch.U.Output, 0 );
 					}
 					else
 					{
 						var psch = sp?.GetSubMixChProc( nidx, ninst );
-						if ( psch is not null ) ptr = new DmxRef( psch.U.Output, 0 );
+						if ( psch is not null ) ptr = new MWDmxRef( psch.U.Output, 0 );
 					}
 					break;
 				}
@@ -483,7 +483,7 @@ public sealed class NFSMixMap
 						pinput = new int[16]; // GetNextInputBlock
 						m_Host.SetSFXOutCallback( sfxid, pinput );
 					}
-					ptr = new DmxRef( pinput, idx );
+					ptr = new MWDmxRef( pinput, idx );
 					break;
 				}
 			case 4:
@@ -491,14 +491,14 @@ public sealed class NFSMixMap
 					var p3d = sp?.Get3DMixCtlProc( nidx, ninst );
 					if ( p3d is null ) break;
 					if ( bHACKINIT ) { _proc3D = p3d; break; }
-					ptr = busedB ? new DmxRef( p3d.U.V, 1 ) : new DmxRef( p3d.U.V, 2 );
+					ptr = busedB ? new MWDmxRef( p3d.U.V, 1 ) : new MWDmxRef( p3d.U.V, 2 );
 					break;
 				}
 			case 5:
 				{
 					var pevt = sp?.GetEvtMixCtlProc( nidx, ninst );
 					if ( pevt is null ) break;
-					ptr = busedB ? new DmxRef( pevt.U.V, 0 ) : new DmxRef( pevt.U.V, 1 );
+					ptr = busedB ? new MWDmxRef( pevt.U.V, 0 ) : new MWDmxRef( pevt.U.V, 1 );
 					break;
 				}
 		}
@@ -511,7 +511,7 @@ public sealed class NFSMixMap
 			foreach ( var pcdp in m_CurveGroups[c] )
 				pcdp.pInputParam = GetObjectPtr( pcdp.nINPUTID, false, false );
 
-		m_pScalePtrArray = new DmxRef[m_ScaleParamsAdded];
+		m_pScalePtrArray = new MWDmxRef[m_ScaleParamsAdded];
 		for ( int k = 0; k < m_ScaleParamsAdded; k++ )
 			m_pScalePtrArray[k] = GetObjectPtr( m_pScaleIds[k], false, false );
 
@@ -521,12 +521,12 @@ public sealed class NFSMixMap
 		foreach ( var pevp in m_pEvtMixCtlProc )
 			pevp.U.pTriggerPtr = GetObjectPtr( pevp.U.TriggerId, false, false );
 
-		m_pSubChannelInputs = new DmxRef[m_SubInputIds.Count];
+		m_pSubChannelInputs = new MWDmxRef[m_SubInputIds.Count];
 		for ( int k = 0; k < m_SubInputIds.Count; k++ )
 			m_pSubChannelInputs[k] = GetObjectPtr( m_SubInputIds[k], true, false );
 
-		m_pMasterChannelInputs = new DmxRef[m_MasterInputIds.Count];
-		m_pMasterChannel3D = new ThreeDProc[m_MasterInputIds.Count];
+		m_pMasterChannelInputs = new MWDmxRef[m_MasterInputIds.Count];
+		m_pMasterChannel3D = new MWThreeDProc[m_MasterInputIds.Count];
 		for ( int k = 0; k < m_MasterInputIds.Count; k++ )
 		{
 			m_pMasterChannelInputs[k] = GetObjectPtr( m_MasterInputIds[k], true, true );
@@ -549,15 +549,15 @@ public sealed class NFSMixMap
 		for ( int c = 0; c < 10; c++ )
 			foreach ( var pcvdp in m_CurveGroups[c] )
 			{
-				pcvdp.Q15Output = NFSMixShape.GetCurveOutput( (pcvdp.nINPUTID >> 24) & 0xF, pcvdp.pInputParam.V, false );
-				pcvdp.Out[0] = NFSMixShape.GetdBFromQ15( pcvdp.Q15Output );
+				pcvdp.Q15Output = MWNFSMixShape.GetCurveOutput( (pcvdp.nINPUTID >> 24) & 0xF, pcvdp.pInputParam.V, false );
+				pcvdp.Out[0] = MWNFSMixShape.GetdBFromQ15( pcvdp.Q15Output );
 			}
 
 		foreach ( var pmxdp in m_pMixCtlProc )
 		{
 			int Q15Val = ((0x7FFF - pmxdp.U.pstCurveData.Q15Output) * pmxdp.S.nRatio) >> 15;
 			int nout = 0x7FFF - Q15Val;
-			nout = NFSMixShape.GetdBFromQ15( nout );
+			nout = MWNFSMixShape.GetdBFromQ15( nout );
 			nout += pmxdp.S.nOffset;
 
 			int scaleby = 0x7FFF;
@@ -609,7 +609,7 @@ public sealed class NFSMixMap
 				// El decomp (GameCube, big-endian) lee *(short*)&MixData = los 16 bits altos del int. En PC el mismo valor
 				// (ganancia base del canal, p. ej. 0xFE70 = -4 dB; los bajos son siempre 0xD8F0 = -100 dB) está también arriba.
 				int mixData = W( s.MapParams + 4 );
-				u.Output[0] = NFSMixMap.S16( mixData >> 16 );
+				u.Output[0] = MWNFSMixMap.S16( mixData >> 16 );
 				if ( u.pInputs >= 0 )
 				{
 					int numin = s.NumInputs & 0xFF;
@@ -639,7 +639,7 @@ public sealed class NFSMixMap
 					int nmasteridx = W( pPresets );
 					int nIndex = nmasteridx >> 26;
 					int n3DIndex = (nmasteridx >> 21) & 0x1F;
-					int vol = NFSMixMap.S16( nmasteridx );
+					int vol = MWNFSMixMap.S16( nmasteridx );
 					int num3d = (pMChP.S.NumInputs >> 16) & 0x1F;
 					int outv;
 					int shift = (nIndex & 1) << 4;
@@ -663,7 +663,7 @@ public sealed class NFSMixMap
 									outv = (p3d?.U.dBRolloff ?? -10000) + u.Output[0] + vol;
 									if ( outv < -10000 ) outv = -10000;
 									if ( outv > 0 ) outv = 0;
-									outv = NFSMixShape.GetQ15FromHundredthsdB( outv );
+									outv = MWNFSMixShape.GetQ15FromHundredthsdB( outv );
 									break;
 								case 1:
 									outv = (p3d?.U.DopplerCents ?? 0) + u.Output[0] + vol;
@@ -690,7 +690,7 @@ public sealed class NFSMixMap
 							case 4:
 								if ( outv < -10000 ) outv = -10000;
 								if ( outv > 0 ) outv = 0;
-								outv = NFSMixShape.GetQ15FromHundredthsdB( outv );
+								outv = MWNFSMixShape.GetQ15FromHundredthsdB( outv );
 								break;
 							case 1:
 								if ( outv > 0x960 ) outv = 0x960;
@@ -700,7 +700,7 @@ public sealed class NFSMixMap
 								{
 									if ( outv < -10000 ) outv = -10000;
 									if ( outv > 0 ) outv = 0;
-									float ftmp = NFSMixShape.GetPitchMultFromCents( outv );
+									float ftmp = MWNFSMixShape.GetPitchMultFromCents( outv );
 									outv = (int)(ftmp * 25000.0f);
 									break;
 								}
@@ -775,7 +775,7 @@ public sealed class NFSMixMap
 	static float StageMs( int param ) => (param & 0xFFF) * 16.66667f;
 	static int StageCurve( int param ) => (param >> 12) & 0xF;
 
-	void UpdateATREvent( EvtProc p )
+	void UpdateATREvent( MWEvtProc p )
 	{
 		int parms = p.S.MapParms;
 		var u = p.U;
@@ -795,7 +795,7 @@ public sealed class NFSMixMap
 				return;
 			}
 			int ndt = (int)(u.msTimeElapsed * 32767.0f / ftstage_0);
-			u.qoutput = nSwing < 0 ? NFSMixShape.GetCurveOutput( ncurvestage_0, ndt, false ) : 0x7FFF - NFSMixShape.GetCurveOutput( ncurvestage_0, ndt, false );
+			u.qoutput = nSwing < 0 ? MWNFSMixShape.GetCurveOutput( ncurvestage_0, ndt, false ) : 0x7FFF - MWNFSMixShape.GetCurveOutput( ncurvestage_0, ndt, false );
 		}
 		else
 		{
@@ -812,7 +812,7 @@ public sealed class NFSMixMap
 					return;
 				}
 				int ndt = (int)(32767.0f - (u.msTimeElapsed - u.msResetTime) * 32767.0f / ftstage_2);
-				u.qoutput = nSwing < 0 ? NFSMixShape.GetCurveOutput( ncurvestage_2, ndt, false ) : 0x7FFF - NFSMixShape.GetCurveOutput( ncurvestage_2, ndt, false );
+				u.qoutput = nSwing < 0 ? MWNFSMixShape.GetCurveOutput( ncurvestage_2, ndt, false ) : 0x7FFF - MWNFSMixShape.GetCurveOutput( ncurvestage_2, ndt, false );
 			}
 			else
 			{
@@ -847,7 +847,7 @@ public sealed class NFSMixMap
 		u.output = (int)(nratio * nSwing);
 	}
 
-	void UpdateASREvent( EvtProc p )
+	void UpdateASREvent( MWEvtProc p )
 	{
 		int parms = p.S.MapParms;
 		var u = p.U;
@@ -861,14 +861,14 @@ public sealed class NFSMixMap
 		if ( u.msTimeElapsed < ftstage_0 )
 		{
 			int ndt = (int)(u.msTimeElapsed * 32767.0f / ftstage_0);
-			u.qoutput = nSwing < 0 ? NFSMixShape.GetCurveOutput( ncurvestage_0, ndt, false ) : 0x7FFF - NFSMixShape.GetCurveOutput( ncurvestage_0, ndt, false );
+			u.qoutput = nSwing < 0 ? MWNFSMixShape.GetCurveOutput( ncurvestage_0, ndt, false ) : 0x7FFF - MWNFSMixShape.GetCurveOutput( ncurvestage_0, ndt, false );
 		}
 		else if ( u.msTimeElapsed - ftstage_0 > ftstage_1 )
 		{
 			if ( u.msTimeElapsed - (ftstage_0 + ftstage_1) < ftstage_2 )
 			{
 				int ndt = (int)(32767.0f - (u.msTimeElapsed - (ftstage_0 + ftstage_1)) * 32767.0f / ftstage_2);
-				u.qoutput = nSwing < 0 ? NFSMixShape.GetCurveOutput( ncurvestage_2, ndt, false ) : 0x7FFF - NFSMixShape.GetCurveOutput( ncurvestage_2, ndt, false );
+				u.qoutput = nSwing < 0 ? MWNFSMixShape.GetCurveOutput( ncurvestage_2, ndt, false ) : 0x7FFF - MWNFSMixShape.GetCurveOutput( ncurvestage_2, ndt, false );
 			}
 			else
 			{
@@ -882,7 +882,7 @@ public sealed class NFSMixMap
 		u.output = (int)(nratio * nSwing);
 	}
 
-	void UpdateAREvent( EvtProc p )
+	void UpdateAREvent( MWEvtProc p )
 	{
 		int parms = p.S.MapParms;
 		var u = p.U;
@@ -895,12 +895,12 @@ public sealed class NFSMixMap
 		if ( u.msTimeElapsed < ftstage_0 )
 		{
 			int ndt = (int)(u.msTimeElapsed * 32767.0f / ftstage_0);
-			u.qoutput = nSwing < 0 ? NFSMixShape.GetCurveOutput( ncurvestage_0, ndt, false ) : 0x7FFF - NFSMixShape.GetCurveOutput( ncurvestage_0, ndt, false );
+			u.qoutput = nSwing < 0 ? MWNFSMixShape.GetCurveOutput( ncurvestage_0, ndt, false ) : 0x7FFF - MWNFSMixShape.GetCurveOutput( ncurvestage_0, ndt, false );
 		}
 		else if ( u.msTimeElapsed - ftstage_0 < ftstage_2 )
 		{
 			int ndt = (int)(32767.0f - (u.msTimeElapsed - ftstage_0) * 32767.0f / ftstage_2);
-			u.qoutput = nSwing < 0 ? NFSMixShape.GetCurveOutput( ncurvestage_2, ndt, false ) : 0x7FFF - NFSMixShape.GetCurveOutput( ncurvestage_2, ndt, false );
+			u.qoutput = nSwing < 0 ? MWNFSMixShape.GetCurveOutput( ncurvestage_2, ndt, false ) : 0x7FFF - MWNFSMixShape.GetCurveOutput( ncurvestage_2, ndt, false );
 		}
 		else
 		{
@@ -967,7 +967,7 @@ public sealed class NFSMixMap
 			var fmaxdist = new float[2];
 			var fdist = new float[2];
 			int uAverage = 0;
-			int nqOne = NFSMixShape.SHAPE_DWN_LINEAR, nqTwo = NFSMixShape.SHAPE_DWN_LINEAR;
+			int nqOne = MWNFSMixShape.SHAPE_DWN_LINEAR, nqTwo = MWNFSMixShape.SHAPE_DWN_LINEAR;
 
 			fdist[0] = nDistType == 0 ? inp.Get( 1 ) * 0.01f : (nDistType == 1 ? inp.Get( 0 ) * 0.01f : -1.00000006f);
 			fdist[1] = fdist[0];
@@ -1001,8 +1001,8 @@ public sealed class NFSMixMap
 				fdist[k] = (fdist[k] - fmindist[k]) / (fmaxdist[k] - fmindist[k]);
 			}
 
-			u.q15Rolloff = NFSMixShape.GetAzimShapeOutput( nqOne, nqTwo, (int)(fdist[0] * 32767.0f), (int)(fdist[1] * 32767.0f), uAverage );
-			u.dBRolloff = NFSMixShape.GetdBFromQ15( u.q15Rolloff );
+			u.q15Rolloff = MWNFSMixShape.GetAzimShapeOutput( nqOne, nqTwo, (int)(fdist[0] * 32767.0f), (int)(fdist[1] * 32767.0f), uAverage );
+			u.dBRolloff = MWNFSMixShape.GetdBFromQ15( u.q15Rolloff );
 
 			if ( (ntables & 0xFFFF) != 0 )
 			{
@@ -1017,7 +1017,7 @@ public sealed class NFSMixMap
 					{
 						float divisor = fvelsound + fvel;
 						if ( divisor <= 0.0f ) divisor = fvelsound;
-						fcents = NFSMixShape.GetCentsFromPitchMult( fvelsound / divisor );
+						fcents = MWNFSMixShape.GetCentsFromPitchMult( fvelsound / divisor );
 					}
 				}
 				else
@@ -1028,7 +1028,7 @@ public sealed class NFSMixMap
 					{
 						float divisor = fvelsound + fvel;
 						if ( divisor <= 0.0f ) divisor = fvelsound;
-						fcents = NFSMixShape.GetCentsFromPitchMult( fvelsound / divisor );
+						fcents = MWNFSMixShape.GetCentsFromPitchMult( fvelsound / divisor );
 					}
 					else inp.Set( 15, inp.Get( 15 ) & -1073741825 );
 				}
@@ -1044,22 +1044,22 @@ public sealed class NFSMixMap
 	}
 }
 
-/// <summary>NFSMixMapState (NFSMixMapState.cpp): un estado del mapa (eMM_*) y una instancia (objeto).</summary>
-public sealed class NFSMixMapState
+/// <summary>MWNFSMixMapState (MWNFSMixMapState.cpp): un estado del mapa (eMM_*) y una instancia (objeto).</summary>
+public sealed class MWNFSMixMapState
 {
-	NFSMixMap m_pNFSMixMap;
+	MWNFSMixMap m_pNFSMixMap;
 	public int m_StateIndex, m_ThisStateRefCnt, m_ObjectIndex, m_NumStateCopies;
-	public NFSMixMapState m_pFirstInstance;
-	List<NFSMixMapState> _instances = new List<NFSMixMapState>(); // solo en la primera instancia (memoria contigua en el juego)
+	public MWNFSMixMapState m_pFirstInstance;
+	List<MWNFSMixMapState> _instances = new List<MWNFSMixMapState>(); // solo en la primera instancia (memoria contigua en el juego)
 	int m_pMMStateHdr;
 
-	public List<MixCtlProc> MixCtlProcs = new List<MixCtlProc>();
-	public List<ThreeDProc> ThreeDProcs = new List<ThreeDProc>();
-	public List<EvtProc> EvtProcs = new List<EvtProc>();
-	public List<SubProc> SubProcs = new List<SubProc>();
-	public List<MasterProc> MasterProcs = new List<MasterProc>();
+	public List<MWMixCtlProc> MixCtlProcs = new List<MWMixCtlProc>();
+	public List<MWThreeDProc> ThreeDProcs = new List<MWThreeDProc>();
+	public List<MWEvtProc> EvtProcs = new List<MWEvtProc>();
+	public List<MWSubProc> SubProcs = new List<MWSubProc>();
+	public List<MWMasterProc> MasterProcs = new List<MWMasterProc>();
 
-	public NFSMixMapState( NFSMixMap map ) => m_pNFSMixMap = map;
+	public MWNFSMixMapState( MWNFSMixMap map ) => m_pNFSMixMap = map;
 
 	int W( int byteOff ) => m_pNFSMixMap.ReadWord( byteOff );
 
@@ -1076,7 +1076,7 @@ public sealed class NFSMixMapState
 		}
 	}
 
-	public void AddMixState( int objnum, NFSMixMapState pinst0 )
+	public void AddMixState( int objnum, MWNFSMixMapState pinst0 )
 	{
 		m_pFirstInstance = pinst0;
 		if ( objnum == 0 )
@@ -1086,23 +1086,23 @@ public sealed class NFSMixMapState
 		}
 		else
 		{
-			var ps = new NFSMixMapState( m_pNFSMixMap ) { m_pFirstInstance = pinst0 };
+			var ps = new MWNFSMixMapState( m_pNFSMixMap ) { m_pFirstInstance = pinst0 };
 			pinst0._instances.Add( ps );
 			ps.Initialize( m_StateIndex, 1, objnum );
 		}
 	}
 
 	public int GetStateRefCount() => m_pFirstInstance.m_ThisStateRefCnt;
-	public NFSMixMapState GetMixMapProc( int refcnt ) => refcnt < m_pFirstInstance._instances.Count ? m_pFirstInstance._instances[refcnt] : null;
+	public MWNFSMixMapState GetMixMapProc( int refcnt ) => refcnt < m_pFirstInstance._instances.Count ? m_pFirstInstance._instances[refcnt] : null;
 	public void SetStateHdr( int phdr ) => m_pMMStateHdr = phdr;
 
-	NFSMixMapState Inst( int n ) => n >= 0 && n < m_pFirstInstance._instances.Count ? m_pFirstInstance._instances[n] : null;
+	MWNFSMixMapState Inst( int n ) => n >= 0 && n < m_pFirstInstance._instances.Count ? m_pFirstInstance._instances[n] : null;
 
-	public MixCtlProc GetMixCtlProc( int id, int inst ) { var s = Inst( inst ); int i = id & 0xFF; return s is not null && i < s.MixCtlProcs.Count ? s.MixCtlProcs[i] : null; }
-	public ThreeDProc Get3DMixCtlProc( int id, int inst ) { var s = Inst( inst ); int i = id & 0xFF; return s is not null && i < s.ThreeDProcs.Count ? s.ThreeDProcs[i] : null; }
-	public EvtProc GetEvtMixCtlProc( int id, int inst ) { var s = Inst( inst ); int i = id & 0xFF; return s is not null && i < s.EvtProcs.Count ? s.EvtProcs[i] : null; }
-	public SubProc GetSubMixChProc( int id, int inst ) { var s = Inst( inst ); int i = id & 0xFF; return s is not null && i < s.SubProcs.Count ? s.SubProcs[i] : null; }
-	public MasterProc GetMasterMixChProc( int id, int inst ) { var s = Inst( inst ); int i = id & 0xFF; return s is not null && i < s.MasterProcs.Count ? s.MasterProcs[i] : null; }
+	public MWMixCtlProc GetMixCtlProc( int id, int inst ) { var s = Inst( inst ); int i = id & 0xFF; return s is not null && i < s.MixCtlProcs.Count ? s.MixCtlProcs[i] : null; }
+	public MWThreeDProc Get3DMixCtlProc( int id, int inst ) { var s = Inst( inst ); int i = id & 0xFF; return s is not null && i < s.ThreeDProcs.Count ? s.ThreeDProcs[i] : null; }
+	public MWEvtProc GetEvtMixCtlProc( int id, int inst ) { var s = Inst( inst ); int i = id & 0xFF; return s is not null && i < s.EvtProcs.Count ? s.EvtProcs[i] : null; }
+	public MWSubProc GetSubMixChProc( int id, int inst ) { var s = Inst( inst ); int i = id & 0xFF; return s is not null && i < s.SubProcs.Count ? s.SubProcs[i] : null; }
+	public MWMasterProc GetMasterMixChProc( int id, int inst ) { var s = Inst( inst ); int i = id & 0xFF; return s is not null && i < s.MasterProcs.Count ? s.MasterProcs[i] : null; }
 
 	int Off( int field ) => W( m_pMMStateHdr + 4 * field ); // 1 MixCtl, 2 3D, 3 Sub, 4 Master, 5 Preset, 6 Event
 
@@ -1123,7 +1123,7 @@ public sealed class NFSMixMapState
 
 			var pcurvedata = m_pNFSMixMap.GetCurveDataPtr( mixInputId );
 			int pscaleaddr = m_pNFSMixMap.AddScaleIDs( pparams, 8, m_ObjectIndex, false );
-			var pmcp = new MixCtlProc();
+			var pmcp = new MWMixCtlProc();
 			m_pNFSMixMap.m_pMixCtlProc.Add( pmcp );
 			m_pNFSMixMap.AssignMixCtlDataPtrs( pmcp, pparams, m_ObjectIndex, n );
 
@@ -1139,7 +1139,7 @@ public sealed class NFSMixMapState
 				ntmp = -pmcp.S.nOffset;
 			}
 			else ntmp = swing | -65536;
-			pmcp.S.nRatio = 0x7FFF - NFSMixShape.GetQ15FromHundredthsdB( ntmp );
+			pmcp.S.nRatio = 0x7FFF - MWNFSMixShape.GetQ15FromHundredthsdB( ntmp );
 
 			pmcp.U.CmpdBOut[0] = 0;
 			pmcp.U.pstCurveData = pcurvedata;
@@ -1159,14 +1159,14 @@ public sealed class NFSMixMapState
 		int p = hdr + 16;
 		for ( int n = 0; n < num; n++ )
 		{
-			ThreeDShared p3DSD;
+			MWThreeDShared p3DSD;
 			if ( m_ObjectIndex != 0 ) p3DSD = m_pFirstInstance.ThreeDProcs[n].S;
 			else
 			{
-				p3DSD = new ThreeDShared { MapParams = p };
+				p3DSD = new MWThreeDShared { MapParams = p };
 				m_pNFSMixMap.m_p3DMixCtlData_S.Add( p3DSD );
 			}
-			var proc = new ThreeDProc { S = p3DSD, U = new ThreeDUnique() };
+			var proc = new MWThreeDProc { S = p3DSD, U = new MWThreeDUnique() };
 			m_pNFSMixMap.m_p3DMixCtlProc.Add( proc );
 			p3DSD.CurStateParams = p + 4;
 			var u = proc.U;
@@ -1194,10 +1194,10 @@ public sealed class NFSMixMapState
 		int pEvt = hdr + 16;
 		for ( int n = 0; n < num; n++ )
 		{
-			EvtShared pEVS;
+			MWEvtShared pEVS;
 			if ( m_ObjectIndex != 0 ) pEVS = m_pFirstInstance.EvtProcs[n].S;
-			else pEVS = new EvtShared { MapParms = pEvt };
-			var pEVP = new EvtProc { S = pEVS, U = new EvtUnique { reset_level = -10000 } };
+			else pEVS = new MWEvtShared { MapParms = pEvt };
+			var pEVP = new MWEvtProc { S = pEVS, U = new MWEvtUnique { reset_level = -10000 } };
 			m_pNFSMixMap.m_pEvtMixCtlProc.Add( pEVP );
 
 			int parms = pEVS.MapParms;
@@ -1205,10 +1205,10 @@ public sealed class NFSMixMapState
 			void Fix( int byteOff ) { if ( (W( byteOff ) & 0xFFF) == 0 ) m_pNFSMixMap.WriteWord( byteOff, W( byteOff ) | 1 ); }
 			switch ( ntype )
 			{
-				case NFSMixMap.DMENV_AR:
-				case NFSMixMap.DMENV_ATR:
+				case MWNFSMixMap.DMENV_AR:
+				case MWNFSMixMap.DMENV_ATR:
 					Fix( parms + 12 ); Fix( parms + 20 ); break;
-				case NFSMixMap.DMENV_ASR:
+				case MWNFSMixMap.DMENV_ASR:
 					Fix( parms + 12 ); Fix( parms + 16 ); Fix( parms + 20 ); break;
 			}
 
@@ -1237,15 +1237,15 @@ public sealed class NFSMixMapState
 		int p = hdr + 16;
 		for ( int n = 0; n < num; n++ )
 		{
-			SubShared pSMSD;
+			MWSubShared pSMSD;
 			if ( m_ObjectIndex != 0 ) pSMSD = m_pFirstInstance.SubProcs[n].S;
 			else
 			{
 				int id = W( p );
 				int MixInID = (id & 0x10000000) | ((id & 0xFF00) << 8) | 0x20000000 | n;
-				pSMSD = new SubShared { MIXCHINID = MixInID, MapParams = p, NumInputs = (id & 0x00FF0000) >> 16 };
+				pSMSD = new MWSubShared { MIXCHINID = MixInID, MapParams = p, NumInputs = (id & 0x00FF0000) >> 16 };
 			}
-			var proc = new SubProc { S = pSMSD, U = new SubUnique() };
+			var proc = new MWSubProc { S = pSMSD, U = new MWSubUnique() };
 			m_pNFSMixMap.m_pSubChProc.Add( proc );
 			SubProcs.Add( proc );
 			int numin = (W( p ) & 0x00FF0000) >> 16;
@@ -1266,16 +1266,16 @@ public sealed class NFSMixMapState
 		int[] pOutputs = null;
 		for ( int n = 0; n < num; n++ )
 		{
-			MasterShared pMMSD;
+			MWMasterShared pMMSD;
 			if ( m_ObjectIndex != 0 ) pMMSD = m_pFirstInstance.MasterProcs[n].S;
 			else
 			{
 				int id = W( p );
 				int MixInID = (id & 0x10000000) | ((id & 0xFF00) << 8) | 0x20000000 | n;
-				pMMSD = new MasterShared { MapParams = p, MIXCHINID = MixInID, NumInputs = (id & 0x00FF0000) >> 16 };
+				pMMSD = new MWMasterShared { MapParams = p, MIXCHINID = MixInID, NumInputs = (id & 0x00FF0000) >> 16 };
 			}
-			var u = new MasterUnique();
-			var proc = new MasterProc { S = pMMSD, U = u };
+			var u = new MWMasterUnique();
+			var proc = new MWMasterProc { S = pMMSD, U = u };
 			m_pNFSMixMap.m_pMasterChProc.Add( proc );
 
 			int sfxObjId = W( pMMSD.MapParams + 8 );
@@ -1283,7 +1283,7 @@ public sealed class NFSMixMapState
 			bool bisattached;
 			if ( nid != sfxObjId || pOutputs is null )
 			{
-				pOutputs = NFSMixMap.NewOutputBlock();
+				pOutputs = MWNFSMixMap.NewOutputBlock();
 				chOut.Add( pOutputs );
 			}
 			bisattached = m_pNFSMixMap.SETSFXID( u.outputID, pOutputs );

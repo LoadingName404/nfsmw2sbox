@@ -27,12 +27,10 @@ using System.Collections.Generic;
 public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 {
 	[Property] public MWVehicle Target { get; set; }
-	[Property] public string CameraFile { get; set; } = "data/camera/camera_bmwm3gtre46.json";
-	[Property] public ScriptResource CameraData { get; set; }
 
 	/// <summary>POVTypes: 0 paragolpes, 1 capó, 2 cerca, 3 lejos, 4 súper lejos, 5 drift, 6 persecución.
 	/// Por defecto PSC_DEFAULT = 2 (cerca), como el juego.</summary>
-	[Property, Range( 0, 6 )] public int PovType { get; set; } = 2;
+	public int PovType { get; set; } = 2;
 
 	/// <summary>Teclas del jugador local (tarea 18, controles 02), elegidas en la página del menú (MWSettingsPage):
 	/// <c>MWControls.ChangeCamera</c> (ScrollDriveCam +1: pasa a la siguiente cámara SELECTABLE; por defecto la acción
@@ -41,20 +39,20 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 
 	/// <summary>Superficie para CAMERA_NOISE (simsurface). APROXIMACIÓN: hasta que haya superficies (tarea 04) se usa
 	/// siempre esta; en asfalto el juego no tiene CAMERA_NOISE (= 0), así que no hay ruido de terreno.</summary>
-	[Property] public string Surface { get; set; } = "asphalt";
+	public string Surface { get; set; } = "asphalt";
 
 	/// <summary>El FOV del juego es horizontal para 4:3. Si está activo se conserva el FOV vertical de 4:3 en
 	/// pantallas anchas (Hor+, como los parches de pantalla ancha); si no, se usa el FOV horizontal tal cual.</summary>
-	[Property] public bool HorPlusFov { get; set; } = true;
+	public bool HorPlusFov { get; set; } = true;
 
 	/// <summary>APROXIMACIÓN de FUN_00470fe0 / FUN_0047c6f0 (colisión de la cámara con el mundo): trazas de s&box.</summary>
-	[Property] public bool WorldClearance { get; set; } = true;
+	public bool WorldClearance { get; set; } = true;
 
 	/// <summary>Ruido de cámara (FUN_0047bec0 + FUN_00467420).</summary>
-	[Property] public bool CameraNoise { get; set; } = true;
+	public bool CameraNoise { get; set; } = true;
 
 	/// <summary>Apagada no calcula nada (en Sandbox solo corre para quien maneja el auto, tarea 15).</summary>
-	[Property] public bool RunCamera { get; set; } = true;
+	public bool RunCamera { get; set; } = true;
 
 	// ---- solo lectura para otros sistemas (HUD, sonido) ----
 	public int CurrentPov => _povUsed;
@@ -65,14 +63,15 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 	public float FovDegrees { get; private set; }
 
 	MWCameraData _data;
+	bool _dataFailed;
 	Rigidbody _rb;
 
 	// ---- CubicCameraMover ----
-	Cubic1D _fov;           // +0x84
-	Cubic3D _eye;           // +0x88
-	Cubic3D _look;          // +0x8C
-	Cubic3D _dir;           // +0x90 dirección de referencia (afuera)
-	Cubic3D _up;            // +0x94
+	MWCubic1D _fov;           // +0x84
+	MWCubic3D _eye;           // +0x88
+	MWCubic3D _look;          // +0x8C
+	MWCubic3D _dir;           // +0x90 dirección de referencia (afuera)
+	MWCubic3D _up;            // +0x94
 	int _povUsed = -1;      // +0x9C
 	bool _snap = true;      // +0xA2
 	bool _lookBack;         // +0xA1
@@ -143,12 +142,17 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 
 	bool EnsureData()
 	{
-		if ( _data == null ) _data = MWCameraData.Load( CameraData, CameraFile );
+		if ( _data == null && !_dataFailed )
+		{
+			string json = MWCarDefinition.SlotOf( this, "Camera" );
+			if ( json != null ) _data = MWCameraData.Load( json );
+			if ( _data == null ) _dataFailed = true;
+		}
 		return _data != null;
 	}
 
 	/// <summary>Host: filtra con los umbrales del juego (para no mandar por red cada contacto) y reenvía.</summary>
-	void OnVehicleCollision( CollisionInfo info )
+	void OnVehicleCollision( MWCollisionInfo info )
 	{
 		if ( info == null || !EnsureData() || _data.CollisionTimers == null ) return;
 		var ct = CollisionTimerFor( info.Type );
@@ -157,12 +161,12 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		if ( closing > ct.Threshold ) CameraCollision( info.Type, closing );
 	}
 
-	CamCollisionTimer CollisionTimerFor( int type )
+	MWCamCollisionTimer CollisionTimerFor( int type )
 	{
 		var c = _data.CollisionTimers;
-		if ( type == CollisionInfo.OBJECT ) return c.Object;
-		if ( type == CollisionInfo.WORLD ) return c.World;
-		if ( type == CollisionInfo.GROUND ) return c.Ground;
+		if ( type == MWCollisionInfo.OBJECT ) return c.Object;
+		if ( type == MWCollisionInfo.WORLD ) return c.World;
+		if ( type == MWCollisionInfo.GROUND ) return c.Ground;
 		return null;
 	}
 
@@ -181,8 +185,8 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		float f = (closing - ct.Threshold) * ct.Scale;
 		if ( 1f <= f ) f = 1f;
 		f *= _data.CollisionTimers.Duration;
-		if ( type == CollisionInfo.OBJECT ) { if ( f <= _tObject ) f = _tObject; _tObject = f; }
-		else if ( type == CollisionInfo.WORLD ) { if ( f <= _tWorld ) f = _tWorld; _tWorld = f; }
+		if ( type == MWCollisionInfo.OBJECT ) { if ( f <= _tObject ) f = _tObject; _tObject = f; }
+		else if ( type == MWCollisionInfo.WORLD ) { if ( f <= _tWorld ) f = _tWorld; _tWorld = f; }
 		else { if ( f <= _tGround ) f = _tGround; _tGround = f; }
 	}
 
@@ -205,7 +209,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 			if ( _hidingCar ) SetCarHidden( false );
 			return;
 		}
-		if ( !EnsureData() ) { Log.Warning( $"MWChaseCamera: no se pudo leer {CameraFile}" ); return; }
+		if ( !EnsureData() ) return;
 		if ( _rb == null ) _rb = Target.Components.Get<Rigidbody>();
 
 		if ( _controls == null ) _controls = new MWControls();
@@ -263,11 +267,11 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 	void CreateCubics()
 	{
 		// __ct__16CubicCameraMover @ 00481bd0: flags 1 en todos; los tiempos se pisan en cada Update.
-		_fov = new Cubic1D( 1, 0f );
-		_eye = new Cubic3D( 1, 0f );
-		_look = new Cubic3D( 1, 0f );
-		_dir = new Cubic3D( 1, 0f );
-		_up = new Cubic3D( 1, 0f );
+		_fov = new MWCubic1D( 1, 0f );
+		_eye = new MWCubic3D( 1, 0f );
+		_look = new MWCubic3D( 1, 0f );
+		_dir = new MWCubic3D( 1, 0f );
+		_up = new MWCubic3D( 1, 0f );
 		_gearTime = _now - 2f;        // WorldTimer - 8000
 		_insideCarTime = _now - 1.6f; // WorldTimer - 0x1900
 		_lastGrounded = _now - 1.5f;  // WorldTimer - 6000
@@ -307,7 +311,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		_topSpeed = eng?.GetMaxSpeedometer() ?? 0f;  // ITransmission::GetMaxSpeedometer (AquireCar)
 		_nos = eng?.IsNOSEngaged ?? false;           // IEngine +0x20
 		_overRev = eng is not null && eng.RPM > eng.Redline - 500f;
-		var c = eng != null && eng.Controls != null ? eng.Controls : new InputControls();
+		var c = eng != null && eng.Controls != null ? eng.Controls : new MWInputControls();
 		_brake = c.Brake > 0f || c.HandBrake > 0f;   // IInput::GetControls fBrake / fHandBrake
 		_onGround = susp is not null && susp.NumWheelsOnGround > 0;
 
@@ -317,8 +321,8 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		{
 			float fwd = Vector3.Dot( vel, _carFwd );
 			float lat = -Vector3.Dot( vel, _carLeft ); // MW: X derecha
-			float slipDeg = MathF.Abs( U.Atan2a( lat, MathF.Abs( fwd ) ) ) * 360f;
-			_drift = U.Ramp( slipDeg, 0f, 90f ) * U.Ramp( _speed, 10f, 20f );
+			float slipDeg = MathF.Abs( MWU.Atan2a( lat, MathF.Abs( fwd ) ) ) * 360f;
+			_drift = MWU.Ramp( slipDeg, 0f, 90f ) * MWU.Ramp( _speed, 10f, 20f );
 		}
 
 		int gear = eng?.CurrentGear ?? 0;
@@ -342,7 +346,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 
 		if ( _accelDisable > 0f ) _accelDisable -= dT;
 
-		float ratio = U.Clamp( _speed * _data.TweakSpeedScale, 0f, 1f );
+		float ratio = MWU.Clamp( _speed * _data.TweakSpeedScale, 0f, 1f );
 		var tw = _data.Tweak( _povUsed, ratio );
 
 		// CameraAccelCurve: curva por componente ×30, promedio de los últimos 5 cuadros
@@ -363,7 +367,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		}
 		if ( _data.ImpactThreshold <= accelC.z )
 		{
-			float f = U.Clamp( (accelC.z - _data.ImpactThreshold) / (30f - _data.ImpactThreshold), 0f, 1f );
+			float f = MWU.Clamp( (accelC.z - _data.ImpactThreshold) / (30f - _data.ImpactThreshold), 0f, 1f );
 			if ( _impactV < f ) { _impactV = f; _impactVTime = 1f; }
 		}
 
@@ -408,7 +412,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 			if ( t < 1.5f )
 			{
 				float g = _data.GearCurve.Get( t );
-				eye.x += (1f - U.Clamp( _speed * 0.01f, 0f, 1f )) * MathF.Abs( eye.x ) * 0.2f * g;
+				eye.x += (1f - MWU.Clamp( _speed * 0.01f, 0f, 1f )) * MathF.Abs( eye.x ) * 0.2f * g;
 			}
 			else if ( _speed > 10f && _gearChanged )
 				_gearTime = _now;
@@ -418,7 +422,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		bool dipping = false;
 		if ( outside )
 		{
-			float f = U.Clamp( 1.2f - (_now - _insideCarTime) * 1.25f, 0f, 1.2f );
+			float f = MWU.Clamp( 1.2f - (_now - _insideCarTime) * 1.25f, 0f, 1.2f );
 			if ( f > 1f ) f = 2f - f;
 			eye.z -= f * 0.9f;
 			dipping = f > 0f;
@@ -468,7 +472,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 	}
 
 	/// <summary>FUN_0047cf00: destinos de ojo, mira, vector arriba y FOV en el marco del auto.</summary>
-	CamFrame ComputeDesired( CamPovInfo pov, bool outside, CamTweakEntry tw, bool snap )
+	MWCamFrame ComputeDesired( MWCamPovInfo pov, bool outside, MWCamTweakEntry tw, bool snap )
 	{
 		if ( _onGround ) _lastGrounded = _now;
 
@@ -535,7 +539,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		if ( d < 0f ) v += _carFwd * (d * -2f);           // marcha atrás: se refleja hacia adelante
 		float w = _data.DirectionWeight( _speed );          // 8 m/s → frente del auto, 13 m/s → velocidad
 		v = (v.Length > 0f ? v.Normal : Vector3.Zero) * w + _carFwd * (1f - w);
-		float air = U.Clamp( 1f - (_now - _lastGrounded) * 0.5f, 0f, 1f );
+		float air = MWU.Clamp( 1f - (_now - _lastGrounded) * 0.5f, 0f, 1f );
 		v.z = (1f - _carFwd.z * _carFwd.z) * air * v.z;
 		_dir.SetValDesired( v );
 		if ( snap ) _dir.Snap();
@@ -543,9 +547,9 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 
 	/// <summary>FUN_0046b410: marco de la cámara. Afuera: X = dirección suavizada, Y = Z0×X, Z = X×Y (sin
 	/// normalizar Y/Z, como el juego). Adentro: la matriz del auto (dada vuelta si está boca abajo).</summary>
-	CamFrame BuildFrame( bool outside )
+	MWCamFrame BuildFrame( bool outside )
 	{
-		var f = new CamFrame { P = _pos };
+		var f = new MWCamFrame { P = _pos };
 		if ( outside )
 		{
 			var x = _dir.Val;
@@ -593,7 +597,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		float speedFreq = tn[2];
 		if ( _speed > 5f )
 		{
-			float a = U.Clamp( Vector3.Dot( _carFwd, _accel ), 0f, 20f );
+			float a = MWU.Clamp( Vector3.Dot( _carFwd, _accel ), 0f, 20f );
 			speedAmp = a * 0.05f * 0.15f + speedAmp;
 			speedFreq = (0.5f - tn[2]) * a * 0.05f + tn[2];
 		}
@@ -625,13 +629,13 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 	{
 		int b = ((int)(deg * 65536f) / 360) & 0xFFFF;
 		float x = BSin( b ) * BSin( fovB >> 1 ) / BSin( _data.NoiseReferenceFov >> 1 );
-		return MathF.Asin( U.Clamp( x, -1f, 1f ) ) * (65536f / (2f * MathF.PI));
+		return MathF.Asin( MWU.Clamp( x, -1f, 1f ) ) * (65536f / (2f * MathF.PI));
 	}
 
 	// ------------------------------------------------------------------ sacudón (tShaker)
 
 	/// <summary>Sacudón por aceleración (MaybeCameraShake + ApplyCameraShake). Apagarlo es solo para pruebas.</summary>
-	[Property] public bool CameraShake { get; set; } = true;
+	public bool CameraShake { get; set; } = true;
 
 	// tShaker CameraShakers[0] (0x925aa0): magnitud +0x0, envolvente +0x10, tiempo +0x14, duración +0x18, frecuencia +0x1C
 	Vector3 _shakeMag;
@@ -756,7 +760,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 	/// <summary>APROXIMACIÓN de FUN_00470fe0: que el ojo no atraviese paredes ni quede bajo el suelo (≥ 0,25 m).
 	/// El juego usa WCollider/WWorldPos del mundo de MW y re-apunta para mantener el auto en el mismo punto de la
 	/// pantalla; acá se traza en s&box y se sigue mirando al mismo punto.</summary>
-	Vector3 Clearance( Vector3 eyeW, CamFrame frame )
+	Vector3 Clearance( Vector3 eyeW, MWCamFrame frame )
 	{
 		float m2i = MWSpace.MetersToInches;
 		var from = (_pos + _carUp * Target.HalfExtentsMeters.y) * m2i;
@@ -870,7 +874,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 }
 
 /// <summary>Marco de la cámara (en Code/MW es el struct anidado MWChaseCamera.Frame).</summary>
-public sealed class CamFrame
+public sealed class MWCamFrame
 {
 	public Vector3 X, Y, Z, P;
 	public Vector3 ToWorld( Vector3 l ) => P + X * l.x + Y * l.y + Z * l.z;

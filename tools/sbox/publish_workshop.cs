@@ -19,8 +19,8 @@ Manual transmission
 - Can be turned on or off while driving";
 // Imagen del ítem (PNG/JPG, se recorta a cuadrado). Ruta relativa a la carpeta del addon; vacía = la que ya tenga.
 string Miniatura = "thumb.png";
-string Prefab = "entity/nfsmw_bmw_m3_gtr.prefab";
-string[] Carpetas = { "code", "mw_addon/data" };
+string[] Prefabs = { "entity/nfsmw_bmw_m3_gtr.prefab", "entity/mw_base_files.prefab" }; // el del auto + el manifiesto de la base
+string[] Carpetas = { "code", "mw_addon/cars", "mw_addon/common" };
 
 var project = Project.Current;
 if ( !Editor.ProjectPublisher.PublishesOnlyToWorkshop( project ) ) return "el proyecto abierto no es un addon";
@@ -47,12 +47,15 @@ async Task Agregar( string rel )
 foreach ( var c in Carpetas )
 	foreach ( var f in System.IO.Directory.GetFiles( System.IO.Path.Combine( assets, c ), "*.csx" ) )
 		await Agregar( Rel( f ) );
-var prefabJson = System.Text.Json.Nodes.JsonNode.Parse( System.IO.File.ReadAllText( System.IO.Path.Combine( assets, Prefab ) ) );
-foreach ( var comp in prefabJson["RootObject"]["Components"].AsArray() )
-	if ( (string)comp["__type"] == "MWAddonFiles" )
-		foreach ( var campo in new[] { "Scripts", "Materials", "Textures", "Sounds" } )
-			foreach ( var p in comp[campo]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray() )
-				await Agregar( (string)p );
+foreach ( var prefab in Prefabs )
+{
+	var prefabJson = System.Text.Json.Nodes.JsonNode.Parse( System.IO.File.ReadAllText( System.IO.Path.Combine( assets, prefab ) ) );
+	foreach ( var comp in prefabJson["RootObject"]["Components"].AsArray() )
+		if ( (string)comp["__type"] == "MWAddonFiles" )
+			foreach ( var campo in new[] { "Scripts", "Materials", "Textures", "Sounds" } )
+				foreach ( var p in comp[campo]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray() )
+					await Agregar( (string)p );
+}
 
 var files = pub.Files.ToList();
 var r = $"Workshop ({project.Config.Title}): {files.Count} archivos ({antes} del proyecto + {extra} agregados), {files.Sum( x => (long)x.Size ) / 1024} KB\n";
