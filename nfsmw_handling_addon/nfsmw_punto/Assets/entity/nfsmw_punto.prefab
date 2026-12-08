@@ -1,6 +1,6 @@
 {
   "RootObject": {
-    "__guid": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+    "__guid": "33234d27-a317-47c8-9f74-79f66a39cd88",
     "__version": 2,
     "Flags": 0,
     "Name": "Fiat Punto",
@@ -17,7 +17,7 @@
     "Components": [
       {
         "__type": "MWCarDefinition",
-        "__guid": "6c334bb5-8431-49dd-a907-3d603c6c3c22",
+        "__guid": "839299d2-b372-446d-90e1-71536925c902",
         "__enabled": true,
         "Flags": 0,
         "FormatVersion": 1,
@@ -33,11 +33,15 @@
         "BodyMotion": "mw_addon/cars/punto/bodymotion.csx",
         "Camera": "mw_addon/cars/punto/camera.csx",
         "Sound": "mw_addon/cars/punto/sound.csx",
-        "SoundModules": "mw_addon/cars/punto/soundmodules.csx"
+        "SoundModules": "mw_addon/cars/punto/soundmodules.csx",
+        "Paint": "mw_addon/cars/punto/paint.csx",
+        "Parts": "mw_addon/cars/punto/parts.csx",
+        "Vinyls": "mw_addon/cars/punto/vinyls.csx",
+        "Decals": "mw_addon/cars/punto/decals.csx"
       },
       {
         "__type": "Sandbox.BoxCollider",
-        "__guid": "02cb108d-a616-4c81-b5d9-5338405b1218",
+        "__guid": "fb226706-1aaf-4ec1-a2f8-2749e426d673",
         "__enabled": true,
         "Flags": 0,
         "Center": "0,0,0",
@@ -46,7 +50,7 @@
       },
       {
         "__type": "Sandbox.Rigidbody",
-        "__guid": "61bf13be-99e7-45ed-9ca6-8d9725a2880c",
+        "__guid": "143d58f2-1621-4f77-9a21-da264891a525",
         "__enabled": true,
         "Flags": 0,
         "Gravity": true,
@@ -59,7 +63,7 @@
       },
       {
         "__type": "MWVehicle",
-        "__guid": "78a36f3c-1bb7-465a-bbd5-271c5ec80a25",
+        "__guid": "852d6129-b690-429b-8efd-c286a11b230d",
         "__enabled": true,
         "Flags": 0,
         "OnComponentDestroy": null,
@@ -71,13 +75,13 @@
       },
       {
         "__type": "MWNetState",
-        "__guid": "06f55f30-6297-4fd7-bb6e-101bebc31490",
+        "__guid": "0ca16df6-b348-4cfe-b8e4-26336417c08a",
         "__enabled": true,
         "Flags": 0
       },
       {
         "__type": "MWTireEffects",
-        "__guid": "6f025e5a-49b9-4226-85ab-31486622b3ae",
+        "__guid": "3bec30ac-a188-4cfb-903d-bf84d2eb9eb7",
         "__enabled": true,
         "Flags": 0,
         "OnComponentDestroy": null,
@@ -88,14 +92,14 @@
         "OnComponentUpdate": null,
         "Vehicle": {
           "_type": "component",
-          "component_id": "78a36f3c-1bb7-465a-bbd5-271c5ec80a25",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "852d6129-b690-429b-8efd-c286a11b230d",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWVehicle"
         }
       },
       {
         "__type": "MWCarModel",
-        "__guid": "b81c71d2-2c93-4dc2-a8a2-2c564e61c5a4",
+        "__guid": "28ccc166-b2ca-4856-b2aa-729376c2f183",
         "__enabled": true,
         "Flags": 0,
         "OnComponentDestroy": null,
@@ -106,14 +110,14 @@
         "OnComponentUpdate": null,
         "Vehicle": {
           "_type": "component",
-          "component_id": "78a36f3c-1bb7-465a-bbd5-271c5ec80a25",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "852d6129-b690-429b-8efd-c286a11b230d",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWVehicle"
         }
       },
       {
         "__type": "MWBodyMotion",
-        "__guid": "655635ec-0cb6-491b-ba6e-f6b33d00e52b",
+        "__guid": "c6edcf58-4700-4ab5-b9a6-4cb81f2e33a9",
         "__enabled": true,
         "Flags": 0,
         "OnComponentDestroy": null,
@@ -124,154 +128,154 @@
         "OnComponentUpdate": null,
         "Vehicle": {
           "_type": "component",
-          "component_id": "78a36f3c-1bb7-465a-bbd5-271c5ec80a25",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "852d6129-b690-429b-8efd-c286a11b230d",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWVehicle"
         }
       },
       {
         "__type": "MWCarLights",
-        "__guid": "2d193397-3ff8-44f3-bc47-953baf9f5d81",
+        "__guid": "72845aaf-a6dd-4fe8-bf8b-bc6a73533566",
         "__enabled": true,
         "Flags": 0,
         "Vehicle": {
           "_type": "component",
-          "component_id": "78a36f3c-1bb7-465a-bbd5-271c5ec80a25",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "852d6129-b690-429b-8efd-c286a11b230d",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWVehicle"
         },
         "CarModel": {
           "_type": "component",
-          "component_id": "b81c71d2-2c93-4dc2-a8a2-2c564e61c5a4",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "28ccc166-b2ca-4856-b2aa-729376c2f183",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWCarModel"
         },
         "ChaseCamera": {
           "_type": "component",
-          "component_id": "63300a8d-f1ec-4223-b253-77763435d3c5",
-          "go": "8cdad1ef-fae3-4143-aa3c-d373abb72438",
+          "component_id": "f3cdc782-9f1a-4160-9f2f-000cfd68e999",
+          "go": "865f7c3b-d3e4-4e6c-84c2-93756780a056",
           "component_type": "MWChaseCamera"
         }
       },
       {
         "__type": "MWExhaustFx",
-        "__guid": "c20a6786-295a-4410-a6e0-a8264d4283e8",
+        "__guid": "cd3424e5-7f38-40bb-9ad3-557f505d535d",
         "__enabled": true,
         "Flags": 0,
         "Vehicle": {
           "_type": "component",
-          "component_id": "78a36f3c-1bb7-465a-bbd5-271c5ec80a25",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "852d6129-b690-429b-8efd-c286a11b230d",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWVehicle"
         },
         "CarModel": {
           "_type": "component",
-          "component_id": "b81c71d2-2c93-4dc2-a8a2-2c564e61c5a4",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "28ccc166-b2ca-4856-b2aa-729376c2f183",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWCarModel"
         }
       },
       {
         "__type": "MWCollisionFx",
-        "__guid": "454542b9-9cb5-464f-8803-29fe80f1264c",
+        "__guid": "92a99464-57f7-46d0-8a5d-615fe705bf46",
         "__enabled": true,
         "Flags": 0,
         "Vehicle": {
           "_type": "component",
-          "component_id": "78a36f3c-1bb7-465a-bbd5-271c5ec80a25",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "852d6129-b690-429b-8efd-c286a11b230d",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWVehicle"
         }
       },
       {
         "__type": "MWResetCar",
-        "__guid": "4b43d31a-70cf-4f9d-b317-70bf9aa433b3",
+        "__guid": "d2b80275-8a7b-4ab4-a209-254f338d9b58",
         "__enabled": true,
         "Flags": 0,
         "Vehicle": {
           "_type": "component",
-          "component_id": "78a36f3c-1bb7-465a-bbd5-271c5ec80a25",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "852d6129-b690-429b-8efd-c286a11b230d",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWVehicle"
         }
       },
       {
         "__type": "Sandbox.BaseChair",
-        "__guid": "dac5f234-184d-454e-b508-10bb132ca7de",
+        "__guid": "84fa3204-912e-49ac-ae81-191771a601ed",
         "__enabled": true,
         "Flags": 0,
         "SeatPosition": {
           "_type": "gameobject",
-          "go": "17669b99-694e-44e6-869e-1f8dd1fe98b7"
+          "go": "c4dd6342-c004-4d63-b0f6-88328a681d6c"
         },
         "EyePosition": {
           "_type": "gameobject",
-          "go": "5262c458-08a0-44ab-9e7d-8bcb94fbdec6"
+          "go": "2d6f453c-0655-44f6-8440-2820a3102f57"
         }
       },
       {
         "__type": "MWSandboxCar",
-        "__guid": "4a33c290-3f27-4896-8ad8-3906128028ce",
+        "__guid": "ce55d76b-74a8-4316-b6b7-a64b3c1a6535",
         "__enabled": true,
         "Flags": 0,
         "Vehicle": {
           "_type": "component",
-          "component_id": "78a36f3c-1bb7-465a-bbd5-271c5ec80a25",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "852d6129-b690-429b-8efd-c286a11b230d",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWVehicle"
         },
         "Seat": {
           "_type": "component",
-          "component_id": "dac5f234-184d-454e-b508-10bb132ca7de",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "84fa3204-912e-49ac-ae81-191771a601ed",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "BaseChair"
         },
         "ChaseCamera": {
           "_type": "component",
-          "component_id": "63300a8d-f1ec-4223-b253-77763435d3c5",
-          "go": "8cdad1ef-fae3-4143-aa3c-d373abb72438",
+          "component_id": "f3cdc782-9f1a-4160-9f2f-000cfd68e999",
+          "go": "865f7c3b-d3e4-4e6c-84c2-93756780a056",
           "component_type": "MWChaseCamera"
         }
       },
       {
         "__type": "MWCarSound",
-        "__guid": "5b984fd2-e306-4161-95c1-e67bd47b8a04",
+        "__guid": "14744dbc-ac21-4bb3-95e3-dd0536948d2d",
         "__enabled": true,
         "Flags": 0
       },
       {
         "__type": "MWCollisionSound",
-        "__guid": "67bf2349-eaa5-4afd-bccc-dc3c99c5752a",
+        "__guid": "bc6299c5-92a4-4ddb-a6df-7b7b86a0bcd8",
         "__enabled": true,
         "Flags": 0,
         "Vehicle": {
           "_type": "component",
-          "component_id": "78a36f3c-1bb7-465a-bbd5-271c5ec80a25",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "852d6129-b690-429b-8efd-c286a11b230d",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWVehicle"
         },
         "Fx": {
           "_type": "component",
-          "component_id": "454542b9-9cb5-464f-8803-29fe80f1264c",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "92a99464-57f7-46d0-8a5d-615fe705bf46",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWCollisionFx"
         },
         "CarSound": {
           "_type": "component",
-          "component_id": "5b984fd2-e306-4161-95c1-e67bd47b8a04",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "14744dbc-ac21-4bb3-95e3-dd0536948d2d",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWCarSound"
         },
         "SandboxCar": {
           "_type": "component",
-          "component_id": "4a33c290-3f27-4896-8ad8-3906128028ce",
-          "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+          "component_id": "ce55d76b-74a8-4316-b6b7-a64b3c1a6535",
+          "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
           "component_type": "MWSandboxCar"
         }
       },
       {
         "__type": "MWAddonFiles",
-        "__guid": "4f3986d2-6ac1-4a7f-8fa3-48e480636660",
+        "__guid": "8eed83af-ec38-4892-a6be-ec449d18f0fa",
         "__enabled": true,
         "Flags": 0,
         "Scripts": [
@@ -279,19 +283,66 @@
           "mw_addon/cars/punto/camera.csx",
           "mw_addon/cars/punto/carfx.csx",
           "mw_addon/cars/punto/collisionfx.csx",
+          "mw_addon/cars/punto/decals.csx",
           "mw_addon/cars/punto/handling.csx",
           "mw_addon/cars/punto/mwmesh.csx",
           "mw_addon/cars/punto/mwmodel.csx",
+          "mw_addon/cars/punto/paint.csx",
+          "mw_addon/cars/punto/parts.csx",
           "mw_addon/cars/punto/sound.csx",
           "mw_addon/cars/punto/soundmodules.csx",
           "mw_addon/cars/punto/tirefx.csx",
+          "mw_addon/cars/punto/vinyls.csx",
           "code/nfsmw_punto_basecheck.csx"
         ],
         "Materials": [
+          "mw/cars/punto/mat/5zigen_style01_wheel.vmat",
+          "mw/cars/punto/mat/5zigen_style02_wheel.vmat",
+          "mw/cars/punto/mat/5zigen_style03_wheel.vmat",
+          "mw/cars/punto/mat/5zigen_style04_wheel.vmat",
+          "mw/cars/punto/mat/5zigen_style05_wheel.vmat",
+          "mw/cars/punto/mat/adr_style01_wheel.vmat",
+          "mw/cars/punto/mat/adr_style02_wheel.vmat",
+          "mw/cars/punto/mat/adr_style03_wheel.vmat",
+          "mw/cars/punto/mat/adr_style04_wheel.vmat",
+          "mw/cars/punto/mat/adr_style05_wheel.vmat",
+          "mw/cars/punto/mat/bbs_style01_wheel.vmat",
+          "mw/cars/punto/mat/bbs_style02_wheel.vmat",
+          "mw/cars/punto/mat/bbs_style03_wheel.vmat",
+          "mw/cars/punto/mat/bbs_style04_wheel.vmat",
+          "mw/cars/punto/mat/bbs_style05_wheel.vmat",
+          "mw/cars/punto/mat/bbs_style06_wheel.vmat",
           "mw/cars/punto/mat/brakelight_on.vmat",
+          "mw/cars/punto/mat/carbonfibre.vmat",
           "mw/cars/punto/mat/carbottom.vmat",
           "mw/cars/punto/mat/doorline__diablohp.vmat",
+          "mw/cars/punto/mat/dummy_decal1.vmat",
+          "mw/cars/punto/mat/dummy_decal2.vmat",
+          "mw/cars/punto/mat/dummy_decal3.vmat",
+          "mw/cars/punto/mat/dummy_decal4.vmat",
+          "mw/cars/punto/mat/dummy_decal5.vmat",
+          "mw/cars/punto/mat/dummy_decal6.vmat",
+          "mw/cars/punto/mat/dummy_number_left.vmat",
+          "mw/cars/punto/mat/dummy_number_right.vmat",
+          "mw/cars/punto/mat/enkei_style01_wheel.vmat",
+          "mw/cars/punto/mat/enkei_style02_wheel.vmat",
+          "mw/cars/punto/mat/enkei_style03_wheel.vmat",
+          "mw/cars/punto/mat/enkei_style04_wheel.vmat",
+          "mw/cars/punto/mat/grill_01.vmat",
+          "mw/cars/punto/mat/grill_02.vmat",
+          "mw/cars/punto/mat/konig_style01_wheel.vmat",
+          "mw/cars/punto/mat/konig_style02_wheel.vmat",
+          "mw/cars/punto/mat/konig_style03_wheel.vmat",
           "mw/cars/punto/mat/licenseplate.vmat",
+          "mw/cars/punto/mat/lowenhart_style01_wheel.vmat",
+          "mw/cars/punto/mat/lowenhart_style02_wheel.vmat",
+          "mw/cars/punto/mat/lowenhart_style03_wheel.vmat",
+          "mw/cars/punto/mat/metal_swatch.vmat",
+          "mw/cars/punto/mat/oz_style01_wheel.vmat",
+          "mw/cars/punto/mat/oz_style02_wheel.vmat",
+          "mw/cars/punto/mat/oz_style03_wheel.vmat",
+          "mw/cars/punto/mat/oz_style04_wheel.vmat",
+          "mw/cars/punto/mat/oz_style05_wheel.vmat",
           "mw/cars/punto/mat/paint.vmat",
           "mw/cars/punto/mat/punto_badging.vmat",
           "mw/cars/punto/mat/punto_interior.vmat",
@@ -300,11 +351,22 @@
           "mw/cars/punto/mat/punto_kit00_headlight_o.vmat",
           "mw/cars/punto/mat/punto_misc.vmat",
           "mw/cars/punto/mat/punto_tire.vmat",
+          "mw/cars/punto/mat/racinghart_style01_whee.vmat",
+          "mw/cars/punto/mat/racinghart_style02_whee.vmat",
+          "mw/cars/punto/mat/racinghart_style03_whee.vmat",
+          "mw/cars/punto/mat/racinghart_style04_whee.vmat",
           "mw/cars/punto/mat/radiator.vmat",
           "mw/cars/punto/mat/rear_defroster__windshield.vmat",
+          "mw/cars/punto/mat/roja_style01_wheel.vmat",
+          "mw/cars/punto/mat/roja_style02_wheel.vmat",
+          "mw/cars/punto/mat/roja_style03_wheel.vmat",
           "mw/cars/punto/mat/rotor1.vmat",
+          "mw/cars/punto/mat/rubberaccordian.vmat",
           "mw/cars/punto/mat/tire_back.vmat",
           "mw/cars/punto/mat/tread.vmat",
+          "mw/cars/punto/mat/volk_style01_wheel.vmat",
+          "mw/cars/punto/mat/volk_style02_wheel.vmat",
+          "mw/cars/punto/mat/volk_style03_wheel.vmat",
           "mw/cars/punto/mat/window_front__clearplastic.vmat",
           "mw/cars/punto/mat/window_front__windshield.vmat",
           "mw/cars/punto/mat/window_mask.vmat"
@@ -424,15 +486,45 @@
         ]
       },
       {
+        "__type": "MWCarPaint",
+        "__guid": "36066aaa-9ede-4cd4-8007-3fe9af352c2c",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWCarTuning",
+        "__guid": "a9fffa50-ea6c-4ac0-8cd2-14cdb3895c9f",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWCarVinyl",
+        "__guid": "40aba729-9ecb-4f97-be30-42d6655d310e",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWCarDecals",
+        "__guid": "4610cc1b-e6e7-4a55-baf2-7bb38b932025",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWCarParts",
+        "__guid": "03a19358-8ec9-4595-a727-97b8633d9672",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
         "__type": "MWBaseCheck_punto",
-        "__guid": "2f364215-3d92-479b-abc6-e052ab00a187",
+        "__guid": "73dbc22c-707c-4fc9-b62d-3a5199daeded",
         "Flags": 0,
         "__enabled": true
       }
     ],
     "Children": [
       {
-        "__guid": "17669b99-694e-44e6-869e-1f8dd1fe98b7",
+        "__guid": "c4dd6342-c004-4d63-b0f6-88328a681d6c",
         "__version": 2,
         "Flags": 0,
         "Name": "Seat",
@@ -450,7 +542,7 @@
         "Children": []
       },
       {
-        "__guid": "5262c458-08a0-44ab-9e7d-8bcb94fbdec6",
+        "__guid": "2d6f453c-0655-44f6-8440-2820a3102f57",
         "__version": 2,
         "Flags": 0,
         "Name": "Eye",
@@ -468,7 +560,7 @@
         "Children": []
       },
       {
-        "__guid": "8cdad1ef-fae3-4143-aa3c-d373abb72438",
+        "__guid": "865f7c3b-d3e4-4e6c-84c2-93756780a056",
         "__version": 2,
         "Flags": 0,
         "Name": "ChaseCamera",
@@ -485,7 +577,7 @@
         "Components": [
           {
             "__type": "MWChaseCamera",
-            "__guid": "63300a8d-f1ec-4223-b253-77763435d3c5",
+            "__guid": "f3cdc782-9f1a-4160-9f2f-000cfd68e999",
             "__enabled": true,
             "Flags": 0,
             "OnComponentDestroy": null,
@@ -496,8 +588,8 @@
             "OnComponentUpdate": null,
             "Target": {
               "_type": "component",
-              "component_id": "78a36f3c-1bb7-465a-bbd5-271c5ec80a25",
-              "go": "380fbd9a-bfc6-4a4e-948b-8c70fc706c2f",
+              "component_id": "852d6129-b690-429b-8efd-c286a11b230d",
+              "go": "33234d27-a317-47c8-9f74-79f66a39cd88",
               "component_type": "MWVehicle"
             }
           }
@@ -505,7 +597,7 @@
         "Children": []
       },
       {
-        "__guid": "0eb12919-3e93-48ea-8a83-094b27572326",
+        "__guid": "3acc56b9-14f2-4306-8b08-bd0f586cd56f",
         "__version": 2,
         "Flags": 0,
         "Name": "Hud",
@@ -522,7 +614,7 @@
         "Components": [
           {
             "__type": "Sandbox.ScreenPanel",
-            "__guid": "efd19217-39c1-47bf-83b3-2d1a6a6a47d3",
+            "__guid": "1563e93a-766d-4a3e-a548-09cd697de2d7",
             "__enabled": true,
             "Flags": 0,
             "AutoScreenScale": true,
@@ -533,7 +625,7 @@
           },
           {
             "__type": "MWHud",
-            "__guid": "90de96ef-6144-43bb-aca8-49db70c6a479",
+            "__guid": "fe8acf5f-1ecf-401a-ab07-9c8b4e49e432",
             "__enabled": true,
             "Flags": 0
           }

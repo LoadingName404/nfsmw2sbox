@@ -74,9 +74,12 @@ def main():
     run("cámara", "make_camera.py", ASSETS, car)
     run("movimiento de carrocería", "make_body_motion.py", ASSETS, car)
     run("HUD", "make_hud.py", ASSETS)
+    run("calcomanías (comunes)", "make_decals.py", "--common")
     run("modelo a JSON", "make_mwm_json.py", car)
     run("sonido de choques", "make_collision_sound.py", car)
     run("sonido del addon (GINSU, AEMS)", "make_engine_loops.py", car)
+    run("color de serie", "carparts.py", car)
+    run("vinilos", "make_vinyls.py", car)
     run("empaquetar y prefab", "make_addon_data.py", car)
     print(f"\nListo: {car}. Revisa `git status` y el tamaño de Assets/mw/cars/{car}, mw_addon/engine y mw_addon/sound.")
 

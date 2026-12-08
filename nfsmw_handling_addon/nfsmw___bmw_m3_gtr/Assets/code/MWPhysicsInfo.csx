@@ -9,7 +9,8 @@ public static class MWGear
 
 public enum MWInductionType { None, TurboCharger, SuperCharger }
 
-/// <summary>Physics::Info (Physics/MWPhysicsInfo.cpp). Sin tunings: autos de serie.</summary>
+/// <summary>Physics::Info (Physics/PhysicsInfo.cpp). Los ajustes finos (Physics::Tunings, tuneo 04) entran donde el juego los
+/// pasa: NosBoost, NosCapacity, InductionRPM e InductionBoost (tunings null = sin ajustes).</summary>
 public static class MWPhysicsInfo
 {
 	public static float AerodynamicDownforce( MWChassisSpec chassis, float speed ) => speed * 2f * chassis.AeroCoefficient * 1000f;
@@ -27,28 +28,61 @@ public static class MWPhysicsInfo
 		return MWInductionType.None;
 	}
 
-	public static float NosBoost( MWNosSpec nos ) => nos.TorqueBoost + 1f;
+	/// <summary>Physics::Info::NosBoost: TORQUE_BOOST (+ TORQUE_BOOST·NOS·0,25 con ajuste) + 1.</summary>
+	public static float NosBoost( MWNosSpec nos, MWTunings tunings )
+	{
+		float torqueScale = 1f;
+		float boost = nos.TorqueBoost;
+		if ( tunings != null ) boost += boost * tunings.Get( MWTuningPath.Nos ) * 0.25f;
+		return boost + torqueScale;
+	}
 
-	public static float NosCapacity( MWNosSpec nos ) => nos.NosCapacity;
+	/// <summary>Physics::Info::NosCapacity: NOS_CAPACITY (− NOS_CAPACITY·NOS·0,25 con ajuste).</summary>
+	public static float NosCapacity( MWNosSpec nos, MWTunings tunings )
+	{
+		float capacity = nos.NosCapacity;
+		if ( tunings != null ) capacity -= capacity * tunings.Get( MWTuningPath.Nos ) * 0.25f;
+		return capacity;
+	}
 
-	public static float InductionRPM( MWEngineSpec engine, MWInductionSpec induction )
-		=> induction.Spool * (engine.RedLine - engine.Idle) + engine.Idle;
+	/// <summary>Physics::Info::InductionRPM: el ajuste INDUCTION corre el punto de carga (normalizado) hasta un 25 % del rango.</summary>
+	public static float InductionRPM( MWEngineSpec engine, MWInductionSpec induction, MWTunings tunings )
+	{
+		float spool = induction.Spool;
+		if ( tunings != null && spool > 0f )
+		{
+			float range;
+			float value = tunings.Get( MWTuningPath.Induction );
+			if ( value < 0f ) range = spool * 0.25f;
+			else range = (1f - spool) * 0.25f;
+			spool += range * value;
+		}
+		return spool * (engine.RedLine - engine.Idle) + engine.Idle;
+	}
 
 	/// <summary>InductionBoost del juego; en .csx no hay out: devuelve { boost, psi }.</summary>
-	static float[] InductionBoostPsi( MWEngineSpec engine, MWInductionSpec induction, float rpm, float spool )
+	static float[] InductionBoostPsi( MWEngineSpec engine, MWInductionSpec induction, float rpm, float spool, MWTunings tunings )
 	{
 		float psi = 0f;
 		spool = MWU.Clamp( spool, 0f, 1f );
 		float rpmMin = engine.Idle;
 		float rpmMax = engine.RedLine;
 		float boost = 0f;
-		float spoolRpm = InductionRPM( engine, induction );
+		float spoolRpm = InductionRPM( engine, induction, tunings );
 		float high = induction.HighBoost;
 		float low = induction.LowBoost;
 		float drag = induction.Vacuum;
 
 		if ( high > 0f || low > 0f )
 		{
+			// el ajuste reparte la carga: negativo = más abajo, positivo = más arriba
+			if ( tunings != null )
+			{
+				float value = tunings.Get( MWTuningPath.Induction );
+				low -= low * value * 0.25f;
+				high += high * value * 0.25f;
+			}
+
 			if ( rpm >= spoolRpm )
 			{
 				float ratio = MWU.Ramp( rpm, spoolRpm, rpmMax );
@@ -65,10 +99,14 @@ public static class MWPhysicsInfo
 		return new float[] { boost * spool, psi };
 	}
 
-	public static float InductionBoost( MWEngineSpec engine, MWInductionSpec induction, float rpm, float spool ) => InductionBoostPsi( engine, induction, rpm, spool )[0];
+	/// <summary>Physics::Info::InductionBoost sin ajustes (ShiftPoints, MaxInductedPower y MaxInductedTorque pasan nullptr).</summary>
+	public static float InductionBoost( MWEngineSpec engine, MWInductionSpec induction, float rpm, float spool ) => InductionBoostPsi( engine, induction, rpm, spool, null )[0];
+
+	/// <summary>Physics::Info::InductionBoost con los ajustes (EngineRacer::DoInduction).</summary>
+	public static float InductionBoost( MWEngineSpec engine, MWInductionSpec induction, float rpm, float spool, MWTunings tunings ) => InductionBoostPsi( engine, induction, rpm, spool, tunings )[0];
 
 	/// <summary>El psi que InductionBoost del juego devuelve por puntero.</summary>
-	public static float InductionPsi( MWEngineSpec engine, MWInductionSpec induction, float rpm, float spool ) => InductionBoostPsi( engine, induction, rpm, spool )[1];
+	public static float InductionPsi( MWEngineSpec engine, MWInductionSpec induction, float rpm, float spool, MWTunings tunings ) => InductionBoostPsi( engine, induction, rpm, spool, tunings )[1];
 
 	/// <summary>Torque del motor en ft-lb para unas RPM (curva TORQUE repartida entre IDLE y MAX_RPM).</summary>
 	public static float Torque( MWEngineSpec engine, float rpm )

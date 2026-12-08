@@ -2,7 +2,8 @@
 /// <summary>
 /// Chassis + MWSuspensionRacer (Physics/Behaviors/Chassis.cpp y MWSuspensionRacer.cpp).
 /// Suspensión, neumáticos, dirección, aerodinámica, derrape y ayudas de manejo del jugador.
-/// Las ramas de IA, drag race, tunings y daños quedan con sus valores "de serie".
+/// Las ramas de IA, drag race y daños quedan con sus valores "de serie". Los ajustes finos (Physics::Tunings, tuneo 04)
+/// se leen de MWVehicleContext.Tunings (PVehicle::GetTunings).
 /// </summary>
 public sealed class MWSuspensionRacer
 {
@@ -180,10 +181,22 @@ public sealed class MWSuspensionRacer
 	public float GetWheelSteerDegrees( int wheel ) => wheel < 2 ? MWU.RAD2DEG( SteerWheels[wheel] ) : 0f;
 
 	/// <summary>
-	/// MWSuspensionRacer::GetRideHeight (PC @ 0068e530) = RIDE_HEIGHT + Tunings RIDEHEIGHT (pulgadas → m).
-	/// El port no tiene tunings: solo RIDE_HEIGHT.
+	/// SuspensionRacer::GetRideHeight (PC @ 0068e530) = RIDE_HEIGHT + Tunings RIDEHEIGHT (pulgadas → m).
 	/// </summary>
-	public float GetRideHeight( int idx ) => MWU.INCH2METERS( Chassis.RideHeight[idx / 2] );
+	public float GetRideHeight( int idx )
+	{
+		float ride = MWU.INCH2METERS( Chassis.RideHeight[idx / 2] );
+		var tunings = _vehicle.Tunings;
+		if ( tunings != null ) ride += MWU.INCH2METERS( tunings.Get( MWTuningPath.RideHeight ) );
+		return ride;
+	}
+
+	/// <summary>Tunings RIDEHEIGHT en pulgadas (0 sin ajustes): SuspensionRacer::OnTaskSimulate y DoWheelForces.</summary>
+	float RideExtra()
+	{
+		var tunings = _vehicle.Tunings;
+		return tunings != null ? tunings.Get( MWTuningPath.RideHeight ) : 0f;
+	}
 
 	/// <summary>
 	/// Chassis::GuessCompression (PC @ 0068d2c0): compresión estática de una rueda para una fuerza vertical
@@ -199,7 +212,12 @@ public sealed class MWSuspensionRacer
 			float diameter = MWPhysicsInfo.WheelDiameter( TireInfo, IsFront( i ) );
 			Tires[i] = new MWTire( diameter * 0.5f, i, TireInfo, _spec.Brakes );
 		}
+		PlaceTires();
+	}
 
+	/// <summary>Brazos de las ruedas (SuspensionRacer::Create): dependen de TRACK_WIDTH, SECTION_WIDTH, WHEEL_BASE y FRONT_AXLE.</summary>
+	void PlaceTires()
+	{
 		var dimension = _rb.Dimension;
 		float wheelbase = Chassis.WheelBase;
 		float axleWidthF = Chassis.TrackWidth[0] - TireInfo.SectionWidth[0] * 0.001f;
@@ -210,6 +228,22 @@ public sealed class MWSuspensionRacer
 		Tires[1].LocalArm = new Vector3( axleWidthF * 0.5f, -dimension.y, frontAxle );
 		Tires[2].LocalArm = new Vector3( -axleWidthR * 0.5f, -dimension.y, frontAxle - wheelbase );
 		Tires[3].LocalArm = new Vector3( axleWidthR * 0.5f, -dimension.y, frontAxle - wheelbase );
+	}
+
+	/// <summary>
+	/// Tuneo 04: cambia las estadísticas (mejoras de rendimiento) sin reiniciar el estado. En MW el auto se crea de nuevo
+	/// tras el garaje; lo que SuspensionRacer calcula al crear (radio de cada rueda con su llanta y neumático, brazos de las
+	/// ruedas) se recalcula aquí; el resto lo leen los comportamientos en vivo. APROXIMACIÓN: el cambio en marcha.
+	/// </summary>
+	public void SetSpec( MWCarSpec spec )
+	{
+		_spec = spec;
+		for ( int i = 0; i < 4; ++i )
+		{
+			float diameter = MWPhysicsInfo.WheelDiameter( TireInfo, IsFront( i ) );
+			Tires[i].SetSpecs( diameter * 0.5f, TireInfo, _spec.Brakes );
+		}
+		PlaceTires();
 	}
 
 	void ResetSteering()
@@ -465,12 +499,17 @@ public sealed class MWSuspensionRacer
 		return state;
 	}
 
-	void DoAerodynamics( MWChassisState state, float dragPct, float aeroPct, float aeroFrontZ, float aeroRearZ )
+	/// <summary>Chassis.cpp: el ajuste AERODYNAMICS escala arrastre y carga aerodinámica (PC Chassis::DoAerodynamics @ 0068d8e0).</summary>
+	const float Tweak_TuningAero_Drag = 0.25f;
+	const float Tweak_TuningAero_DownForce = 0.25f;
+
+	void DoAerodynamics( MWChassisState state, float dragPct, float aeroPct, float aeroFrontZ, float aeroRearZ, MWTunings tunings )
 	{
 		if ( dragPct > 0f )
 		{
 			float drag = state.speed * dragPct * Chassis.DragCoefficient;
 			drag += drag * (OffThrottleDragFactor - 1f) * (1f - state.gas_input);
+			if ( tunings != null ) drag += drag * Tweak_TuningAero_Drag * tunings.Get( MWTuningPath.Aerodynamics );
 
 			var dragVector = state.linear_vel * -drag;
 			var dragCenter = state.cog;
@@ -492,6 +531,7 @@ public sealed class MWSuspensionRacer
 			forwardness = MWU.Max( AeroDropOffMin, MWU.Pow( forwardness, AeroDropOff ) );
 			float downforce = aeroPct * upness * forwardness * MWPhysicsInfo.AerodynamicDownforce( Chassis, state.speed );
 			if ( state.ground_effect == 0f ) downforce *= 0.8f;
+			if ( tunings != null ) downforce += downforce * Tweak_TuningAero_DownForce * tunings.Get( MWTuningPath.Aerodynamics );
 
 			if ( downforce > 0f )
 			{
@@ -583,7 +623,7 @@ public sealed class MWSuspensionRacer
 	/// <summary>MWSuspensionRacer::OnTaskSimulate. Ejecutar después de MWEngineRacer.Simulate.</summary>
 	public void Simulate( float dT )
 	{
-		SetCOG( 0f, 0f );
+		SetCOG( 0f, RideExtra() );
 		var state = ComputeState( dT );
 
 		CollisionTimer = MWU.Max( CollisionTimer - state.time, 0f );
@@ -614,7 +654,7 @@ public sealed class MWSuspensionRacer
 
 		float dragPct = 1f - GameBreaker * 0.75f;
 		float aeroPct = state.drag_style ? Tweak_DragAeroMult : 1f;
-		DoAerodynamics( state, dragPct, aeroPct, Tires[0].LocalArm.z, Tires[2].LocalArm.z );
+		DoAerodynamics( state, dragPct, aeroPct, Tires[0].LocalArm.z, Tires[2].LocalArm.z, _vehicle.Tunings );
 		DoDriveForces( state );
 		DoWheelForces( state );
 
@@ -653,6 +693,9 @@ public sealed class MWSuspensionRacer
 		return MWU.DEG2ANGLE( newsteer );
 	}
 
+	/// <summary>SuspensionRacer.cpp (PC CalculateMaxSteering @ 0068e9e0: ×(v·0,2 + 1)).</summary>
+	const float Tweak_TuningSteering_Ratio = 0.2f;
+
 	float CalculateMaxSteering( MWChassisState state )
 	{
 		float steerInput = state.steer_input;
@@ -661,6 +704,10 @@ public sealed class MWSuspensionRacer
 		float tbcoeff = 1f - (state.gas_input + 1f - (state.brake_input + state.ebrake_input) * 0.5f) * 0.5f;
 		maxSteering *= BrakeSteeringRangeMultiplier * tbcoeff * SteeringSpeedTable.GetValue( state.local_vel.z ) + 1f;
 		maxSteering *= SteeringRangeCoeffTable.GetValue( MWU.Abs( _inputAverage.GetValue() ) );
+
+		var tunings = _vehicle.Tunings;
+		if ( tunings != null )
+			maxSteering *= tunings.Get( MWTuningPath.Steering ) * Tweak_TuningSteering_Ratio + 1f;
 
 		if ( CollisionTimer > 0f )
 		{
@@ -963,6 +1010,13 @@ public sealed class MWSuspensionRacer
 
 		float brakeF = state.brake_input, brakeR = state.brake_input;
 		yawcontrol *= (1f - DriftValue);
+		var tunings = _vehicle.Tunings;
+		if ( tunings != null )
+		{
+			// el ajuste de frenos corre el reparto (PC TuneWheelParams @ 006a9b40)
+			brakeF += brakeF * tunings.Get( MWTuningPath.Brakes ) * 0.5f;
+			brakeR -= brakeR * tunings.Get( MWTuningPath.Brakes ) * 0.5f;
+		}
 
 		float yawLimit = CalcYawControlLimit( state.speed );
 		if ( state.drag_style )
@@ -1010,6 +1064,12 @@ public sealed class MWSuspensionRacer
 			tire.ScaleTractionBoost( frictionBoost );
 			tire.LateralBoost = lateralBoost;
 
+			if ( tunings != null )
+			{
+				// círculo de tracción: el ajuste de manejo cambia agarre lateral por longitudinal
+				float h = tunings.Get( MWTuningPath.Handling ) * 0.2f;
+				tire.SetTractionCircle( h + 1f, 1f - h );
+			}
 			tire.ScaleTractionBoost( state.nos_boost * state.shift_boost );
 
 			if ( ((1 << i) & state.blown_tires) != 0 )
@@ -1177,6 +1237,7 @@ public sealed class MWSuspensionRacer
 		float time = _vehicle.SimTime;
 
 		var c = Chassis;
+		float rideExtra = RideExtra();
 		float[] shockSpecs = new float[2], springSpecs = new float[2], swaySpecs = new float[2], travelSpecs = new float[2];
 		float[] rideheightSpecs = new float[2], shockExtSpecs = new float[2], shockValving = new float[2], shockDigression = new float[2], progression = new float[2];
 		for ( int i = 0; i < 2; ++i )
@@ -1188,7 +1249,7 @@ public sealed class MWSuspensionRacer
 			springSpecs[i] = MWU.LBIN2NM( c.SpringStiffness[i] );
 			swaySpecs[i] = MWU.LBIN2NM( c.SwaybarStiffness[i] );
 			travelSpecs[i] = MWU.INCH2METERS( c.Travel[i] );
-			rideheightSpecs[i] = MWU.INCH2METERS( c.RideHeight[i] );
+			rideheightSpecs[i] = MWU.INCH2METERS( c.RideHeight[i] + rideExtra );
 			progression[i] = c.SpringProgression[i];
 		}
 

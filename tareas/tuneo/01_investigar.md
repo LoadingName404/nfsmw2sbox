@@ -56,6 +56,9 @@ propuesto: qué componentes nuevos van en la base, qué datos genera cada herram
 Ajustar el texto de las subtareas 02–08 a lo decidido (y su modelo/esfuerzo si cambia la dificultad).
 
 ## Estado
-- [ ] Preguntas 1–5 (MW)
-- [ ] Preguntas 6–8 (Sandbox)
-- [ ] Diseño en BITACORA y subtareas ajustadas
+- [x] Preguntas 1–5 (MW): BITACORA "Tuneo: investigación".
+- [x] Preguntas 6–8 (Sandbox): leído en el código de Sandbox y del motor. En el editor solo se comprobó que un `.csx`
+  con `[ClientEditable]`/`Sync(FromHost)`/`Range` analiza bien. Falta probar el menú de C en Play con el BMW (necesita
+  un componente con `[ClientEditable]`: lo hará la 03 o la 04) y `[InspectorEditor]` (pendiente 24).
+- [x] Diseño en BITACORA y subtareas 02–07 ajustadas (modelo y esfuerzo sin cambios). El lector de la base de piezas
+  quedó en `tools/carparts.py` (solo lee; la 02 le agrega la salida de datos).

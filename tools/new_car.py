@@ -37,7 +37,7 @@ import uuid
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets")
 BASE_PREFAB = os.path.join(ASSETS, "entity", "nfsmw_bmw_m3_gtr.prefab")
-SLOTS = ("Handling", "MwModel", "MwMesh", "CarFx", "TireFx", "CollisionFx", "BodyMotion", "Camera", "Sound", "SoundModules")
+SLOTS = ("Handling", "MwModel", "MwMesh", "CarFx", "TireFx", "CollisionFx", "BodyMotion", "Camera", "Sound", "SoundModules", "Paint")
 ID_RE = re.compile(r"^[a-z0-9_]+$")
 
 

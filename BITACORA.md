@@ -23,7 +23,7 @@ Auto de referencia: **BMW M3 GTR de la historia = colección `bmwm3gtre46`** (`b
 ```
 python -I tools/vlt_extract.py "nfsmw original compiled/GLOBAL/attributes.bin" --car bmwm3gtre46 --out data/bmwm3gtre46.json
 python -I tools/make_carspec.py data/bmwm3gtre46.json nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets/data/cars/bmwm3gtre46.json
-python -I tools/make_car_model.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bmwm3gtre46 [color_hex]
+python -I tools/make_car_model.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bmwm3gtre46 [color_hex]   # (tarea 14: incluye la geometría de choque, tools/collision_geom.py)
 python -I tools/make_fx.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bmwm3gtre46
 python -I tools/make_sound.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bmwm3gtre46
 python -I tools/sound_previews.py bmwm3gtre46            (opcional: WAV de prueba en previews/sonido/)
@@ -55,8 +55,15 @@ python -I tools/new_car.py --fit <handling.json> <geometria.json>   # copia la g
 | Archivo | Función |
 |---|---|
 | `vlt_extract.py` | Lee `attributes.bin` (VPAK → vault con chunks DepN/StrN/DatN/ExpN/PtrN; fixups de punteros; ClassLoadData/CollectionLoadData; herencia). `--list-class X`, `--car X`. Hash de claves = `hash32` (Bob Jenkins, init 0xABCDEF00). Nombres desde `symbols/vlt.txt`, `hashes.txt` y headers `Generated/AttribSys/Classes`. Clase `Vault` reutilizable (`vault.resolved(hash32(clase), hash32(colección))`). |
-| `make_carspec.py` | JSON compacto de física para s&box (chassis, tires, brakes, engine, transmission, induction, nos, gravity, tensor; tarea 05: `RigidBody` = rigidbodyspecs de choques). |
+| `make_carspec.py` | JSON compacto de física para s&box (chassis, tires, brakes, engine, transmission, induction, nos, gravity, tensor; tarea 05: `RigidBody` = rigidbodyspecs de choques; tarea 14: `RigidBody.CollisionBoxPad` = COLLISION_BOX_PAD).; tuneo 04: `Upgrades` = piezas y máximo de cada paquete de rendimiento). |
+| `collision_geom.py` | (tarea 14) Geometría de choque del auto (`CollisionGeometry`): chunk 0x8003B900 de `GLOBAL/GLOBALB.BUN`, un hijo 0x3B901 por modelo (nombre = hash32 de `pvehicle.MODEL`), `Bounds` de 0x30 bytes (cuaternión/32767, posición y media caja/1000, banderas, hijos, nube de puntos) y nubes `PCloud`; `Collection::AddTo` → primitivas (caja/esfera con VsWorld/VsObjects/VsGround; salta `Internal`) + malla de suelo (`MeshVsGround`). Ejes del cuerpo de MW y `Pivot` (origen del RigidBody en el modelo). La llama `make_car_model.py` (`"Collision"` del JSON del modelo → ranura `MwModel`); suelta: `python -I tools/collision_geom.py BMWM3GTRE46`. Todos los autos de jugador probados tienen 2 cajas + 6 esferas VsWorld y 16 puntos de malla, sin cajas VsGround. |
+| `sbox/test_collisions.cs` | (tarea 14, `run_csharp` en Play) Mediciones de choques en una zona de prueba (piso y paredes `BoxCollider` en y = 40000): `frente`, `roce20`, `caida3m`, `aterrizaje`, `prop`, `auto`, `vacio` y `rendimiento` (6 autos con y sin la detección propia). Filtro: `%TEMP%/mw_test_only.txt` con "frente,roce20". Salida: `%TEMP%/mw_test_collisions.json` (muestras, `ContactLog` de `MWVehicle.RecordContacts`, contadores `OwnWallContacts`/`OwnGroundContacts`/`SafetyNetContacts`/`StuckSweeps`). Recién recargados los scripts el editor da tirones y el primer escenario puede cortarse (pocas muestras): repetir sin recargar. |
 | `read_pc_consts.py` | Lee constantes de `speed.exe` usando `config/SPEED_EXE_1_3/symbols.json` (lista `names`, campo `addr`). Incluye lector PE mínimo (`load_pe`, `va_to_off`). |
+| `sbox/test_tuning.cs` | (tuneo 04, `run_csharp` en Play) Gas a fondo en recta en tiempo de simulación: 0–100, 0–200, velocidad a 10/20/30 s, marchas y datos mezclados. Corridas `bmw_serie`, `bmw_nos0_nitro`, `bmw_nos3_nitro`, `911_serie`, `911_tope`, `911_motor1`, `911_motor2` (filtro: `%TEMP%/mw_tuning_only.txt`). Las `911_*` usan el prefab del BMW con `BaseCar = 911turbo`: hace falta copiar **temporalmente** `nfsmw_911turbo/Assets/mw_addon/cars/911turbo/handling.csx` a la base (y borrarlo después: no se publica). |
+| `sbox/test_tuning_props.cs` | (tuneo 04) Lo mismo que el menú de C (`GameManager.ChangeProperty` por reflexión) con el auto andando: nitro 1 + ajuste bloqueado, niveles intermedios del 911, altura y ángulo de dirección con los ajustes. La altura se mide parado: con el freno puesto `DoSleep` congela el cuerpo (dar un poco de gas para verla). |
+| `make_test_parts.py` | (tuneo 05, prueba) `mw [auto]`: copia el proyecto `nfsmw_<auto>` a la base y exporta piezas de prueba (kits, capós, alerones, toma de techo) + `data/parts/parts_<auto>.json`; `buggy`: `test/mwtest_prefab_buggy_parts.prefab` con dos kits y un alerón; `clean [auto]`: borra lo agregado y rehace el manifiesto. |
+| `sbox/test_parts.cs` | (tuneo 05, `run_csharp` en Play) Aparece el 911 de prueba, el BMW y el buggy, cambia piezas con `GameManager.ChangeProperty` y lista piezas, marcadores, escapes, flares, ruedas y aero; `MODE = "shot:..."` deja una cámara para `camera_screenshot`. |
+| `carparts.py` | (tuneo 01) Lector de la base de piezas de `GLOBAL/GLOBALB.BUN`: piezas (`DBCarParts`), `CarTypeInfos`, materiales de luz y `PresetRides`; `stock_paint(auto)`. Solo (`python -I tools/carparts.py`) lista la pintura de serie de cada auto. Con `<auto>` escribe `data/paint/paint_<auto>.json` y `data/paint/paints.json` (tuneo 02; `make_all.py` lo corre). Formato en "Tuneo: investigación". |
 | `bchunk.py` | Árbol de bChunks (u32 id, u32 tamaño; bit 31 = contenedor). Nombres de `symbols/bchunks.txt`. |
 | `make_mwm_json.py` | `.mwm` → JSON para el addon (los `.csx` no leen binarios). |
 | `make_engine_loops.py` | Sonido del addon (`MWCarSound.csx`): bucles GINSU cortos (ciclos completos ≥ 45 ms desde la posición de la RPM, cruce de 0,5 ms en la unión como el salto de GINSU) cada 3 % de RPM para las grabaciones de aceleración (61) y desaceleración (46) → `mw_addon/engine/<engineaudio>/{accel,decel}_<rpm>.wav` (una carpeta por grabación GINSU; el BMW usa `tvr_cerb`; los `.meta` con GUID se conservan al regenerar); muestras de los CARSFX que se usan, remuestreadas a 48 kHz con bucle en el `.meta` → `mw_addon/sound/<tipo>/`; `sound_<auto>.json` (engine_<auto>.json con rutas nuevas + `Ginsu`) y `mixmap.json` (palabras del `.mxb`, reverb y bASin). |
@@ -133,11 +140,24 @@ Multijugador 07 (2026-12-01): **los autos de otros jugadores suenan como los aut
 
 Choques (tarea 05, 2026-11-22, solo addon): `MWCollision.csx`, `MWCollisionFx.csx`, `MWResetCar.csx` y la parte de choques de `MWVehicle.csx`.
 - **Respuesta**: `Dynamics::Collision::Moment` no está en el decomp (Collision.cpp vacío): portado del código de PC (constructor FUN_00487160, `React(Plane, n)` FUN_00488830 con FUN_00486e30/004886f0/00486da0 y `Tensor::GetInverseWorldTensor` @ 00486bd0). `React` es iterativo: el paso 0 solo mide (cierre, deslizamiento, fricción estática/dinámica) y cada paso i ≥ 1 aplica i/n del impulso −masa·v_n del punto (sin masa efectiva de rotación) + fricción hasta que el punto deja de acercarse; a las velocidades originales se suma lo acumulado con la parte normal × (1 + e). `RigidBody::ResolveWorldCollision` (PC @ 00699410: WALL_FRICTION × WORLD_FRICTION, elasticidad |normal local × WALL_ELASTICITY|, 16 pasos), `ResolveGroundCollision` (GROUND_*; sin ModifyCollision) y `RBVehicle::ModifyCollision(SimSurface)` (PC @ 0068bd60: escala de inercia WORLD_MOMENT_SCALE (3; 1,5; 3), CG.y = 0, jugador de frente: inercia de guiñada × (rampa(nariz, −1, 1)·rampa(cierre, 0, 5)·8 + 1) y elasticidad 0). En el M3 GTR (rigidbodyspecs "racers") WALL/GROUND_ELASTICITY = 0. Datos: `CarSpec.RigidBody` (`make_carspec.py`).
-- **Detección (APROXIMACIÓN)**: s&box sigue resolviendo el contacto del `BoxCollider`; si cambió la velocidad pedida, `FindContact` barre la caja (`Scene.Trace.Sweep(Rigidbody, ...)`) hacia −Δv y corrige la normal con un rayo corto (el barrido da normales de arista); el punto (`ContactPoint`) es la cara/arista/esquina de la caja que mira al obstáculo (en los ejes alineados, el punto de s&box si está dentro de la cara, si no el centro: con cara contra cara s&box da una esquina cualquiera y el auto se encabritaba 19°). Suelo si la normal tiene ≥ 0,7 hacia arriba (`GroundNormalMinUp`), si no pared; contra cuerpos dinámicos se queda la respuesta de s&box (React de dos cuerpos no portado) y se informa como OBJECT. Un contacto por paso de s&box (el juego resuelve uno por cuadro en el suelo).
+- **Detección (APROXIMACIÓN)** (desde la tarea 14 solo para objetos dinámicos y como red de seguridad, ver "Choques: una sola respuesta" abajo): s&box sigue resolviendo el contacto del `BoxCollider`; si cambió la velocidad pedida, `FindContact` barre la caja (`Scene.Trace.Sweep(Rigidbody, ...)`) hacia −Δv y corrige la normal con un rayo corto (el barrido da normales de arista); el punto (`ContactPoint`) es la cara/arista/esquina de la caja que mira al obstáculo (en los ejes alineados, el punto de s&box si está dentro de la cara, si no el centro: con cara contra cara s&box da una esquina cualquiera y el auto se encabritaba 19°). Suelo si la normal tiene ≥ 0,7 hacia arriba (`GroundNormalMinUp`), si no pared; contra cuerpos dinámicos se queda la respuesta de s&box (React de dos cuerpos no portado) y se informa como OBJECT. Un contacto por paso de s&box (el juego resuelve uno por cuadro en el suelo).
 - `COLLISION_INFO` (`CollisionInfo`) → `SuspensionRacer.OnCollision` (ahora con el Info completo; comparado con PC @ 0069e530: 10/40, 7,5², 2,5², mLastGroundCollision) y `MWVehicle.CollisionListeners` (lista de `Action<CollisionInfo>`, host).
 - Medido en Play (piso y pared de `BoxCollider`): de frente a 137 km/h se detiene en seco (brazo en el centro del paragolpes, sin rolido); roce a 133 km/h contra pared a 20°: desliza a ~31 m/s, baja a ~98 km/h y se alinea, rolido máx. ~4°; empujando contra la pared, gas + dirección pivota ~17°/s (DoWallSteer); caída de 3 m: golpe de suelo 2,6 m/s sin rebote (antes salía a +3 m/s); de techo apoyado tiembla ±4 cm; de techo desde 2 m se dio vuelta solo (impulso de React en una arista).
 - **Efectos** (`MWCollisionFx.csx`): `Effects`/`EffectsCar` (golpe si |v cierre|² > 1, intensidad rampa(impulso, Min, Max); roce con (|v desl.| − Min)/(Max − Min) en 0,1..1, se pausa 0,2 s después; con > 2 ruedas en el suelo y normal·arriba > 0,2 → OnBottomOut/OnBottomScrape en −arriba·dim.y − adelante·0,75·dim.z), `EffectLookup` (registro "default" y luego la cadena de la superficie), `World_OneShotEffect`/`WorldEffectConn::Update` (SolveEffectQuadratic, VisualCullDist, giro mínimo arriba→normal, InheritVelocity) y `EmitterControl::Update` (retardo, ciclos, one-shot; `MWFxEmitter`). M3: pared → `carhitwall` (fxcar_impactl) y `carscrapewall` (fxcs_sc_metal); suelo/panza → `carhitpavement` / `carscrapepavement` (FxCS_Sc_Stone); auto → `carhitcar`/`carscrapecar`. Red: golpes por `[Rpc.Broadcast]`, roce en `[Sync]`. `make_fx.py` escribe `data/fx/collisionfx_<auto>.json` y guarda cada cuadro de las texturas animadas (`<sprite>_f<k>.png`, cuadrícula AnimType×AnimType de GetAnimatedUVs); `EmitterFx` tiene ahora los campos de ciclo y cuadros.
 - **Sonido** (`MWCollisionSound.csx`, 2026-11-22): port de la parte de audio de `World_OneShotEffect`/`WorldEffectConn::Update` (AudioQuadratic, AudioCullDist, `ChooseAudioAttributes`: FRONT/REAR si adelante·n < −0,707 / > 0,707, TOP/BOTTOM con arriba·n, si no SIDE; vacío → DEFAULT), `Sound::CollisionEvent` (descripción SD_*, intensidad ·127, `InitAsImpact`: nivel = round(mag·(niveles−1)), variante = contador % n, volumen del nivel), `CSTATEMGR_Collision` (10 estados, `GetFreeState` con `GetCollisionPriority`), `SFXObj_Collision` (entradas 0/1/2/4 del mezclador en el primer cuadro, salidas `eVOL_COLLISION_*` según el tipo; el roce sigue 0,25 s y se corta: el `Owner` del evento nunca se asigna) y `cStichWrapper`/`cSampleWarpper` (vol/pitch locales con azar; pitch × (4096 − pitch de SndParams)/4096 al arrancar —en PC el stitch se toca al principio del `EAXSound::Update` siguiente, con los SndParams de `Play(0,0,0)`, verificado en `cSampleWarpper::Play` @ 004c7a00—; volumen = local·vol del evento cada cuadro). Cada muestra suena con el módulo `AEMS_StichCollision` (`Stich_Collision_MB.abk`): emulado, solo espera `Offset` ms (+40 ms de su grafo) y toca la muestra con ese pitch/vol, así que se hace directo. El roce corre el **módulo real `Csis::FX_Scrape`** (módulo 1 de `FX_Misc_MB.abk`: una muestra en bucle; pitch y volumen por tabla de la intensidad con vaivén aleatorio) en `MWAems.csx` (nuevas primitivas `randomshuffle` y `merge`). Mezclador: `MWMixer` ahora crea el estado `eMM_COLLISION` con 10 instancias (SFXOBJ #0, SFXCTL_3DColPos/3DScrapePos con la instancia en los bits 11..15 del id); eso además activa los "duck" del juego sobre el motor y el viento al chocar. Corre en el paso de 60 Hz de `MWCarSound` (`UpdateParamsHooks`/`ProcessUpdateHooks`); golpes por el `[Rpc.Broadcast]` de `MWCollisionFx` (`HitListeners`), roce por su `[Sync]`. Datos: `tools/make_collision_sound.py`. Probado en Play por script: pared a 20° a 117 km/h → `car_2_wall_side` nivel 2 y golpecitos nivel 0, roce `carscrapewall` (vol del mezclador 10737) que se suelta 0,25 s después; de frente → `car_2_wall_front` nivel 3. APROXIMACIONES: sin azimut/reverb/filtros (2D para quien maneja, 3D para los demás), sin el stream "sweetener" de choques entre autos (`EMomentStrm`), sin la poda de "smokables" repetidos ni el tope de 25 muestras por tipo; `iSNDrandom` → `System.Random`.
+
+**Choques: una sola respuesta (tarea 14, 2026-12-07).** `MWWorldCollision.csx` (nuevo) + `MWVehicle.csx`; datos con `tools/collision_geom.py`.
+- **Motor (sbox-public 9693aca, instalado 26.12.01):** desde `.csx` se puede tocar `Collider.Friction/Elasticity/Surface/IsTrigger`, `Rigidbody` (`MotionEnabled`, `Gravity`, `RigidbodyFlags` = solo `DisableCollisionSounds`, `EnhancedCcd`, `InertiaTensor`/`MassCenterOverride`, `Touching` = lista de colisionadores sin punto ni impulso) y `Scene.PhysicsWorld.CollisionRules` (get/set público, pero es de toda la escena: cambiarlo afecta a todos los jugadores y addons). Sandbox ya trae la etiqueta `nocollide_world` (par con `world` = Ignore). No hay forma de recibir contactos sin `ICollisionListener` (no está en `.csx`). Trazas: `Scene.Trace.Box( BBox, desde, hasta ).Rotated( rot )`, `Sphere`, `Ray`, `Sweep( body, ... )` (solo con la rotación inicial) e `IgnoreStatic/IgnoreDynamic/IgnoreKeyframed`: andan en `.csx`.
+- **Enfoque elegido: C (mixto).** A (fricción/elasticidad 0) no sirve: s&box igual separa la penetración y frena (segunda respuesta). B (sin choque con el mundo vía `nocollide_world` o reglas) depende de que el mapa y sus props tengan la etiqueta `world` y, si la detección propia falla, el auto atraviesa el piso; las reglas globales tocan a todos. C: **lo estático lo detecta y resuelve MW** dentro de cada paso de 1/60 y **lo dinámico/cinemático (props, otros autos, jugadores) lo resuelve s&box** con colisionadores metidos dentro de la geometría de MW, que no llegan a tocar lo estático antes de que MW saque el auto; la caja de s&box queda de red de seguridad. Nada global, nada que cambie al subirse salvo los colisionadores del propio auto.
+- **Geometría** (`collision_geom.py` → `"Collision"` de la ranura `MwModel`): la `CollisionGeometry` del juego. BMW: caja 1 (VsWorld|VsObjects) centro (−0,004; −0,244; −0,001) media (0,934; 0,376; 2,289), caja 2 (techo) (0; 0,384; −0,968) media (0,598; 0,232; 1,308), 6 esferas VsWorld (frente bajo/alto r 0,328, techo r 0,236) y 16 puntos `MeshVsGround` (el más bajo y = −0,56). `MWVehicle.LoadCollisionGeometry` la corre del origen de MW (`Pivot`) al de s&box (`MWCarModel`); `COLLISION_BOX_PAD` (0 en el BMW) se suma a las cajas. Sin datos (autos con modelo propio o autos de MW sin regenerar) usa la caja por defecto de `RigidBody::CreateGeometries` con `HalfExtentsMeters` (las tres banderas y sus 8 esquinas de suelo).
+- **Paredes** (`MWWorldCollider.DoBarrierCollision`, port de `DoWorldCollisions` → `WCollisionMgr` → `OnWCollide`): cada primitiva VsWorld se barre (caja girada o esfera) desde la pose del paso anterior (ya resuelta) hasta la actual contra lo **estático** (`IgnoreDynamic/IgnoreKeyframed`); normal con < 0,7 hacia arriba = pared; penetración = lo que falta recorrer sobre la normal; empuje `n·(pen + 1 mm)` y `ResolveWorldCollision` (sin cambios). APROXIMACIONES: una pared por primitiva y paso; si el barrido empieza dentro (giró contra la pared) se barre desde afuera con la última normal (30 pasos); **formas de barrido levantadas** hasta 5 cm sobre los puntos de suelo (`PrepareSweepShapes`: en el juego las VsWorld solo chocan con barreras, y las esferas bajas del BMW llegan ~5 cm bajo el piso; un barrido que empieza dentro del piso no ve la pared); **punto de contacto** = centro del parche (caja: caras que miran a la pared, en los ejes paralelos el punto del barrido si cae dentro de la cara, si no el centro; esfera: centro − n·r). `Geometry::FindIntersection` de PC despacha por una tabla (0x895408) a rutinas sin nombre: no portadas.
+- **Suelo** (`DoInstanceCollision2d`, PC @ 006ba510 + decomp): puntos = esquinas de cajas VsGround + malla; tolerancia por velocidad (speedXZ·dT + giro + profundidad, tope al techo, mínimo 0,25 m); rayo vertical por punto contra lo estático (APROXIMACIÓN de `WWorldPos::Update`; superficie asfalto); paquetes ordenados de más a menos profundo y `ResolveGroundCollision` **reacciona con el primero que se acerca y corta** (`break` del decomp, `Tweak_SingleGroundCollisions`); después el cuerpo sube por la normal la penetración más profunda. `leversInContact` → `MWBody.InGroundContact` (lo lee la suspensión el paso siguiente).
+- **Orden del paso:** integración (fuerzas del paso anterior) → `OnBeginFrame` → motor, suspensión → `DoWorldCollisions`. Es la misma secuencia de antes cortada en otro lugar: así la pose que se dibuja y se le pide al Rigidbody ya salió de paredes y suelo (antes podía estar metida y la tocaba s&box). `ClearPendingForces` al aparecer/reiniciar/volver a manejar.
+- **Colisionadores de s&box** (`BuildObjectColliders`/`ApplyColliderShapes`, hijo local `MWCollision` como el modelo): manejando, una `BoxCollider` por caja VsObjects metida `SboxColliderInset` = 3 cm y con el fondo sobre los puntos de suelo (`MWCollisionGeom.BodyFloorY`: el mayor de los más bajos de cada cuadrante, para que con cabeceo no baje de la línea entre puntos); la caja del prefab se apaga. Sin conductor vuelve la caja entera del prefab (`HalfExtentsMeters`) y se apagan las otras (APROXIMACIÓN: no es del juego).
+- **Objetos dinámicos** (`DetectCollision` como antes, con la respuesta lineal de s&box): el giro ya no es el de s&box sino el del juego para ese impulso (`ObjectAngularResponse`): J = masa·Δv en el punto de contacto, inercia × `OBJ_MOMENT_SCALE` (4, 15, 3) y, auto contra auto con más de 2 ruedas en el suelo los dos, CG a la altura del contacto + `Tweak_PlayerCogModifire` (−0,125) (`RigidBody/RBVehicle::ModifyCollision(RigidBody)`). APROXIMACIÓN: React de dos cuerpos sigue sin portar.
+- **Depuración:** `RecordContacts`/`ContactLog`/`LogNote`, `OwnWallContacts`, `OwnGroundContacts`, `SafetyNetContacts` (contactos de s&box contra lo estático: deberían ser 0), `StuckSweeps`, `WorldCollisions` (apagarla deja solo la red de seguridad).
+- **Medido** (`tools/sbox/test_collisions.cs`, antes → después): de frente ~158 km/h: antes se detenía en seco y después rebotaba en el lugar con 57 contactos de s&box; ahora 0 de s&box, para en seco (43,96 → 0,13 m/s), sale +1,6 m/s hacia arriba y cabecea 7° (la caja 1 toca 0,18 m bajo el CG de `ModifyCollision`). Roce a 20° ~144 km/h: antes 18 contactos de s&box, ~110 km/h, rolido 2,5°; ahora solo MW, baja a ~101–110 km/h, rolido 1,3–1,7°, cabeceo 0,2°. Caída de 3 m: antes la caja de s&box cortaba la bajada (−2,4 → 0) y rebotaba 21 cm; ahora tope de suspensión + 1 contacto de carrocería (−4,7 → −3,4 m/s), rebota ~29 cm con rolido 5,7° y queda quieta a 1,2 s. Aterrizaje (6 m, 25 m/s, 8°): antes un contacto de s&box anulaba la bajada (−15,7 → 0); ahora 5 contactos de carrocería en 5 pasos (−16,2 → −2,5 m/s) + tope de suspensión (`ModifyYPos`) y empuje por penetración; la velocidad de MW nunca sube (el Rigidbody llega a +6,8 m/s por esas correcciones de pose), rolido hasta 11,6° (un solo punto por cuadro). Prop de 100 kg: igual que antes (la empuja, los dos a ~90 km/h). Otro auto quieto: los dos se detienen como antes, cabeceo 3,7° y rolido 2,6° (con el giro de s&box daba 20° y 12°). Vacío: igual (cae y duerme). Red de seguridad: 0 contactos en todo. Costo: 6 autos con y sin la detección propia, sin diferencia apreciable (medida gruesa).
+- **Multijugador** (sin probar con 2 clientes): cada conductor simula su auto; el otro auto es un proxy (cinemático) que las trazas ignoran y s&box resuelve con sus colisionadores (cada cliente arma los suyos, `NotNetworked`; el estado manejando/vacío sale de `HasDriver`, igual en todos). Cada conductor ve su propia respuesta (como antes; sin React de dos cuerpos). Physgun con conductor: la simulación se pausa mientras lo agarra (como antes).
 - **Reinicio** (`MWResetCar.csx`, ResetCar comparado con PC): tarea cada 1 s, migas (4) si se movió > 2 m con las 4 ruedas en el suelo; volcado (no todas las ruedas, arriba·normal < 0,5, arriba.y < 0,5) > 4 s o fuera del mundo → miga más vieja (`MWVehicle.ResetTo` + `SetVehicleOnGround`), 2 s de invulnerabilidad. La tecla de reinicio usa lo mismo si hay migas. Probado: de techo, a los ~4 s vuelve a la miga más vieja.
 
 Luces y efectos del auto (tarea 11, 2026-11-22, solo addon): `MWCarLights.csx` y `MWExhaustFx.csx` (datos en `CarFxData.csx`; `carfx_<auto>.json` de `make_fx.py` y `Markers` de `make_car_model.py`). Verificado contra PC:
@@ -725,6 +745,446 @@ Workshop (proyecto personal, por copyright), que usa la base. Herramientas: `too
 - Publicación real (2026-12-07, el usuario): 35 de 37 publicados (no listados); en los 35 el envoltorio dijo "base marcada como ítem requerido; descripción puesta". Fallaron `punto` y `camaro` con "Couldn't create a workshop item" (`ProjectPublisher.CompleteWorkshopUpload`, al crear el ítem en Steam; el addon no tiene que ver). Reintentar solo esos: `python -I tools/sbox/publish_cars.py punto camaro --publicar --solo-nuevos`. Antes, mirar en Steam (Workshop > Tus archivos) que no hayan quedado ítems vacíos a medio crear.
 - Tuneo y color de serie: tarea 13 (`tareas/tuneo/`). Hoy todos salen grises porque `make_car_model.py` usa un gris fijo (`B9BCC2`).
 
+## Tuneo: investigación (tuneo 01, 2026-12-07)
+
+Solo investigación (subtareas en `tareas/tuneo/`). El lector de la base de piezas usado aquí es `tools/carparts.py`.
+Números de línea del decomp aproximados (`~`).
+
+### Base de piezas de MW (`GLOBAL/GLOBALB.BUN`)
+- **`DBCarParts`, chunk 0x80034602.** Subchunks:
+  - 0x34603 cabecera, 0x34606 textos, 0x3460C tablas de atributos, 0x34605 atributos (hash + valor, 8 bytes).
+  - 0x3460A tablas de modelos, 0x3460B hashes de tipo de auto.
+  - 0x34604 piezas: 14 bytes cada una, **11 925 piezas**. Campos: `PartNameHashBot/Top`, `PartID` (ranura),
+    `GroupNumber_UpgradeLevel` (nivel = `>>5 & 7`), `CarTypeNameHashIndex`, `NameOffset` (×4), `AttributeTableOffset`
+    (×2: cantidad i16 + índices i16) y `ModelNameHashTableOffset`.
+  - Los nombres de atributo usan `bStringHash` (h = 0xFFFFFFFF; h = h·33 + c).
+- **`CarTypeInfos`, chunk 0x34600:** 84 registros de 0xD0 bytes (datos alineados a 16). Campos útiles:
+  - +0x90 tipo, +0x94 uso (racer, policía, tráfico), +0xC7 `Skinnable`.
+  - +0x5C..0x5E radios de llanta mínimo y máximo.
+  - **+0xCC `DefaultBasePaint`** (hash del nombre de la pieza de pintura).
+- **`PresetRides`, chunk 0x30220:** 82 registros de **0x290** bytes (no 0x28C). Campos: auto en +8, nombre del preset
+  en +0x28, y desde +0x60 un hash de pieza por ranura (la ranura 76 es `BASE_PAINT`).
+- **`SlotTypes`, chunk 0x34607:** el tipo por defecto de cada ranura y excepciones por auto (alerones: `911TURBO`/`TT`/
+  `997S`/`CAYMANS` → `SPOILER_PORSCHES`; `CARRERAGT`/`FORDGT` → `SPOILER_CARRERA`; `A3`/`GTI`/`CLIO`/`PUNTO` →
+  `SPOILER_HATCH`).
+
+### 1. Color de serie
+- **De dónde sale:** de `CarTypeInfo.DefaultBasePaint`.
+  - `RideInfo::SetStockParts` (`World/CarInfo.cpp` ~928; PC 007594a0) pone en la ranura 76 `BASE_PAINT` la pieza
+    `DefaultBasePaint`.
+  - `FEPlayerCarDB::CreateCar` (`Frontend/Database/VehicleDB.cpp`) llama a `SetRandomPaint` y después a
+    `SetStockParts`, así que gana la de serie.
+  - `pvehicle.DefaultPresetRide` está vacío; los presets son solo de la historia y de la demo.
+- **El color** está en la pieza de pintura: atributos `RED`/`GREEN`/`BLUE` (0–255), `GLOSS` (siempre 128),
+  `LIGHT_MATERIAL_NAME`, `BRAND_NAME` (familia) y `SPEECHCOLOUR`.
+  - `CompositeSkin` (`CarSkin.cpp` ~715; PC `CompositeSkin32` 0073b010) llena la textura `DUMMY_SKIN` (que reemplaza a
+    `<AUTO>_SKIN1`) con ese color y compone el vinilo encima.
+  - El material de luz de la carrocería es el de la pintura (`CarRender.cpp` ~1390,
+    `GetLightMaterialNameHash()` de la capa de pintura base).
+- **BMW de la base (`BMWM3GTRE46`): `GLOSS_L1_COLOR44` = RGB(143,14,21), rojo oscuro, `REGPAINTRED`.**
+  - El auto de la historia es otro: el preset `M3GTRCAREERSTART` (y `E3_DEMO_BMW`) usa `METAL_L1_COLOR41` y un vinilo
+    (existe la pieza `BMW_24`).
+  - Decisión: se usa la pintura de serie, como pide la tarea. El preset de la historia sería una opción de la 03.
+- **Pintura de serie de los demás autos:**
+  - `911TURBO` GLOSS75, `CARRERAGT` METAL22, `VIPER` GLOSS44, `RX8` GLOSS44, `IMPREZAWRX` GLOSS16, `LANCEREVO8` GLOSS03.
+  - `MUSTANGGT` GLOSS44, `CAMARO` METAL35, `GTO` GLOSS28, `SLR` METAL41, `CORVETTE` GLOSS64, `TT` METAL44, `A3` GLOSS72.
+  - `BMWM3GTR` METAL02, `SL500` METAL21, `997S` GLOSS24, `911GT2` GLOSS03, `IS300` METAL41, `MONARO` GLOSS44.
+  - `SL65` GLOSS62, `ELISE` GLOSS26, `FORDGT` GLOSS24, `ECLIPSEGT` GLOSS26, `SUPRA` GLOSS62, `CORVETTEC6R` GLOSS08.
+  - `RX7` GLOSS74, `RX8SPEEDT` GLOSS41, `MURCIELAGO` GLOSS62, `A4` GLOSS75, `GTI` GLOSS40, `CAYMANS` GLOSS27.
+  - `CLK500` METAL41, `CTS` GLOSS55, `DB9` METAL42, `GALLARDO` GLOSS28, `COBALTSS` GLOSS55, `BMWM3` GLOSS41.
+  - `CLIO` GLOSS34, `PUNTO` GLOSS01.
+  - Policías: `COP_L1_COLOR01`. Tráfico: `TRAFFIC_L1_COLOR01`.
+
+### 2. Tipos de pintura
+**202 pinturas, todas genéricas** (tipo de auto 0x377653b, sirven para cualquier auto). El menú filtra por
+`BRAND_NAME` (`CarCustomize.cpp` ~420).
+
+| Familia | Piezas | Material de luz | Nivel |
+|---|---|---|---|
+| Brillante (`GLOSS`) | `GLOSS_L1_COLOR01..80` | `REGPAINT{BLACK,BLUE,GRAY,GREEN,ORANGE,PINK,RED,WHITE,YELLOW}` | 1 |
+| Metalizada (`METAL`) | `METAL_L1_COLOR01..80` | `METPAINT{BLACK,BLUE,GOLD,GREEN,RED,SILVER,YELLOW}` | 2 |
+| Perlada (`PEARL`) | `PEARL1..20_PAINT` | `PEARL`, `PEARL1..9`, `CUSTOMPAINT_1..10` | 3 |
+| Cromo (marca `PEARL`) | `CHROME01..10_PAINT` | `CUSTOMPAINT_11` | 3 |
+| Mate (marca `PEARL`) | `MATTE01..10_PAINT` | `CUSTOMPAINT_12` | 3 |
+
+`COP` y `TRAFFIC` tienen una pintura cada una.
+
+- **Material de luz (`eLightMaterial`):** chunk 0x135200 de `GLOBALB.BUN`, 0xA8 bytes; ya lo lee
+  `make_car_model.py read_light_materials`. Desde +0x30 tiene 30 floats:
+  - difuso mínimo/máximo (escala + RGB) y su alfa;
+  - especular: potencia, mínimo y máximo;
+  - envmap: potencia, mínimo y máximo;
+  - `MetallicScale` y `SpecularHotSpot`.
+- **Cómo lo usa el shader de PC:** "mínimo" y "máximo" son los valores según el ángulo de vista.
+  - PC `FUN_006c76e0` arma las constantes: difuso mín. y rango; especular mín. y rango × hora del día; envmap mín. y
+    rango × (0,5 o 1); potencias.
+  - `MetallicScale` no aparece en esa función.
+- **Ejemplos:**
+  - `REGPAINTRED`: difuso blanco 0,8→1,0; especular 0,2→0, potencia 5; envmap 3,5→0,3, potencia 0,2; metálico 0.
+  - `METPAINTSILVER`: difuso 0,75→1; especular 0,7→0,3, potencia 3; envmap 3,5→0,2; metálico 1.
+  - `PEARL`: difuso y especular de **colores distintos** según el ángulo (iridiscente); envmap tintado.
+  - `CUSTOMPAINT_11` (cromo): difuso 0,5, sin especular, envmap ×2.
+  - `CUSTOMPAINT_12` (mate): sin envmap, especular 0,1.
+- **Qué se puede imitar con el material `complex` de s&box:**
+  - Color del difuso ≈ RGB de la pieza × escala del difuso. En brillante y metalizada el difuso es blanco, así que el
+    color se ve tal cual con el ángulo.
+  - Familias:
+    - brillante → metalness 0, rugosidad baja;
+    - metalizada → metalness alto, rugosidad baja-media;
+    - cromo → metalness 1, rugosidad casi 0;
+    - mate → metalness 0, rugosidad alta.
+  - **No se puede imitar** el cambio de color con el ángulo de la perlada (y de `CUSTOMPAINT_*`), la curva propia del
+    envmap ni el `SpecularHotSpot`. Esto va como `APROXIMACIÓN:`, con un color medio entre mínimo y máximo y metalness
+    intermedio.
+  - Los valores de metalness y rugosidad por familia los decide la 03 comparando capturas: también son `APROXIMACIÓN:`
+    (el juego no tiene PBR).
+
+### 3. Rendimiento
+**Mejoras por paquete:** `Physics::Upgrades` (`Physics/PhysicsUpgrades.hpp`). El `.cpp` del decomp está vacío, así que
+se leyó el código de PC.
+
+- **Tipos:** `TIRES` 0, `BRAKES` 1, `CHASSIS` 2, `TRANSMISSION` 3, `ENGINE` 4, `INDUCTION` 5, `NOS` 6.
+- **Tabla `put_maps` en speed.exe** (0x8f87a0, 7 dwords por entrada): tipo, nombre, atributo de piezas,
+  `<x>_upgrades` (nivel máximo) y `<x>_current` (nivel actual).
+- **Cómo se aplica:**
+  - `SetLevel` (00678ad0) → `UpgradeInternal` (00678730), con porcentaje = nivel / máximo.
+  - `PUPartNode` (00677ce0) arma una colección que **mezcla linealmente** cada atributo float, `AxlePair` o int:
+    `BlendParts_float_` (00676280) = `top·p + (1−p)·stock`.
+  - Si el arreglo de piezas tiene 3 entradas `[default, _base, _top]`, mezcla `_base`→`_top`; si tiene 2
+    (`[stock, _top]`), mezcla esas. Nivel 0 = de serie.
+  - `DowngradeInternal` (00677a80) quita la pieza. Junkman: `junkman.default` con arreglos `*_package` de multiplicadores
+    (×1,15 por ejemplo): no hace falta.
+- **Niveles por auto** (`data/*.json`):
+  - Los 6 autos de bonificación (`bmwm3gtre46`, `bmwm3gtr`, `camaro`, `corvettec6r`, `sl65`, `911gt2`): **todo 0 salvo
+    nitro = 3**. **El BMW de la base solo mejora el nitro.**
+  - Los demás: neumáticos 1–3, frenos 1–4, chasis 1–3, caja 1–4, motor 1–4, turbo 1–3, nitro 3.
+- **Datos:** `tools/vlt_extract.py --car` ya exporta todos los niveles (`stock`, `_base`, `_top`) de cada clase física;
+  `make_carspec.py` solo usa el de serie.
+  - Ejemplo, 911 Turbo de serie → tope: más par en toda la curva, más agarre, muelles y amortiguadores más duros.
+  - `AERO_COEFFICIENT` 0,21 → 0,265; capacidad de nitro 2,5 → 5; `PSI` 12 → 13.
+- **Ajustes finos (`Physics::Tunings`, `PhysicsTunings.h`, sí en el decomp):** `Value[7]` en −1..1 (`TuningLimits`
+  0x8A9350, todos ±1).
+  - `STEERING`: `max_steering *= v·0,2 + 1` (`SuspensionRacer.cpp` ~1239).
+  - `HANDLING`: círculo de tracción (v·0,2 + 1, 1 − v·0,2) (~1658).
+  - `BRAKES`: reparto ±v·0,5 (~1598).
+  - `RIDEHEIGHT`: `+INCH2METERS(v)` (~907, ~950, ~1838).
+  - `AERODYNAMICS`: arrastre y carga aerodinámica × (1 + 0,25v) (`Chassis.cpp` ~387, ~423).
+  - `NOS`: empuje +0,25v y capacidad −0,25v (`PhysicsInfo.cpp` 41–55).
+  - `INDUCTION`: rango de carga y presión baja/alta ±0,25v (`PhysicsInfo.cpp` 60–110).
+  - Hoy el port no los tiene (comentarios en `MWSuspensionRacer.csx` y `MWPhysicsInfo.csx`).
+- **Cuándo se puede usar cada ajuste** (`CustomTuningScreen::IsTuningAvailable`, PC 00593f20):
+  - dirección, manejo y altura: nivel de chasis > 0;
+  - frenos: nivel de frenos > 0;
+  - aerodinámica: alerón (ranura 44) o carrocería (23) que no sean de serie;
+  - nitro: nivel de nitro > 0; turbo: nivel de turbo > 0.
+  - **En el BMW de la base solo el nitro tendría ajuste** (salvo que la 04 decida mostrarlos todos con una
+    `APROXIMACIÓN:`).
+- MW no tiene mejora de peso ni ajuste de marchas.
+
+### 4. Piezas visuales
+| Ranura (id) | Qué | Dónde vive |
+|---|---|---|
+| `BODY` 23 | Kits `KITxx` (paragolpes, faldones, etc.) | `CARS/<AUTO>/GEOMETRY.BIN` |
+| `SPOILER` 44 / `UNIVERSAL_SPOILER_BASE` 45 | Alerón propio (`KIT00_SPOILER`) y universales: `SPOILER`, `_PORSCHES`, `_CARRERA`, `_HATCH`, 60 cada familia, con variantes `_CF` de carbono | Propio en el auto; universales en `CARS/SPOILER*` |
+| `ROOF` 62 | 67 tomas de techo | `CARS/ROOF` (compartidas) |
+| `HOOD` 63 | `STYLExx_HOOD`, 18 por auto | `GEOMETRY.BIN` del auto |
+| `FRONT/REAR_WHEEL` 66/67 | 164 llantas de marca, 17–20" (`INNER/OUTER_RADIUS`); límites del auto en `CarTypeInfo` | `CARS/WHEELS` |
+| `BRAKE` | `KIT00` y `STYLE01–03` según nivel de frenos | `CARS/BRAKES` |
+| `WINDOW_TINT` 81 | 31 polarizados (`WINDSHIELD_TINT_L1..L3_*`) | Solo material |
+| `RIM_PAINT` 78 | 60 colores de llanta | Solo color |
+| `DECAL` 70–75, `VINYL` 77/79 | 224 calcomanías y 155 vinilos | Pregunta 5 |
+
+Lo mismo dicen `CarPartID.h` y el tipo por ranura de `SlotTypes`.
+
+- **Universales:**
+  - Alerones y tomas de techo se colocan en marcadores del sólido `BASE`: `SPOILER`, `SPOILER2` (si la pieza tiene
+    `USEMARKER2`) y `ROOF_SCOOP` (`CarRender.cpp` ~1880, ~3264, ~3296). Por eso valen en cualquier auto con esos
+    marcadores.
+  - Las llantas se escalan al radio del auto.
+- **Por auto:**
+  - **Los 6 autos de bonificación (incluido el BMW de la base) solo tienen `KIT00`, sin capós ni marcadores:** no tienen
+    piezas para cambiar salvo llantas, polarizado y color de llanta.
+  - Los otros 32 tienen 3–6 kits, 18 capós y marcadores.
+- **Tamaño:**
+  - `GEOMETRY.BIN` 1,5–8,5 MB por auto (todos los LOD; 215 MB en total).
+  - Las piezas extra en LOD A, por ejemplo en el 911: ~24,9 mil vértices (el kit de serie tiene 13,3 mil ≈ 1,08 MB de
+    `mwmesh` JSON). **≈ +2–4 MB por auto.**
+  - Compartidas: alerones ≈ 3,4 MB por familia (~42 mil vértices), techo ≈ 1,9 MB, **llantas ≈ 23 MB + 4,6 MB de
+    textura** (283 mil vértices). Todo lo compartido ≈ 40 MB.
+
+### 5. Vinilos y calcomanías
+- **Vinilos:** `CARS/<AUTO>/VINYLS.BIN` trae ~276 texturas (138 vinilos + `_MASK`), 512×512 con paleta P8.
+  `PREVINYL.BIN` trae 3 de 256×256.
+- Se componen sobre `DUMMY_SKIN` (`CompositeSkin`) con `REMAP` de hasta 4 colores (`VINYL_COLOUR0_0..3`, atributo
+  `NUMCOLOURS`).
+- **Trabajo:** ≈ 20 MB por auto en PNG. Componer en ejecución a 512² pasa el tope de 10 M instrucciones de `.csx`, así
+  que hay que repartirlo en varios cuadros o precomponer los colores.
+- **Calcomanías:** 224 piezas compartidas, en las ranuras 70–75 (posiciones fijas en la textura). Mismo costo, menor.
+- Es la 07, opcional y grande.
+
+### 6. Editar con C (código de Sandbox, ítem 3832911306)
+- **Qué se selecciona:** la **raíz de red** (`FindNetworkRoot`). `CanSelect` solo excluye la etiqueta `world` y
+  `NetworkMode.Never`.
+- **Qué se muestra:** `GameObjectInspector.razor` lista `Components.GetAll()` **de la raíz** (no los hijos) y muestra
+  solo las propiedades con **`[ClientEditable]`** (atributo del motor, `Sandbox.ClientEditableAttribute`).
+  - Lo hace con `UISheet` y `MultiSerializedObject`, así que valen `Title`, `Description`, `Group`, `ToggleGroup`,
+    `Range`, `Step` y `ShowIf`.
+  - Controles de `UISheet.CreateControl`: bool, **enum (lista)**, **`Color` (selector)**, números con `Range`
+    (deslizador), cadenas con `ResourceSelect`.
+  - También muestra materiales, grupos de material y bodygroups de los `ModelRenderer` de la raíz.
+  - Para limitar qué se ve: solo se muestra lo que lleva `[ClientEditable]`, y se puede ocultar con `ShowIf`/`Hide`.
+- **Pestañas propias del inspector:** se pueden hacer con una clase `[InspectorEditor(Tipo)]` que implementa
+  `IInspectorEditor` (`TrySetTarget(List<GameObject>)`, `Title`) y es un `Panel`. Se descubren por
+  `TypeLibrary.GetTypesWithAttribute<InspectorEditorAttribute>()` (`InspectObjectTab.razor`).
+  - **Comprobado en el editor (26.12.01):** `Game.Scripting.Analyze` acepta un componente `.csx` con
+    `[Property, ClientEditable, Sync( SyncFlags.FromHost ), Range, Step, Group, Title]` (int y `Color`).
+  - `[InspectorEditor]` **no** lo resolvió el análisis del editor ("Attribute type 'InspectorEditor' is unavailable"):
+    habría que probarlo en Play.
+- **Quién puede editar:** **cualquier jugador, cualquier objeto**. No hay chequeo de dueño ni de permisos.
+
+### 7. Red
+- **Quién cambia el valor:** `GameManager.ChangeProperty` (`GameLoop/GameManager.cs` ~330) es `[Rpc.Host]`: el valor se
+  pone **en el host** por `TypeLibrary`. Después llama a `GameObject.Network.Refresh()`, el refresco completo del
+  objeto.
+- **Motor** (clon `sbox-public`, HEAD 2026-12-07):
+  - `Refresh()` lo pueden hacer el dueño o el host.
+  - Quien recibe acepta el refresco del dueño o del host.
+  - Si no viene del host, `PreserveFromHostSyncMembers` conserva las `[Sync(SyncFlags.FromHost)]` locales.
+  - Un refresco del host deserializa **todas** las propiedades de todos los componentes, también en el dueño (el
+    conductor).
+- **Para nosotros:** propiedad `[Property, ClientEditable, Sync( SyncFlags.FromHost )]` en un componente **de la
+  raíz** del auto. Es el patrón del motor (`BaseNpc.Health`). La pone el host, viaja a todos, incluido el conductor
+  aunque sea el dueño, y la recibe quien entra después en el snapshot.
+- **Riesgo:** el `Refresh()` completo que hace Sandbox tras cada cambio puede pisar el estado que simula el conductor
+  (velocidad, `MWNetState`) o dar un tirón. **Probar con 2 jugadores.** Si molesta, la alternativa es una pestaña
+  propia (`IInspectorEditor`) que mande un RPC nuestro sin refresco.
+- Cada cliente aplica lo visual (pintura, piezas) leyendo el valor sincronizado, porque la carrocería es local
+  (`MakeLocal`). La física la aplica quien simula (el conductor), al ver que cambió el valor.
+
+### 8. Guardado y duplicado
+- **Guardar partida** (`Save/SaveSystem.cs`):
+  - Serializa la escena (`child.Serialize()`) como diferencia contra la escena base, así que las `[Property]` se
+    guardan.
+  - Las `[Sync]` sin `[Property]` van aparte (`CollectSyncState`/`RestoreSyncState`).
+  - Los hijos `NotSaved` no se guardan (`GameObject.Serialize.cs`: es lo que ya pone `MWCarModel.MakeLocal`).
+- **Duplicador** (`Weapons/ToolGun/Modes/Duplicator/DuplicationData.cs` ~54): `obj.Serialize()`, así que copia las
+  `[Property]`, **no** las `[Sync]` que no son `[Property]`.
+- La physgun mueve el mismo objeto: no copia nada.
+- **Hace falta:** que cada valor de tuneo sea `[Property]` (además de `[Sync]` y `[ClientEditable]`) y que el
+  componente lo aplique en `OnStart` y al cambiar (no solo en un callback de cambio).
+
+### Diseño propuesto
+**Componentes nuevos de la base** (todos en la raíz del auto, para que el menú de C los vea):
+
+| Componente | Qué hace | Subtarea |
+|---|---|---|
+| `MWCarPaint` | `PaintColor` (`Color`), `PaintType` (enum: `Gloss`, `Metallic`, `Pearl`, `Chrome`, `Matte`), opcional `RimColor`/`WindowTint`. Valor inicial = el de serie del auto. Aplica a la copia local del material de carrocería en cada cliente. | 02 (dato) + 03 |
+| `MWCarTuning` | Nivel por paquete (`int` con `Range(0, máx)`; se esconde con `ShowIf` si el auto tiene máx 0) y los 7 ajustes finos (−1..1). Recalcula la física en quien simula. | 04 |
+| `MWCarParts` | Una propiedad por ranura que el auto tenga: índice o nombre de pieza, en lista (enum no sirve porque es por auto: ver la 05). Arma la carrocería local. | 05 |
+
+**Datos que genera cada herramienta:**
+- `tools/carparts.py` (lector hecho en la 01; la 02 le agrega la salida): lector de `GLOBALB.BUN`.
+  - Escribe `paint.json` por auto (pieza de serie, RGB, familia, material de luz).
+  - Escribe `common/paints.json` con las 202 pinturas y los parámetros de su material de luz, para la lista de la 03 y
+    sus `APROXIMACIÓN:`.
+  - Lo empaqueta `make_addon_data.py` como siempre.
+- `make_carspec.py` (04): agrega a `handling` los niveles `_base`/`_top` y el máximo de cada paquete (los datos ya los
+  saca `vlt_extract.py`).
+- `make_car_model.py`/`make_mwm_json.py` (06): exportan los kits, capós y piezas por ranura al proyecto de cada auto,
+  más una lista de ranuras y piezas.
+
+**Qué va en cada proyecto de auto:** sus datos de pintura de serie, de mejoras y su lista de piezas, y los modelos de
+sus kits y capós. **Las piezas compartidas (alerones universales, tomas de techo, llantas, ≈ 40 MB) no van en la base:**
+la 06 decide con el usuario un addon de piezas aparte o copiarlas por auto.
+
+## Tuneo 02: color de serie (2026-12-07)
+- **Datos:** `python -I tools/carparts.py <auto>` (paso "color de serie" de `make_all.py`) escribe
+  `Assets/data/paint/paint_<auto>.json` (pieza, RGB, familia, material de luz, `Tint`, `Metalness`) y
+  `data/paint/paints.json` (las 202 pinturas de `BASE_PAINT` + sus materiales de luz). `make_addon_data.py` los empaqueta:
+  ranura `Paint` del auto (`mw_addon/cars/<auto>/paint.csx`) y común `paints` (`MWData.Common( "paints" )`, para la 03).
+- **Aplicación:** `MWCarModel.ReadMwm` hace, al aparecer, una copia local del material `paint.vmat` (`Material.CreateCopy`)
+  y le pone `g_vColorTint` y `g_flMetalness` de la ranura. El `.vmat` de la carrocería queda blanco (la herramienta ya no
+  usa el gris `B9BCC2`). Código: `MWPaint.csx` (`MWPaintInfo`), `MWCarDefinition.SlotQuiet` (ranura opcional, sin error).
+- `APROXIMACIÓN:` `Tint` = RGB/255 × punto medio del difuso mínimo/máximo del material de luz (en MW cambia con el
+  ángulo); `Metalness` = `MetallicScale` del material de luz. La 03 los afina con capturas.
+- **Autos propios (`ModelType = Prefab`):** no se toca su material. Declarar su color de serie se hará con la ranura
+  `Paint` propia cuando la 03 haga la pintura editable (hoy el modelo de prefab no tiene un material "paint" identificado).
+- **Probado:** BMW de la base en Play: sale rojo oscuro (`GLOSS_L1_COLOR44`, tint 0,50/0,05/0,07). `carparts.py` genera los
+  datos de otros autos (p. ej. `911turbo`: `GLOSS_L1_COLOR75`, azul oscuro). Falta regenerar los 38 (tarea 08).
+
+### Pedido del usuario (2026-12-07): el BMW de la base sale con su aspecto de la historia
+En MW el M3 GTR de carreras nunca se ve de serie (rojo): siempre se ve ya tuneado, gris medio con vinilo azul. **El BMW de la
+base (`bmwm3gtre46`) aparece por defecto así**, no con la pintura de serie (`GLOSS_L1_COLOR44`, que queda para los demás autos).
+Dato: preset `M3GTRCAREERSTART` de `PresetRides` (y `E3_DEMO_BMW`): pintura `METAL_L1_COLOR41` (RGB 183,183,183) + vinilo
+(pieza `BMW_24`) + piezas de ese preset.
+- **Pintura: hecha en la 03** (`carparts.py`, tabla `STORY_PRESET`: solo `BMWM3GTRE46`; el preset se lee de `PresetRides`, no está
+  escrito a mano). **Falta** el vinilo (07) y el resto de piezas del preset (05/06).
+
+## Tuneo 03: pintura editable con C (2026-12-07)
+- **`MWCarPaint`** (`Assets/code/MWCarPaint.csx`, en la **raíz** del auto; lo agrega `make_addon_data.py` al prefab de cada auto,
+  también al del BMW y a los que clone `new_car.py`). Propiedades `[Property, ClientEditable, Sync( SyncFlags.FromHost )]` en el
+  grupo "Paint": `PaintColor` (`Color`: selector), `PaintType` (`MWPaintType`: `Gloss`, `Metallic`, `Pearl`, `Chrome`, `Matte`:
+  lista) y `PaintPreset` (1..202 = una de las pinturas de MW, 0 = ninguna: al cambiarlo el host copia su color y su tipo). Sin
+  `ClientEditable` (no salen en el menú, sí se guardan/duplican): `Initialized`, `HasStock`, `PrefabMaterial`.
+- **Valor inicial:** el host lo pone una vez en `OnStart` desde la ranura `Paint` (02; en el BMW, la del preset de la historia) y
+  marca `Initialized`; el que aún no lo recibió deja la pintura de serie que puso `MWCarModel`. Guardar partida y duplicador copian
+  las `[Property]`, así que un auto editado conserva su color (probado clonando uno editado: mismos valores y material).
+- **Aplicación (cada cliente, `OnUpdate`, compara con lo último aplicado):** a la copia local del material de carrocería
+  (`MWCarModel.PaintMaterial`, antes solo se creaba si había ranura `Paint`; ahora siempre que el modelo tenga `paint.vmat`):
+  `g_vColorTint` = color × difuso medio del material de luz del tipo (`MWPaintCatalog.LightMaterialOf`: `REGPAINTRED`,
+  `METPAINTSILVER`, `PEARL`, `CUSTOMPAINT_11` cromo, `CUSTOMPAINT_12` mate; del dato común `paints`), `g_flMetalness` y
+  `g_flRoughnessScaleFactor` (= rugosidad deseada / 0,3 de la textura constante del `.vmat`). **El `Vector4` del tinte lo
+  interpreta el shader como sRGB**: medido con mate gris 0,2 y 0,8 en el capó (69 y 207 de 255, lo que da sRGB y no lineal).
+- `APROXIMACIÓN:` por tipo (metalicidad / rugosidad): brillante 0 / 0,1; metalizada 0,9 / 0,35; perlada 0,5 / 0,2 (sin el cambio de
+  color con el ángulo; usa el material `PEARL` genérico aunque cada preset de perlada tiene el suyo); cromo 1 / 0,02; mate 0 / 1.
+  Elegidos mirando capturas del BMW (rojo de serie en los cinco tipos: brillante y mate se parecen porque el especular es poco
+  visible con la luz de Sandbox; metalizada y cromo se oscurecen y reflejan). **No** comparados con MW: eso lo hace el usuario.
+- **Autos `Prefab`:** `MWCarPaint` busca en las copias locales del modelo (`MWCarModel.PaintRoot`) los materiales cuyo nombre
+  lleve `PrefabMaterial` (por defecto `paint`; el buggy de prueba: `exterior`) y les pone una copia con `ModelRenderer.SetMaterial(
+  mat, índice )`. Sin ranura `Paint` (`HasStock` falso) y mientras nadie lo edite (blanco brillante) **no toca** el material del
+  modelo (el buggy sale como es). Probado con `test/mwtest_prefab_buggy.prefab` + el componente agregado por script.
+- **Sin el componente** el auto se ve igual (color de serie de `MWCarModel`); `MWCarDefinition.EnsureComponents` no lo crea (un
+  componente creado en ejecución no sincroniza bien).
+- **Probado (editor, Play, host):** BMW sale gris metalizado (`METAL_L1_COLOR41`, preset 121); cambiar color/tipo por script
+  (`TypeLibrary` `SetValue`, lo que hace `ChangeProperty`) se ve al instante en los cinco tipos; elegir el preset 5 copia su color
+  (naranja) y tipo; clonar un auto editado; los atributos `ClientEditable`/`Sync`/`Property`/`Title`/`Group` están en las
+  propiedades; sin errores nuevos en consola. Recorté lo que no hice: **`RimColor` y `WindowTint`** (necesitan los materiales de
+  llantas y ventanas, no están en `MWCarModel`).
+- **Lo que no se pudo probar aquí:** el menú de C real (mantener C sobre el auto), dos clientes (que el `Refresh()` completo de
+  Sandbox no le dé un tirón al conductor que no es host: pendiente 24 a), `[Sync( FromHost )]` con un cliente que entra después.
+
+## Tuneo 04: rendimiento (2026-12-07)
+- **Datos** (`make_carspec.py`): `handling` lleva `Upgrades` = `{ Tires, Brakes, Chassis, Transmission, Engine, Induction, Nos }`,
+  cada uno `{ Max, Parts: [secciones completas como las de serie] }` (orden de `put_maps`: `[stock, _top]` o `[default, _base, _top]`;
+  `Parts` vacío si `Max` es 0). Sin `Upgrades` (autos viejos) no hay mejoras. Con todo en 0 el resto del JSON es idéntico al de antes.
+- **Mezcla** (`MWUpgrades.csx`, de PC: `SetLevel` 00678ad0 → `UpgradeInternal` 00678730 → `PUPartNode` 00677ce0 → `BlendParts_float_`
+  00676280): nivel ≤ 0 = de serie (`RemovePart`); 0 < nivel ≤ máx → p = nivel/máx; nivel > máx no hace nada; hacen falta ≥ 2 piezas;
+  de = `Parts[len == 3 ? 1 : 0]`, a = la siguiente; cada float/`AxlePair`/int = `a·p + (1−p)·de`; con p ≥ 1 se usa la pieza de arriba tal
+  cual. **Arreglos:** el resultado tiene el largo de la pieza "de" y un índice que falta en "a" cuenta como 0 (`Array::GetData` fuera de
+  rango); por eso los 6 autos con una marcha más en el tope (`cobaltss`, `cts`, `is300`, `lancerevo8`, `mustanggt`, `rx7`: 7 → 8
+  `GEAR_RATIO`) la ganan recién en el nivel máximo. `MWUpgrades.Apply( stock, niveles )` devuelve una copia del `MWCarSpec`.
+- **Ajustes finos** (`MWTunings` en `MWVehicleContext.Tunings`, null = sin ajustes; fórmulas comprobadas en el código de PC): dirección
+  (`CalculateMaxSteering` ×(0,2v+1)), manejo (círculo de tracción 1±0,2v), frenos (reparto ±0,5v), altura (`GetRideHeight` +v pulgadas,
+  `SetCOG( 0, v )`, `DoWheelForces`), aerodinámica (arrastre y carga ×(1+0,25v)), nitro (empuje +0,25v, capacidad −0,25v), turbo
+  (`InductionRPM` corre el rango ±v, presión baja −0,25v y alta +0,25v; `ShiftPoints` y los máximos de potencia usan la de serie, como
+  el juego). Con todo en 0 cada ajuste es la identidad.
+- **`MWCarTuning`** (`Assets/code/MWCarTuning.csx`, en la raíz; lo agrega `make_addon_data.py` como `MWCarPaint`): grupo "Performance"
+  (`TiresLevel` … `NosLevel`, `int` 0..4) y "Tuning" (7 `float` −1..1, paso 0,05), todas `[Property, ClientEditable, Sync( FromHost )]`.
+  **Cada cliente** recalcula la mezcla al ver niveles nuevos (es solo datos: el proxy usa `Spec` en `MWNetState.PlaceWheels` y el HUD, y
+  hace falta al pasar a ser dueño) con `MWVehicle.ApplySpec` (motor: `SetSpec` recalcula cambios y potencia máxima; suspensión: radio
+  y datos de neumáticos/frenos, posición de las ruedas; `SpecVersion` para que `MWHud` vuelva a mirar si hay turbo). Los ajustes se
+  leen en vivo.
+- `APROXIMACIÓN:` (1) `ShowIf` no existe en `.csx` ("Attribute type 'ShowIf' is unavailable"): se muestran los 14 valores; el host
+  recorta cada nivel al máximo del auto y vuelve a 0 los ajustes que `IsTuningAvailable` (PC 00593f20) no permite. Disponibilidad a la
+  vista en `CanUpgrade*` / `*Available`. Aerodinámica queda bloqueada hasta que la 05 ponga `HasAeroParts` (alerón o carrocería no de
+  serie). (2) En MW se cambia en el garaje; aquí se puede con el auto andando (nitro: si el auto no tenía, se llena; marcha actual
+  recortada a la última). (3) Junkman no portado.
+- **Medido** (editor, Play, host; tiempo de simulación, recta a fondo):
+  - Regresión BMW de serie: 0–100 2,58 s, 0–200 6,38 s, 334 km/h a 20 s, 369 a 30 s (antes ≈2,5 / 6,5 s).
+  - BMW nitro apretado: nivel 0 → 1,92 / 4,72 s; nivel 3 (capacidad 5, empuje 1) → 1,75 / 3,63 s.
+  - 911 de serie 3,08 / 10,68 s, máx 296 km/h en 30 s; todo al tope (niveles 9 recortados a 2,2,1,2,2,1,3) 2,20 / 6,70 s, máx 364;
+    solo motor 2: 2,28 / 6,88 s, máx 360. 911 motor 1 y caja 1: par y relaciones a mitad de camino (p. ej. reversa 3,2 → 3,1).
+  - Con `ChangeProperty` andando: nitro 1 da capacidad 3,333 y empuje 0,8333; dirección 0,5 en el BMW (sin chasis) vuelve a 0; nitro
+    +1 llega a la física; sin saltos de velocidad ni contactos.
+  - 911 a ~75 km/h, ángulo máximo de las ruedas con dirección −1 / 0 / +1: 22,6° / 26,9° / 30,2°.
+  - Altura (911, chasis 1, rodando despacio): +1 sube la caja 1,0 in y −1 la baja 1,0 in. Parado con freno no se mueve hasta rodar
+    (`DoSleep` del juego anula velocidades y fuerzas).
+- **Autos aparte:** solo `nfsmw_911turbo` está regenerado con `Upgrades` y `MWCarTuning`; los demás (`nfsmw_<auto>/`) lo reciben al
+  regenerarlos (`make_car_project.py --all --regen`, tuneo 08).
+- **Sin probar:** el menú de C real, 2 jugadores (pendiente 24 a), y comparar cada mejora con MW.
+
+## Tuneo 05: piezas visuales (2026-12-08)
+- **Formato** (ranura `Parts` de `MWCarDefinition`, `data/parts/parts_<auto>.json`, empaquetada por `make_addon_data.py`
+  como las demás; sin la ranura el auto no lleva `MWCarParts` y no cambia nada): `{ Slots: [ { Name, MwSlot, Aero, Stock,
+  Parts: [ { Name, Meshes, RearMeshes, MarkerMeshes, Marker, Solids, WheelOffset, Objects } ] } ] }`.
+  - `Name` de la ranura = propiedad de `MWCarParts` (`Body`, `Spoiler`, `Hood`, `Roof`, `Wheels`); `MwSlot` informativo
+    (23, 44, 63, 62, 66); `Aero` = una pieza que no es la de serie habilita aerodinámica; `Stock` = índice de serie.
+  - Auto de MW: `Meshes` = partes del `MwMesh` en el origen del modelo; `MarkerMeshes` van en el primer marcador de `Marker`
+    que tenga el modelo (`SPOILER2` si la pieza tiene `USEMARKER2`, si no `SPOILER`; `ROOF_SCOOP`), o en el origen si no
+    hay (como `CarRenderInfo::Render`); `Solids` = sólidos de MW de la pieza: sus marcadores (luces, escapes) cuentan solo
+    con la pieza puesta; `WheelOffset` = [delante, detrás] en m (ecar `KitWheelOffsetFront/Rear[KITNUMBER]` × 0,001, ruedas
+    hacia afuera); en `Wheels`, `Meshes`/`RearMeshes` = [izquierda, derecha].
+  - Auto `Prefab`: `Objects` = nombres de hijos del prefab que se prenden con la pieza y se apagan con las otras de la
+    ranura (dentro de `Body` o en cualquier parte del prefab: los de afuera se copian a la carrocería local). Pieza sin
+    mallas ni objetos = "nada" (no cuenta para la aerodinámica).
+- **`MWCarParts`** (`Assets/code/MWCarParts.csx`, en la raíz; lo agrega `make_addon_data.py` solo si hay ranura `Parts`):
+  cinco `int` `[Property, ClientEditable, Sync( FromHost )]` (grupo "Parts"); el host pone la pieza de serie la primera vez
+  (`Initialized`) y recorta cada valor a la ranura del auto; **cada cliente** arma su carrocería al ver que cambió
+  (`MWCarModel.ApplyParts`, objetos locales bajo `BodyPivot`: `Part_<ranura>` y `AtMarker`) y copia `HasAeroParts` a
+  `MWCarTuning` (aerodinámica de la 04 = `IsTuningAvailable` PC 00593f20: alerón o carrocería existente y distinta de la de
+  serie). Al cambiar de pieza se rehacen los marcadores (`MarkersVersion`): `MWCarLights` y `MWExhaustFx` vuelven a armar
+  flares y escapes.
+- **Prueba** (`tools/make_test_parts.py mw 911turbo` copia el 911 a la base y exporta kits 00–04, 3 capós, alerón propio y
+  universal y una toma de techo; `... buggy` escribe `test/mwtest_prefab_buggy_parts.prefab`; `... clean` borra todo;
+  `tools/sbox/test_parts.cs` en Play con `GameManager.ChangeProperty`). `make_car_model.py` ganó `export(..., split, extra)`
+  para separar sólidos de la carrocería y agregar sólidos de carpetas compartidas, y los marcadores `SPOILER`, `SPOILER2`,
+  `ROOF_SCOOP` (para la 06).
+- **Medido** (editor 26.12.01, Play, host): BMW sin piezas igual que antes (sin `MWCarParts`, 12 marcadores, 2 escapes,
+  6 flares). 911: kit 2 → ruedas +75 mm y escapes del KIT02; kit 4 → 4 escapes, +65 mm; kit 3 → +55 mm; alerón universal en
+  el marcador `SPOILER`, toma en `ROOF_SCOOP`; Body 9 → 4, Wheels 5 → 0; aero sí con kit o alerón no de serie, no al volver a
+  serie; la copia del auto editado conserva las piezas. Capturas: kit, alerón, capó con tomas y toma de techo calzan. Buggy:
+  `Kit_A`/`Kit_B` (uno fuera de `Body`), su `LEFT_EXHAUST` cambia con el kit, alerón prende/apaga, caja de física igual que en
+  la 06. Sin errores ni tope de instrucciones.
+- **Arreglado de paso:** con piezas exportadas, el 911 ya no junta los 10 marcadores de escape de todos los kits (salían
+  escapes de más); sin ranura `Parts` (autos aparte de hoy) sigue como antes hasta que la 06 los exporte.
+- `APROXIMACIÓN:` (1) sin `ShowIf` en `.csx`: se ven las cinco propiedades en todos los autos con piezas y el menú muestra el
+  número, no el nombre (`MWCarParts.Summary` lo tiene). (2) Llantas: escaladas a `TireOffsets.w` (radio) y al ancho de la
+  rueda de serie, pivote en el centro de la malla (MW escala también la de serie a `TireSkidWidth`; el port no). (3) Fibra de
+  carbono (`SPOILER_SKIN1`/`ROOF_SKIN`) con la textura del auto/pintura, no la de carbono. (4) Polarizado (81) y color de
+  llanta (78) **no hechos** (necesitan los materiales de ventana y llanta de la 06).
+
+## Tuneo 06: piezas por auto (2026-12-08, en curso)
+- **Herramienta:** `tools/make_car_parts.py` (`plan`) decide qué sólidos de `CARS/<AUTO>/GEOMETRY.BIN` van como pieza de cada ranura y
+  arma el JSON de la 05; `make_car_model.export(..., parts=True)` (el paso "modelo y texturas" de `make_all.py`, desde ahora con
+  piezas; `--sin-piezas` = como antes) los separa del `body` como partes aparte del `.mwm` y escribe `data/parts/parts_<auto>.json`.
+  `make_mwm_json.py` ganó `--assets <Assets>` (pruebas de tamaño). `make_car_parts.py --medir [auto ...|--all]` da la tabla de piezas
+  y tamaño estimado sin escribir nada. `make_test_parts.py copy <auto>` copia el auto de su proyecto a la base para probarlo en Play
+  (con `clean` se borra); `tools/sbox/test_parts_real.cs` recorre las piezas reales de varios autos.
+- **Qué piezas propias** (los 32 autos que las tienen; los 6 de bonificación solo `KIT00`: sin ranura, nada cambia):
+  - `Body` (23): `KITxx_BODY_A` (3–6 kits; 3 en CarreraGT/FordGT/Murciélago/SLR). Cada kit es la carrocería entera (~4–7 mil vértices) con
+    sus escapes; `WheelOffset` = `ecar KitWheelOffsetFront/Rear[xx]` × 0,001. KIT00 se separa de `body` (pieza de serie, mismos vértices).
+  - `Hood` (63): `KIT00_HOOD_A` de serie + 17 `STYLExx_HOOD_A` (18 piezas). `APROXIMACIÓN:` el nombre es el del sólido; en `DBCarParts` la
+    numeración difiere en dos (DB "12" y "22" = sólidos `STYLE13` y `STYLE23`) y no se leyó la tabla de modelos para unirlos; tampoco
+    van las 11 variantes de carbono (`CARBONFIBRE`, mismo modelo con otra textura) ni los niveles de mejora (en Sandbox todo se puede elegir).
+  - `Spoiler` (44): **resuelta la duda de la tarea 10: el alerón propio (`KIT00_SPOILER_A`) ES de serie.** `RideInfo::SetStockParts`
+    llama `SetUpgradePart(slot, 0)` (`FindPartWithLevel`) y en `DBCarParts` cada tipo de auto tiene una pieza `SPOILER` de nivel 0 (los
+    universales son de nivel ≥ 1). Los autos con ese sólido (911 Turbo, 997S, CarreraGT, Caymans, CLK500, CobaltSS, EclipseGT, FordGT,
+    Gallardo, GTI, GTO, Impreza, Evo 8, Monaro, Mustang, RX-7, Supra, TT) ahora salen con él en la carrocería (`body_extra`). Mientras no haya
+    alerones universales que elegir no hay ranura `Spoiler`.
+  - Textura nueva: `BRAKELIGHT_CENTRE` (luz de freno central del alerón de serie) = la apagada del auto, `APROXIMACIÓN:` siempre apagada.
+  - Sin textura de pieza que falte en ninguno de los 38 autos (la herramienta avisa si faltara).
+- **Tamaño** (lo que viaja en el paquete: datos `.csx` + materiales + texturas + sonido; medido en 3 autos): 911 Turbo 3,8 → 6,1 MB
+  (+2,3), 997S 3,5 → 6,6 (+3,1), A3 3,8 → 7,3 (+3,5). Estimación para los 32 autos con piezas (vértices × 81 B/vértice de JSON, medido en
+  el 911): **≈ 86 MB entre todos** (1,3–3,9 MB cada uno); casi todo es `mwmesh.csx`. El `.mwm` binario y `mw_addon/<auto>.mwm.json` del
+  proyecto crecen igual, pero no se publican.
+- **Probado en Play** (editor 26.12.01, host; 911 Turbo, 997S y A3 copiados a la base): cada kit cambia carrocería, escapes (911: 2 → 4 → 2),
+  corrimiento de ruedas y aerodinámica; cada capó cambia; vuelta a serie correcta; sin errores en consola. Capturas del 911: alerón de serie
+  con la luz central, kit 3 (paragolpes y alas anchas), capó con toma. Falta ver los otros kits y el menú de C real (pendiente 24).
+- **Piezas compartidas — hechas (2026-12-08, decisión del usuario: cada auto lleva su propia copia, aunque se repita entre addons).**
+  `make_car_parts.shared_plan` las saca de `DBCarParts` (ranuras 44, 62 y 67, nivel ≥ 1) y las une a sus sólidos con el mismo cálculo que el
+  juego (`CarPart::GetModelNameHash`: hash de cadena del medio + nombre + `_A`, base 0xFFFFFFFF / tipo de auto / marca):
+  - `Spoiler`: el propio de serie + los universales de la familia del auto (60 por familia, 58 la HATCH, con las variantes de carbono; la
+    familia sale de `SlotTypes`: PORSCHES, CARRERA, HATCH o la general). Van en el marcador `SPOILER`/`SPOILER2` (`USEMARKER2`) y, si el auto
+    tiene `KIT00_UNIVERSAL_SPOILER_BASE`, con esa base. Un auto sin marcador `SPOILER` no los lleva (los 6 de bonificación).
+  - `Roof`: 66 tomas + "NO ROOF SCOOP", en `ROOF_SCOOP` (solo autos con ese marcador).
+  - `Wheels`: 41 diseños de marca en **un solo tamaño (18", `WHEEL_SIZES`)** + la de serie. Cada tamaño más suma ≈ 5,7 MB por auto (las 164 de MW
+    serían ≈ 23 MB por auto). Valen en todos los autos (CarTypeInfo 17–20 en los 84 tipos). Los 5 autos de bonificación fuera de la base solo
+    llevan `Wheels`. **El BMW de la base no lleva ninguna** (`BASE_CARS` en `make_car_parts.py`): la base no crece.
+  - **Cambio en la base** (`MWCarModel.MeshModel`): la malla `<nombre>~L` se arma reflejada en Y (vértices, normales y orden de triángulos)
+    desde `<nombre>`: la llanta izquierda no se guarda aparte (mitad de peso). Y un arreglo de la 05: `Model.Bounds` de un `Model.Builder` vale
+    ±`float.MaxValue` en .csx y `BBox.AddPoint` no cambiaba nada, así que el escalado de llantas daba 0/NaN; ahora la caja de cada malla se
+    calcula a mano (`_meshBounds`, también `Mesh.Bounds`).
+  - `make_car_model.py`: el plan de piezas corre antes de leer las texturas (las compartidas traen las de su carpeta); salta los triángulos con
+    índice = nº de vértices o vértice basura (911 `KIT02_DECAL_LEFT_QUARTER_*`); `--sin-compartidas` las omite. `APROXIMACIÓN:` la textura
+    `0xDDA11455` (grupo grande de las tomas de techo que no son de carbono; sin nombre ni archivo, en las `_CF` esa ranura es `CARBONFIBRE`) =
+    pintura del auto. Polarizado y color de llanta siguen sin hacer.
+- **Regenerados los 37 autos fuera de la base** (`make_car_project.py --all --regen`, sin errores ni texturas faltantes): 32 con Body/Hood/Spoiler/
+  Roof/Wheels (Body 3–6 kits) y 5 de bonificación solo con `Wheels`. Tamaño: `mwmesh.csx` ≈ 16–17 MB por auto (antes ≈ 3,4 MB), **≈ 531 MB entre los 37**; el
+  911 Turbo pasó de ≈ 6 a ≈ 18 MB publicados.
+- **Probado en Play** (911 Turbo, editor 26.12.01, host): cada ranura cambia y vuelve a serie sin errores; llantas con escala ≈ 0,99–1,02;
+  capturas: llanta derecha, izquierda reflejada (BBS RX, sin caras al revés), alerón universal, toma de techo con pintura y de carbono. **No
+  probados en Play** los otros 36 regenerados (el editor se cerró durante la comprobación). Falta el menú de C real y 2 jugadores.
+
 ## Dudas abiertas / pendientes
 
 (Las tareas citadas abajo son las viejas, borradas el 2026-12-06; están en el historial de git.)
@@ -738,10 +1198,10 @@ Workshop (proyecto personal, por copyright), que usa la base. Herramientas: `too
 7. Superficies: todo asfalto; falta mapear materiales de s&box a `simsurface`.
 8. Cámara (tarea 07): choques conectados (2026-11-22) y sacudón `MaybeCameraShake`/`ApplyCameraShake` portado (2026-11-23); falta compararlos con el juego. Desde 2026-11-30 el conductor es dueño del auto y lo simula (tarea 15), así que la cámara corre en su cliente. Superficie real para CAMERA_NOISE (tarea 04), confirmar en el juego la altura del ancla (capó/paragolpes) y los ejes del ruido. Speedbreaker/momento cinemático: el zoom (LAG/(1−0,4·x)) está en 1.
 9. Sonido: si aún suena áspero, comparar con `previews/gin_tvr_cerbera_accel_raw.wav` (grabación GINSU decodificada sin síntesis). Si ese WAV también suena así, es propio del códec EA-XA.
-10. Suspensión (tarea 14): con el paso de 1/60 (2026-11-20) el rebote bajó (1,5 m → 9 cm), pero en aterrizajes fuertes la caja de s&box sigue tocando el suelo en el punto más bajo. En el juego el choque cuerpo-suelo usa las **cajas de `CollisionGeometry` del auto** (primitivas `VSGROUND`, `RigidBody::DoInstanceCollision2d` → `ResolveGroundCollision` con `GROUND_ELASTICITY`/`GROUND_FRICTION` de rigidbodyspecs y empuje por la penetración más profunda), no la caja de la física: portarlo es de la tarea 05. Antes (50 Hz): Causa medida: la caja de colisión de s&box (fondo = brazo de las ruedas, 12 cm sobre el suelo en reposo) toca el suelo antes del tope de recorrido (17 cm libres), s&box anula la velocidad de bajada y los muelles, comprimidos 14–15 cm, la lanzan a +4 m/s en un paso. El juego no frena así (el tope es `ModifyYPos`; el choque del cuerpo con el mundo es de la tarea 05). Falta decidir: caja de colisión más alta/achaflanada abajo o portar la respuesta de choque del juego. También falta probar bordes/cordones/rampas en el mapa del usuario. **2026-11-22 (tarea 05):** el contacto de la caja con el suelo ya no usa la respuesta de s&box sino `ResolveGroundCollision` del juego: en la caída de 3 m ya no sale despedido (golpe 2,6 m/s, sin rebote). Siguen faltando las cajas `CollisionGeometry`.
+10. Suspensión (tarea 14): con el paso de 1/60 (2026-11-20) el rebote bajó (1,5 m → 9 cm), pero en aterrizajes fuertes la caja de s&box sigue tocando el suelo en el punto más bajo. En el juego el choque cuerpo-suelo usa las **cajas de `CollisionGeometry` del auto** (primitivas `VSGROUND`, `RigidBody::DoInstanceCollision2d` → `ResolveGroundCollision` con `GROUND_ELASTICITY`/`GROUND_FRICTION` de rigidbodyspecs y empuje por la penetración más profunda), no la caja de la física: portarlo es de la tarea 05. Antes (50 Hz): Causa medida: la caja de colisión de s&box (fondo = brazo de las ruedas, 12 cm sobre el suelo en reposo) toca el suelo antes del tope de recorrido (17 cm libres), s&box anula la velocidad de bajada y los muelles, comprimidos 14–15 cm, la lanzan a +4 m/s en un paso. El juego no frena así (el tope es `ModifyYPos`; el choque del cuerpo con el mundo es de la tarea 05). Falta decidir: caja de colisión más alta/achaflanada abajo o portar la respuesta de choque del juego. También falta probar bordes/cordones/rampas en el mapa del usuario. **2026-11-22 (tarea 05):** el contacto de la caja con el suelo ya no usa la respuesta de s&box sino `ResolveGroundCollision` del juego: en la caída de 3 m ya no sale despedido (golpe 2,6 m/s, sin rebote). Siguen faltando las cajas `CollisionGeometry`. **2026-12-07 (tarea 14): resuelto en lo que es del port.** El choque cuerpo-suelo es `DoInstanceCollision2d` con la geometría del juego (los autos de MW no tienen cajas VSGROUND: son los 16 puntos de la malla `MeshVsGround`) y la caja de s&box ya no toca el suelo (fondo sobre esos puntos, 0 contactos de red de seguridad en las pruebas). Queda comparar con el juego: el aterrizaje fuerte da rolido de hasta 11° (reacciona un punto por cuadro, como el juego) y la caída de 3 m rebota ~29 cm; probar cordones y rampas en un mapa real.
 11. HUD (tarea 08): falta probarlo con un conductor que no sea el host (valores por `[Sync]`), portar la fuente TAC_NUMBERS (`tac_numbers.bin` en `GlobalMemoryFile.bin`, formato de fuente FEng sin leer) y confirmar en el juego el tamaño de los dígitos y la posición en pantalla ancha. Aviso inofensivo al aparecer: "Error opening stylesheet: code/mwhud.csx.scss".
 12. Efectos del auto (tarea 11): falta comparar con el juego el brillo de los flares (¿el shader de PC duplica el color del vértice como la convención 0x80 = 1,0? solo se duplica el alfa en el código), el tamaño de las llamas y el largo de la estela (depende de los FPS); probar con un cliente que no sea el host. El `.cs` viejo (`Code/MW`) no tiene nada de esto. El "Cannot assign Nullable`1 to Single" en `MWCarModel.Update` era `EngineRacer.GetMaxHorsePower` (`float? ??=`), que `MWBodyMotion` pide solo en reversa/neutro: salía cada cuadro en reversa (corregido en la tarea 16).
-13. Choques (tarea 05): sonido hecho (2026-11-22) salvo el stream "sweetener" de choques entre autos y el azimut; falta escucharlo contra el juego. Sacudón de cámara hecho (tarea 07, 2026-11-22). Faltan superficies reales (tarea 04), las cajas `CollisionGeometry` del auto (el juego choca con ellas, no con la caja de la física) y React de dos cuerpos. Probar en el juego: choques de frente y de costado contra paredes y cordones, roce largo, saltos, volcar el auto, chispas de noche.
+13. Choques (tarea 05): sonido hecho (2026-11-22) salvo el stream "sweetener" de choques entre autos y el azimut; falta escucharlo contra el juego. Sacudón de cámara hecho (tarea 07, 2026-11-22). Faltan superficies reales (tarea 04) y React de dos cuerpos (desde la tarea 14 el giro en choques con objetos es el del juego para el impulso de s&box; las cajas `CollisionGeometry` ya se usan). Probar en el juego: choques de frente y de costado contra paredes y cordones, roce largo, saltos, volcar el auto, chispas de noche.
 14. Modelo (tarea 16): conductor de MW fuera (`MWCarModel.ShowDriver`, apagado); en su lugar va el personaje de Sandbox: asiento `Seat` (−2, 15, −33) y `Eye` (−6, 15, 14) en el prefab, medidos con los huesos del personaje (cadera y cabeza donde las tiene el conductor de MW) y `MWSandboxCar` fuerza **tercera persona** mientras se maneja (en primera persona Sandbox oculta la cabeza propia). El personaje sentado mide ~55 in y el interior ~40 in: se priorizó la cabeza (coronilla ≈ 19 in, techo 20,8 in); los pies quedan ~6 in por debajo del piso del auto y un sombrero alto asoma por el techo. La textura de freno sigue el estado de luz (`MWCarLights.BrakeOn`, como `UpdateLightStateTextures`), así también la ven los demás jugadores. APROXIMACIONES: posición del asiento (medida, no hay dato del juego) y alfa de ventanas con N·V fijo. Falta que el usuario lo vea en el juego (ventanas contra el original), con otros jugadores mirando y en las cuatro cámaras de MW.
 15. Auto vacío (multijugador 04): es un objeto de s&box y desliza como una caja al empujarlo (sin rodar ni freno de mano). Si molesta: más fricción del `BoxCollider` o amortiguación propia en modo vacío. Falta probar con 2 clientes subirse/bajarse, la physgun y el traspaso de velocidad al bajarse andando.
 16. Sonido de autos ajenos: desde la multijugador 07 suenan como autos de IA de MW (EAXAITunerCar, eMM_AIRACECAR). Falta escucharlo con 2 jugadores y compararlo con un rival de IA del juego (volumen a distancia, RPM inventada, cambios). Encontrado de paso: en PC `SFXCTL_Engine::UpdateRedlining` (004bc6a0) solo entra en corte si la marcha no es la última (`CurGear != mTopGear`); el port del auto propio (`SfxEngine.UpdateRedlining`) no tiene esa condición.
@@ -776,7 +1236,8 @@ Workshop (proyecto personal, por copyright), que usa la base. Herramientas: `too
     tomar las llamas). Falta probar un modelo con ruedas de origen fuera del eje y ruedas izquierdas giradas 180°, y un
     `Body` con varios `ModelRenderer`/`SkinnedModelRenderer`. El buggy de prueba trae sus ruedas en la malla: el generador
     las esconde achicando sus huesos `wheel_*` (`ProceduralBone`, escala 0,01; la copia local los conserva). `Seat`/`Eye` no se corren con `PrefabShift` (el autor tiene que centrar el prefab).
-23. Choques de s&box contra los de MW (2026-12-07, el usuario): al manejar el auto recibe dos respuestas (la del `Rigidbody`/`BoxCollider` y la de `Moment` de MW) y la detección depende de que s&box choque primero. Tarea nueva: `tareas/14_colisiones_sbox.md` (incluye el pendiente 10 y las cajas `CollisionGeometry`).
+23. Choques de s&box contra los de MW (2026-12-07, el usuario): al manejar el auto recibía dos respuestas. **Hecho en la tarea 14** (ver "Choques: una sola respuesta"). Falta: (a) que el usuario lo compare con MW (pared de frente: el salto de +1,6 m/s y 7° de cabeceo sale del punto de contacto aproximado; roce; saltos) y lo pruebe con 2 jugadores (auto contra auto con los dos manejando, auto manejado contra vacío, physgun); (b) los autos aparte (`nfsmw_<auto>/`) usan la caja por defecto hasta regenerarlos con `make_car_project.py --all --regen` (lento: corre toda la cadena) y republicarlos; (c) portar `Geometry::FindIntersection` (punto de contacto real) y `WWorldPos` (superficies) si hace falta; (d) paredes más bajas que 5 cm sobre los puntos de suelo (cordones) no las ve el barrido de paredes.
+24. Tuneo (tuneo 01, 03): sin probar (a) que el `Refresh()` completo que hace Sandbox al editar con C no le dé un tirón al conductor que no es host; (b) `[InspectorEditor]` en `.csx` (el análisis del editor no lo resolvió); (c) cómo se ve cada familia de pintura en `complex` contra MW (perlada: `APROXIMACIÓN:`); (d) ~~si se muestran los ajustes finos que MW bloquea~~ (04: se muestran y el host los vuelve a 0, sin `ShowIf` en `.csx`); (f) mejoras con 2 jugadores (cada cliente recalcula la mezcla al recibir los niveles) y comparar con MW; los autos aparte sin regenerar no tienen `MWCarTuning`; (e) piezas compartidas: decidido (cada auto su copia); (g) piezas (05): menú de C real, 2 jugadores y quien entra después (solo probada la copia del auto), llantas con mallas reales (no hay datos hasta la 06), polarizado y color de llanta sin hacer; ~~¿el 911 de serie lleva su alerón propio?~~ (sí, tuneo 06; los autos de serie con `KIT00_SPOILER_A` salen con él al regenerarlos); (h) piezas por auto (06): los 37 autos están regenerados (≈ 531 MB de mallas); falta probar en Play los que no son el 911, ver kits, alerones, techos y llantas a ojo, y republicar (el usuario decide).
 
 ## Herramientas por auto (tarea 05, 2026-12-06)
 

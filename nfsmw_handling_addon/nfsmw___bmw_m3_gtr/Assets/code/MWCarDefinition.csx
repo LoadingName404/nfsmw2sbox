@@ -42,6 +42,14 @@ public sealed class MWCarDefinition : Component
 	[Property] public ScriptResource Camera { get; set; }
 	[Property] public ScriptResource Sound { get; set; }
 	[Property] public ScriptResource SoundModules { get; set; }
+	/// <summary>Tuneo 02: pintura de serie (color, familia, material de luz; tools/carparts.py). Opcional: sin ella no se pinta.</summary>
+	[Property] public ScriptResource Paint { get; set; }
+	/// <summary>Tuneo 05: ranuras y piezas visuales del auto (kits, alerones, capós...; formato en MWCarParts.csx). Opcional.</summary>
+	[Property] public ScriptResource Parts { get; set; }
+	/// <summary>Tuneo 07: vinilos del auto (VINYLS.BIN; tools/make_vinyls.py, formato en MWCarVinyl.csx). Opcional.</summary>
+	[Property] public ScriptResource Vinyls { get; set; }
+	/// <summary>Tuneo 07: modelos de calcomanía del auto (data/decals/decals_&lt;auto&gt;.json, MWCarDecals).</summary>
+	[Property] public ScriptResource Decals { get; set; }
 
 	[Property] public int EngineUpgradeLevel { get; set; } = 0;
 	/// <summary>La caja de la física toma la caja del modelo (si no, se usa HalfExtents).</summary>
@@ -52,7 +60,7 @@ public sealed class MWCarDefinition : Component
 	Dictionary<string, string> _cache = new Dictionary<string, string>();
 
 	/// <summary>Nombres de las ranuras (los archivos de la base son mw_addon/cars/&lt;auto&gt;/&lt;nombre en minúsculas&gt;.csx).</summary>
-	public string[] SlotNames => new string[] { "Handling", "MwModel", "MwMesh", "CarFx", "TireFx", "CollisionFx", "BodyMotion", "Camera", "Sound", "SoundModules" };
+	public string[] SlotNames => new string[] { "Handling", "MwModel", "MwMesh", "CarFx", "TireFx", "CollisionFx", "BodyMotion", "Camera", "Sound", "SoundModules", "Paint", "Parts", "Vinyls", "Decals" };
 
 	protected override void OnAwake()
 	{
@@ -147,6 +155,17 @@ public sealed class MWCarDefinition : Component
 	/// </summary>
 	public string Slot( string slot )
 	{
+		return SlotText( slot, true );
+	}
+
+	/// <summary>Como <see cref="Slot"/> pero sin error en consola si falta: para ranuras opcionales (Paint, tuneo 02).</summary>
+	public string SlotQuiet( string slot )
+	{
+		return SlotText( slot, false );
+	}
+
+	string SlotText( string slot, bool report )
+	{
 		if ( _cache.ContainsKey( slot ) ) return _cache[slot];
 		string text = null;
 
@@ -166,7 +185,7 @@ public sealed class MWCarDefinition : Component
 			if ( string.IsNullOrEmpty( car ) ) car = CarId;
 			string path = "mw_addon/cars/" + car + "/" + slot.ToLower() + ".csx";
 			if ( FileSystem.Mounted.FileExists( path ) ) text = MWData.Strip( FileSystem.Mounted.ReadAllText( path ) );
-			if ( text == null )
+			if ( text == null && report )
 				Log.Error( $"[{MWBaseInfo.Name}] {Label}: falta la ranura {slot} y la base no tiene {path}" );
 		}
 		_cache[slot] = text;
@@ -192,6 +211,10 @@ public sealed class MWCarDefinition : Component
 		if ( slot == "Camera" ) return Camera;
 		if ( slot == "Sound" ) return Sound;
 		if ( slot == "SoundModules" ) return SoundModules;
+		if ( slot == "Paint" ) return Paint;
+		if ( slot == "Parts" ) return Parts;
+		if ( slot == "Vinyls" ) return Vinyls;
+		if ( slot == "Decals" ) return Decals;
 		return null;
 	}
 }

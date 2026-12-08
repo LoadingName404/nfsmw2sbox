@@ -45,6 +45,7 @@ public sealed class MWCarLights : Component
 
 	MWLightFlareData _lf;
 	List<MWCarLightFlare> _flares = new List<MWCarLightFlare>();
+	int _markersVersion;
 	MWFlareBatch[] _batches;
 	int _lights;          // CarRenderInfo::mLights
 	float _brakeTime;     // PVehicle +0x150
@@ -80,6 +81,7 @@ public sealed class MWCarLights : Component
 		_lf = data.LightFlares;
 		if ( _lf is null ) { Log.Warning( "MWCarLights: el JSON no tiene LightFlares" ); return; }
 		CreateCarLightFlares( CarModel != null ? CarModel.Markers : new List<MWMarker>() );
+		_markersVersion = CarModel != null ? CarModel.MarkersVersion : 0;
 
 		_batches = new MWFlareBatch[_lf.Textures.Count];
 		for ( int i = 0; i < _batches.Length; i++ )
@@ -134,6 +136,14 @@ public sealed class MWCarLights : Component
 	protected override void OnUpdate()
 	{
 		if ( _lf is null || _batches is null ) return;
+
+		// tuneo 05: otra pieza (kit) con otras luces: rehacer los flares con los marcadores nuevos
+		if ( CarModel != null && CarModel.MarkersVersion != _markersVersion )
+		{
+			_markersVersion = CarModel.MarkersVersion;
+			_flares.Clear();
+			CreateCarLightFlares( CarModel.Markers );
+		}
 
 		// ---- PVehicle::OnTaskFX, en cada cliente. Multijugador 06: el motor y los controles los tiene el dueño por la
 		// simulación y los demás por MWNetState.ApplyTo / ApplyParked (Brake, Gear, NosOn), así que no hacen falta

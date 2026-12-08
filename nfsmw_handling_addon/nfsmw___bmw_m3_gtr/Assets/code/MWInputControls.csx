@@ -23,6 +23,9 @@ public sealed class MWVehicleContext
 	public bool InGameBreaker;
 	public bool StabilityControl = true;
 	public bool AutomaticShift = true;
+	/// <summary>Tuneo 04: PVehicle::GetTunings (ajustes finos del jugador). null = sin ajustes (como en el juego, un auto que
+	/// no es del jugador); los pone MWCarTuning.</summary>
+	public MWTunings Tunings;
 
 	/// <summary>Velocidad con signo según el eje adelante (IVehicle::GetSpeed).</summary>
 	public float Speed;

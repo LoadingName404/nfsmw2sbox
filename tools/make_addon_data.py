@@ -89,6 +89,10 @@ def slots_for(car):
         ("Camera", f"data/camera/camera_{car}.json"),
         ("Sound", f"mw_addon/sound/sound_{car}.json"),
         ("SoundModules", f"mw_addon/sound/aems_modules_{car}.json"),
+        ("Paint", f"data/paint/paint_{car}.json"),  # tuneo 02: pintura de serie (tools/carparts.py)
+        ("Parts", f"data/parts/parts_{car}.json"),  # tuneo 05: ranuras y piezas visuales (las exporta la 06)
+        ("Vinyls", f"data/vinyls/vinyls_{car}.json"),  # tuneo 07: vinilos (tools/make_vinyls.py)
+        ("Decals", f"data/decals/decals_{car}.json"),  # tuneo 07: modelos de calcomanía (make_car_model.py)
     ]
 
 
@@ -98,6 +102,8 @@ COMMON = [
     ("hud", "data/hud/hud_singlerace.json"),
     ("collision_sound", "mw_addon/sound/collision_sound.json"),
     ("aems_fx_scrape", "mw_addon/sound/aems_fx_scrape.json"),
+    ("paints", "data/paint/paints.json"),  # tuneo 02: las 202 pinturas de MW (la 03 las usa para elegir)
+    ("decals", "data/decals/decals.json"),  # tuneo 07: texturas de calcomanías (tools/make_decals.py --common)
 ]
 
 # propiedades que ya no existen en los componentes (tarea 04): se quitan del prefab para que no queden valores huérfanos
@@ -247,6 +253,32 @@ def do_car(car, prefab_path, out_assets, folder, reseat=False):
     for _, c in all_components(root):
         for prop in OBSOLETE.get(c["__type"], []):
             c.pop(prop, None)
+
+    # tuneo 03: pintura editable con C (componente de la raíz, el menú de C solo lista los de la raíz). Un auto sin él se ve
+    # igual con su color de serie; los autos hechos antes de la 03 lo reciben al regenerarse.
+    if not any(c["__type"] == "MWCarPaint" for c in comps):
+        comps.append({"__type": "MWCarPaint", "__guid": str(uuid.uuid4()), "__enabled": True, "Flags": 0})
+    # tuneo 04: mejoras de rendimiento y ajustes finos con C (también en la raíz). Sin él el auto anda de serie.
+    if not any(c["__type"] == "MWCarTuning" for c in comps):
+        comps.append({"__type": "MWCarTuning", "__guid": str(uuid.uuid4()), "__enabled": True, "Flags": 0})
+    # tuneo 05: piezas visuales con C, solo si el auto trae la ranura Parts (sin piezas no debe mostrar nada en el menú de C;
+    # sin el componente el auto se ve con las piezas de serie igual)
+    if "Parts" in slots:
+        if not any(c["__type"] == "MWCarParts" for c in comps):
+            comps.append({"__type": "MWCarParts", "__guid": str(uuid.uuid4()), "__enabled": True, "Flags": 0})
+    else:
+        comps[:] = [c for c in comps if c["__type"] != "MWCarParts"]
+    # tuneo 07: vinilos con C, solo si el auto trae la ranura Vinyls (igual que las piezas)
+    if "Vinyls" in slots:
+        if not any(c["__type"] == "MWCarVinyl" for c in comps):
+            comps.append({"__type": "MWCarVinyl", "__guid": str(uuid.uuid4()), "__enabled": True, "Flags": 0})
+    else:
+        comps[:] = [c for c in comps if c["__type"] != "MWCarVinyl"]
+    if "Decals" in slots:
+        if not any(c["__type"] == "MWCarDecals" for c in comps):
+            comps.append({"__type": "MWCarDecals", "__guid": str(uuid.uuid4()), "__enabled": True, "Flags": 0})
+    else:
+        comps[:] = [c for c in comps if c["__type"] != "MWCarDecals"]
 
     definition = next((c for c in comps if c["__type"] == "MWCarDefinition"), None)
     if definition is None:

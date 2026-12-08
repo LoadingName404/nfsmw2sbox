@@ -74,7 +74,7 @@ público); `unchecked`; `T[] x = { ... }` (usar `new T[] { ... }`); `typeof`.
 
 **Falla al ejecutarse aunque el análisis pase:** `new( ... )` sin tipo (siempre `new Tipo( ... )`); dentro de un
 Component, `new GameObject(...)` o un inicializador `new GameObject[4]` chocan con la propiedad `GameObject` (usar
-`new Sandbox.GameObject(...)` y crear arreglos en `OnAwake`); comparar enums con `<`/`>` (castear a `int`); constantes
+`new Sandbox.GameObject(...)` y crear arreglos y listas `List<Sandbox.GameObject>` en `OnAwake`: un inicializador de campo da "A field initializer cannot reference this", tuneo 05); comparar enums con `<`/`>` (castear a `int`); constantes
 `int` a campos `short` (usar `int`); `new Color32( 255, ... )` con enteros (pasar `(byte)`); herencia entre clases de
 script con tipos de script en las firmas (`Tire : Wheel` falló: se unieron); `Mesh.CreateVertexBuffer` /
 `CreateIndexBuffer` solo aceptan `List`, no arreglos. Una propiedad con el mismo nombre que una clase del motor la
@@ -100,7 +100,7 @@ no releen el valor si cambia por fuera (llamar `UISheet.Rebuild()`). `FileSystem
 `ResourceLibrary`; `System.IO.Path`, `BinaryReader`, `MemoryStream`, `BitConverter`, `Stream.Read` (no se leen
 binarios: pasar los datos a JSON); `System.Text`; `System.Diagnostics` (sin `Stopwatch`); `LinkedList`. Los enums
 anidados de tipos que no están (p. ej. `SceneLineObject.FaceMode` de `LineRenderer`) tampoco se pueden nombrar.
-`SceneObject.Tags` (`SceneObjectTags`, interno: `Add`/`Remove` fallan al ejecutarse; para ocultar algo en una cámara, etiquetar el `GameObject` y usar `CameraComponent.RenderExcludeTags`). Ojo: `ModelRenderer.RenderType = Off` no oculta el modelo, solo apaga su sombra. `HudPainter` (`CameraComponent.Hud`): ni nombrar el tipo ni usarlo en línea. `PhysicsBodyType` (para saber si un cuerpo es dinámico, mirar el `Rigidbody` del objeto: `MotionEnabled`). `System.Globalization` (`CultureInfo`):
+`ModelRenderer.Materials` (`MaterialAccessor`: `Count` "is unavailable" al ejecutar; usar `new List<Material>( modelo.Materials )` y `renderer.SetMaterial( mat, índice )`; tuneo 03). `SceneObject.Tags` (`SceneObjectTags`, interno: `Add`/`Remove` fallan al ejecutarse; para ocultar algo en una cámara, etiquetar el `GameObject` y usar `CameraComponent.RenderExcludeTags`). Ojo: `ModelRenderer.RenderType = Off` no oculta el modelo, solo apaga su sombra. `HudPainter` (`CameraComponent.Hud`): ni nombrar el tipo ni usarlo en línea. `PhysicsBodyType` (para saber si un cuerpo es dinámico, mirar el `Rigidbody` del objeto: `MotionEnabled`). El atributo `[ShowIf]` ("Attribute type 'ShowIf' is unavailable", tuneo 04: mostrar todo y validar en el host). `System.Globalization` (`CultureInfo`):
 para pasar números a CSS usar `ToString( "0.###" ).Replace( ",", "." )` (Windows en español pone coma).
 
 **Sí funciona:** clases, `enum`, herencia con `virtual`/`override` entre componentes, lambdas y `Func`/`Action`,
@@ -125,6 +125,7 @@ por código va con `go.Flags |= GameObjectFlags.NotNetworked; go.NetworkMode = N
 `IsValid()`.
 RPC del motor con chequeo de `Rpc.Caller` (multijugador 02): `BaseChair.AskToLeave`/`EnterChair` son `[Rpc.Host]` y no hacen nada si quien llama no es el dueño del jugador: llamarlos desde el cliente de ese jugador, no desde el host.
 Tarea 05: `Scene.Trace.Sweep( rigidbody, desde, hasta )` (barre las formas del cuerpo), `[Rpc.Broadcast]` y listas de `Action<T>` como oyentes funcionan.
+Tarea 14: `Scene.Trace.Box( BBox, desde, hasta ).Rotated( rot )`, `Scene.Trace.Sphere( radio, desde, hasta )`, `IgnoreDynamic()`/`IgnoreKeyframed()`, `SceneTraceResult.StartedSolid/Fraction/HitPosition`, `List<T>.IndexOf`, `new Sandbox.GameObject( padre, true, "nombre" )` + `Components.Create<BoxCollider>()` en hijos locales y prender/apagar colisionadores (`Enabled`) en ejecución andan.
 Tarea 06: en un Component, `src.Clone()` (copia un hijo del prefab con todo su árbol) + `SetParent( padre, false )`, `Model.Bounds`,
 `WorldTransform.PointToLocal`/`PointToWorld`, `Rotation.Inverse`, `GameObject.Children`/`Parent` y `Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants )` andan.
 Flares / sprites sueltos (tarea 11, `MWCarLights`): un `ParticleEffect` + `ParticleSpriteRenderer` (`Additive = true`,
@@ -197,6 +198,11 @@ reescribir historia.
   puede usar `await Task.Delay`). `run_csharp` corre en el contexto del juego cuando está en Play.
 - **Cambios grandes (renombrar clases o archivos, cambiar firmas en muchos archivos a la vez):** el hot-reload queda atascado con scripts viejos ("declared in both", "requires unavailable type", "couldn't find Component type"). Hay que cerrar y reabrir el editor (tarea 04). Para comprobar que todo compila sin recargar, concatenar los `.csx` en un texto y pasarlo a `Game.Scripting.Analyze` (un archivo suelto no ve los tipos de los demás).
 - `Components.Get<T>()` no encuentra los componentes **apagados**: para saber si existe uno usar `FindMode.EverythingInSelf`.
+- Si la consola dice `The edit would invalidate the structural dependencies of 'X'` (al agregar campos/métodos que usa
+  otro archivo), **el cambio no se aplicó** y sigue corriendo el código viejo sin más aviso (tarea 14). Solución que
+  anduvo sin cerrar el editor: `play_stop`, volver a guardar (tocar) los `.csx` cambiados y comprobar con `run_csharp`
+  que el tipo tiene lo nuevo (`TypeLibrary.GetType("MWVehicle").Properties`). Recién recargado, el editor da tirones
+  unos segundos: las mediciones por tiempo del primer intento pueden salir cortadas.
 - **Los `.csx` se recargan solos** al guardar. Los errores aparecen en la consola como
   `Warn: code/archivo.csx: code/archivo.csx(línea,col): mensaje` (solo el primero de cada archivo). Para comprobar
   sintaxis sin recargar: `Game.Scripting.Analyze( texto, null ).Diagnostics`. **No uses `Game.Scripting.LoadFiles`**:
@@ -217,7 +223,7 @@ reescribir historia.
   (o recompílalo: `Editor.AssetSystem.FindByPath(...).Compile(true)`) fuera de Play. Ojo: el paquete publicado
   `azx.bmw_m3_gtr` instalado en la caché de s&box tapa los archivos locales que tengan la misma ruta (por eso el
   prefab local se llama `nfsmw_bmw_m3_gtr.prefab`).
-- `camera_screenshot` captura la cámara principal de la escena (`Scene.Camera`).
+- `camera_screenshot` captura la cámara principal de la escena (`Scene.Camera`). Para otra cámara: crear un `CameraComponent` (`IsMainCamera = false`) y pasar su id: `camera_screenshot '{"camera":"<id del GameObject>","includeUi":false}'` (tuneo 05; ver `tools/sbox/test_parts.cs`).
 - **Hay un solo editor abierto y lo comparten todos los chats.** Antes de `play_start`/`play_stop`, mira
   `editor_status`; si otro chat está jugando, no lo interrumpas: avisa al usuario.
 

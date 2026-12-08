@@ -132,6 +132,14 @@ public sealed class MWTire
 		_brakes = brakes;
 	}
 
+	/// <summary>Tuneo 04: estadísticas nuevas (mejoras de neumáticos y frenos) sin reiniciar el estado de la rueda.</summary>
+	public void SetSpecs( float radius, MWTiresSpec specs, MWBrakesSpec brakes )
+	{
+		Radius = MWU.Max( radius, 0.1f );
+		_specs = specs;
+		_brakes = brakes;
+	}
+
 	public bool IsSteeringWheel => WheelIndex < 2;
 	public bool IsSlipping => Traction >= 1f;
 	public float TotalTorque => DriveTorque + BrakeTorque;

@@ -48,11 +48,11 @@ En el editor (Play): aparecer cada auto, editar con C, ver el cambio y simularlo
 El usuario lo prueba en el juego real con 2 jugadores y compara colores y piezas con MW.
 
 ## Estado
-- [ ] 01 investigar
-- [ ] 02 color de serie
-- [ ] 03 pintura editable
-- [ ] 04 rendimiento
-- [ ] 05 piezas en la base
-- [ ] 06 piezas por auto
+- [x] 01 investigar (2026-12-07)
+- [x] 02 color de serie (2026-12-07)
+- [x] 03 pintura editable (2026-12-07; falta probar con 2 jugadores y el menú de C real)
+- [x] 04 rendimiento (2026-12-07; falta el menú de C real, 2 jugadores y comparar con MW)
+- [x] 05 piezas en la base (2026-12-08; falta el menú de C real, 2 jugadores, llantas reales, polarizado y color de llanta)
+- [~] 06 piezas por auto (2026-12-08: propias y compartidas hechas y los 37 autos regenerados; probado en Play solo el 911; falta menú de C real y 2 jugadores)
 - [ ] 07 vinilos (opcional)
 - [ ] 08 republicar

@@ -9,8 +9,9 @@ using System.Collections.Generic;
 ///     InitializeEverything): motor, suspensión y RigidBody::DoIntegration (velocidades y pose) con su propio estado;
 ///  2. Sandbox corre el paso fijo a 50 Hz, así que en cada paso de s&box se corren los pasos de 1/60 que tocan y se
 ///     le da al Rigidbody la velocidad que lo lleva a la pose de MW interpolada en ese instante;
-///  3. s&box mueve el cuerpo y resuelve los choques: si cambia la velocidad pedida, hubo contacto y el estado de MW
-///     se resincroniza con la pose y velocidad de s&box (tarea 14).
+///  3. choques: contra lo estático los detecta y resuelve la simulación de MW dentro de cada paso (MWWorldCollider,
+///     tarea 14); contra props y otros autos responde s&box con colisionadores metidos unos cm dentro de la geometría de
+///     MW: si cambia la velocidad pedida, hubo contacto y el estado de MW toma la pose y velocidad de s&box.
 ///
 /// El Rigidbody va sin gravedad ni amortiguación: la gravedad (rigidbodyspecs.GRAVITY) la aplica la simulación.
 /// </summary>
@@ -34,7 +35,12 @@ public sealed class MWVehicle : Component
 	public bool ShowDebug { get; set; } = false;
 	public bool ShowForces { get; set; } = false;
 
+	/// <summary>Estadísticas con las que simula: las de serie con las mejoras de rendimiento aplicadas (MWCarTuning).</summary>
 	public MWCarSpec Spec { get; private set; }
+	/// <summary>Tuneo 04: las de serie tal como salen de la ranura Handling (sin mejoras).</summary>
+	public MWCarSpec StockSpec { get; private set; }
+	/// <summary>Tuneo 04: sube cada vez que cambian las estadísticas (<see cref="ApplySpec"/>), para quien guarda valores derivados.</summary>
+	public int SpecVersion { get; private set; }
 	public MWEngineRacer Engine { get; private set; }
 	public MWSuspensionRacer Suspension { get; private set; }
 	public MWBody Body { get; private set; }
@@ -83,6 +89,10 @@ public sealed class MWVehicle : Component
 
 	Rigidbody _rb;
 	BoxCollider _collider;
+	Vector3 _inertiaSbox;
+	MWWorldCollider _world;
+	Sandbox.GameObject _colRoot;
+	List<BoxCollider> _objColliders;
 	float _simTime;
 	bool _hadCollision;
 	Vector3 _lastSetVel; // velocidad (s&box) que se le dio al Rigidbody en el paso anterior
@@ -134,6 +144,7 @@ public sealed class MWVehicle : Component
 		if ( handling == null ) { Enabled = false; return; }
 		Spec = MWCarSpec.Load( handling, Definition.Label );
 		if ( Spec == null ) { Enabled = false; return; } // estadísticas inválidas: el error ya está en la consola (tarea 07)
+		StockSpec = Spec;
 		_net = Components.Get<MWNetState>();
 
 		Context = new MWVehicleContext { AutomaticShift = AutomaticShift, StabilityControl = StabilityControl };
@@ -148,15 +159,55 @@ public sealed class MWVehicle : Component
 		Engine.Suspension = Suspension;
 		Suspension.Transmission = Engine;
 
+		_world = new MWWorldCollider( this, LoadCollisionGeometry() );
 		SetupRigidbody();
+		BuildObjectColliders();
+		ApplyColliderShapes( true );
 		if ( !IsProxy ) SetVehicleOnGround();
+	}
+
+	/// <summary>
+	/// Tuneo 04: cambia las estadísticas (mejoras de rendimiento, MWUpgrades.Apply sobre <see cref="StockSpec"/>) sin reiniciar
+	/// el auto. Las mejoras no tocan pvehicle (masa, inercia, rigidbodyspecs), así que el cuerpo y la geometría de choque no
+	/// cambian; motor y suspensión recalculan lo que el juego calcula al crear el auto (ver sus SetSpec).
+	/// </summary>
+	public void ApplySpec( MWCarSpec spec )
+	{
+		if ( spec == null || Engine == null || Suspension == null ) return;
+		Spec = spec;
+		Engine.SetSpec( spec );
+		Suspension.SetSpec( spec );
+		SpecVersion++;
+	}
+
+	/// <summary>
+	/// Geometría de choque (tarea 14): la del juego si el modelo es de MW (ranura MwModel, "Collision", de
+	/// tools/collision_geom.py), corrida del origen del cuerpo de MW (Pivot) al de s&amp;box (centro de la caja del modelo
+	/// a lo largo, media altura de la caja de la física sobre el piso del modelo, como MWCarModel); si no, la caja por
+	/// defecto de RigidBody::CreateGeometries con HalfExtentsMeters.
+	/// </summary>
+	MWCollisionGeom LoadCollisionGeometry()
+	{
+		var pad = Spec.RigidBody.CollisionBoxPad;
+		var boxPad = pad != null && pad.Length >= 3 ? new Vector3( pad[0], pad[1], pad[2] ) : Vector3.Zero;
+		string modelJson = Definition != null && Definition.ModelType != MWModelType.Prefab ? Definition.Slot( "MwModel" ) : null;
+		if ( modelJson != null )
+		{
+			var info = Json.Deserialize<MWModelInfo>( modelJson );
+			if ( info != null && info.Collision != null && info.BoundsMin != null && info.BoundsMax != null )
+			{
+				var piv = info.Collision.Pivot;
+				var pivot = piv != null && piv.Length >= 3 ? new Vector3( piv[0], piv[1], piv[2] ) : Vector3.Zero;
+				var origin = new Vector3( 0f, HalfExtentsMeters.y, (info.BoundsMin[0] + info.BoundsMax[0]) * 0.5f );
+				return MWCollisionGeom.FromData( info.Collision, pivot - origin, boxPad );
+			}
+		}
+		return MWCollisionGeom.DefaultBox( HalfExtentsMeters + boxPad );
 	}
 
 	void SetupRigidbody()
 	{
 		_collider = Components.GetOrCreate<BoxCollider>();
-		_collider.Scale = new Vector3( HalfExtentsMeters.z * 2f, HalfExtentsMeters.x * 2f, HalfExtentsMeters.y * 2f ) * MWSpace.MetersToInches;
-		_collider.Center = Vector3.Zero;
 
 		_rb = Components.GetOrCreate<Rigidbody>();
 		_sboxGravity = _rb.Gravity;
@@ -172,8 +223,87 @@ public sealed class MWVehicle : Component
 		// tensor MW (local x derecha, y arriba, z adelante; kg·m²) -> s&box (x adelante, y izquierda, z arriba; kg·in²)
 		float in2 = MWSpace.MetersToInches * MWSpace.MetersToInches;
 		var I = Body.InertiaTensor;
-		_rb.InertiaTensor = new Vector3( I.z, I.x, I.y ) * in2;
+		_inertiaSbox = new Vector3( I.z, I.x, I.y ) * in2;
+		_rb.InertiaTensor = _inertiaSbox;
 		_rb.OverrideMassCenter = true;
+	}
+
+	/// <summary>
+	/// Hueco (metros) entre los colisionadores de s&amp;box y la geometría de choque de MW mientras alguien maneja (tarea 14).
+	/// La simulación de MW saca el auto de lo estático antes de que s&amp;box mueva el cuerpo, así que con este hueco la caja
+	/// de s&amp;box no llega a tocar paredes ni suelo (no hay segunda respuesta) y sigue sirviendo contra props, jugadores y
+	/// otros autos, y de red de seguridad si la detección propia falla. Además el fondo de las cajas queda por encima de
+	/// los puntos de suelo (MWCollisionGeom.BodyFloorY). APROXIMACIÓN: no es del juego.
+	/// </summary>
+	public float SboxColliderInset { get; set; } = 0.03f;
+
+	/// <summary>
+	/// Colisionadores de s&amp;box para manejar: las cajas VsObjects de la geometría de MW (con las que el juego choca con
+	/// otros objetos, RigidBody::OnObjectOverlap), metidas <see cref="SboxColliderInset"/>. Van en un hijo local (como el
+	/// modelo, MWCarModel.MakeLocal): cada cliente arma los suyos. Sin cajas VsObjects se usa la del prefab achicada.
+	/// </summary>
+	void BuildObjectColliders()
+	{
+		_objColliders = new List<BoxCollider>();
+		_colRoot = new Sandbox.GameObject( GameObject, true, "MWCollision" );
+		_colRoot.Flags |= GameObjectFlags.NotSaved;
+		_colRoot.Flags |= GameObjectFlags.NotNetworked;
+		_colRoot.NetworkMode = NetworkMode.Never;
+		float inset = SboxColliderInset;
+		float lowest = _world.Geom.BodyFloorY() + inset;
+		foreach ( var p in _world.Geom.Prims )
+		{
+			if ( !p.Objects || !p.IsBox || p.Disabled ) continue;
+			var half = new Vector3( MathF.Max( p.Half.x - inset, 0.02f ), MathF.Max( p.Half.y - inset, 0.02f ), MathF.Max( p.Half.z - inset, 0.02f ) );
+			var center = p.Offset;
+			// fondo por encima de los puntos de suelo (MWCollisionGeom.BodyFloorY; solo cajas sin giro)
+			bool aligned = Rotation.Difference( p.LocalRot, Rotation.Identity ).Angle() < 1f;
+			float top = center.y + half.y;
+			if ( aligned && center.y - half.y < lowest && top > lowest + 0.05f )
+			{
+				center = new Vector3( center.x, (top + lowest) * 0.5f, center.z );
+				half = new Vector3( half.x, (top - lowest) * 0.5f, half.z );
+			}
+			var go = new Sandbox.GameObject( _colRoot, true, "Box" );
+			go.Flags |= GameObjectFlags.NotSaved;
+			go.Flags |= GameObjectFlags.NotNetworked;
+			go.NetworkMode = NetworkMode.Never;
+			go.LocalPosition = MWSpace.ToSbox( center );
+			go.LocalRotation = p.LocalRot;
+			var bc = go.Components.Create<BoxCollider>();
+			bc.Center = Vector3.Zero;
+			bc.Scale = new Vector3( half.z, half.x, half.y ) * (2f * MWSpace.MetersToInches);
+			_objColliders.Add( bc );
+		}
+	}
+
+	/// <summary>
+	/// Manejando: las cajas VsObjects metidas (o la del prefab achicada si no hay); sin conductor: la caja entera del
+	/// prefab (HalfExtentsMeters), como un objeto de s&amp;box (multijugador 04).
+	/// </summary>
+	void ApplyColliderShapes( bool driven )
+	{
+		bool useObj = driven && _objColliders != null && _objColliders.Count > 0;
+		var full = new Vector3( HalfExtentsMeters.z * 2f, HalfExtentsMeters.x * 2f, HalfExtentsMeters.y * 2f ) * MWSpace.MetersToInches;
+		if ( driven && !useObj )
+		{
+			// sin cajas VsObjects: la caja del prefab, achicada y con el fondo sobre el punto de suelo más bajo
+			float inset = SboxColliderInset;
+			float bottom = MathF.Max( -HalfExtentsMeters.y + inset, _world.Geom.BodyFloorY() + inset );
+			float top = HalfExtentsMeters.y - inset;
+			var size = new Vector3( (HalfExtentsMeters.z - inset) * 2f, (HalfExtentsMeters.x - inset) * 2f, MathF.Max( top - bottom, 0.05f ) ) * MWSpace.MetersToInches;
+			_collider.Scale = size;
+			_collider.Center = new Vector3( 0f, 0f, (top + bottom) * 0.5f * MWSpace.MetersToInches );
+		}
+		else
+		{
+			_collider.Scale = full;
+			_collider.Center = Vector3.Zero;
+		}
+		_collider.Enabled = !useObj;
+		if ( _objColliders != null )
+			foreach ( var bc in _objColliders ) bc.Enabled = useObj;
+		if ( _rb.IsValid() ) _rb.InertiaTensor = _inertiaSbox;
 	}
 
 	void ReadBodyFromSbox()
@@ -256,12 +386,16 @@ public sealed class MWVehicle : Component
 	}
 
 	/// <summary>
-	/// Un paso de la simulación del juego (orden de Sim: RigidBody::OnBeginFrame -> behaviors engine, suspension ->
-	/// DoIntegration del paso siguiente; aquí la integración va al final del mismo paso, que es lo mismo).
+	/// Un paso de la simulación del juego, en el orden de Sim: RigidBody::DoIntegration (con las fuerzas del paso
+	/// anterior) -> OnBeginFrame -> behaviors engine, suspension -> OnEndFrame (DoWorldCollisions). La pose que queda al
+	/// final (la que se dibuja y se le pide al Rigidbody) ya salió de las paredes y del suelo, como en el juego (tarea 14:
+	/// antes la integración iba al final y la pose entregada a s&amp;box podía estar metida en el suelo).
 	/// </summary>
 	void SimulateStep( float dT )
 	{
 		_simTime += dT;
+		Body.IntegrateVelocities( dT );
+		Body.IntegratePose( dT );
 		Body.HasHadCollision = _hadCollision;
 		_hadCollision = false;
 		UpdateBodyGroundNormal();
@@ -280,12 +414,53 @@ public sealed class MWVehicle : Component
 		Body.BeginFrame();
 		Engine.Simulate( dT );
 		Suspension.Simulate( dT );
-		Body.IntegrateVelocities( dT );
-		Body.IntegratePose( dT );
-		// el contacto de carrocería con el suelo de DetectCollision vale para el primer paso después del choque
-		// (antes se borraba en UpdateBodyGroundNormal antes de que la suspensión lo leyera)
-		Body.InGroundContact = false;
+		// RigidBody::OnEndFrame → DoWorldCollisions (tarea 14): paredes y suelo estáticos con la geometría de choque del
+		// juego, antes de integrar el paso siguiente. leversInContact lo lee la suspensión en el paso siguiente.
+		if ( WorldCollisions )
+		{
+			_world.DoWorldCollisions( dT );
+			Body.InGroundContact = _world.LeversInContact > 0;
+		}
+		else Body.InGroundContact = false;
 	}
+
+	/// <summary>Borra las fuerzas pendientes de integrar (al reiniciar el estado: aparecer, reiniciar, volver a manejar).</summary>
+	void ClearPendingForces()
+	{
+		Body.Force = MWV3.Zero;
+		Body.Torque = MWV3.Zero;
+	}
+
+	/// <summary>
+	/// Detección propia de choques con el mundo estático (tarea 14). Apagada (depuración, medir costo) solo queda la red de
+	/// seguridad de s&amp;box (DetectCollision), con los colisionadores metidos.
+	/// </summary>
+	public bool WorldCollisions { get; set; } = true;
+
+	/// <summary>RigidBody::OnWCollide: marca que hubo choque (Body.HasHadCollision del paso siguiente).</summary>
+	public void MarkCollision() => _hadCollision = true;
+
+	/// <summary>ECollision de un choque resuelto por MW: suspensión, oyentes (efectos, sonido, cámara) y depuración.</summary>
+	public void RaiseCollision( MWCollisionInfo info )
+	{
+		LastCollision = info;
+		var v = Body.LinearVel;
+		LogContact( info.Type == MWCollisionInfo.GROUND ? "mw-suelo" : "mw-pared", info.ObjAVel, v, v, info.Normal );
+		Suspension.OnCollision( info );
+		foreach ( var l in CollisionListeners ) l( info );
+	}
+
+	/// <summary>Choques con paredes resueltos por MW desde que apareció el auto (depuración, tarea 14).</summary>
+	public int OwnWallContacts => _world == null ? 0 : _world.WallContacts;
+	/// <summary>Choques de carrocería con el suelo resueltos por MW (depuración).</summary>
+	public int OwnGroundContacts => _world == null ? 0 : _world.GroundContacts;
+	/// <summary>Barridos que empezaron dentro de una pared sin poder resolverse (depuración).</summary>
+	public int StuckSweeps => _world == null ? 0 : _world.StuckSweeps;
+	/// <summary>
+	/// Contactos de s&amp;box contra lo estático mientras se maneja (red de seguridad: la detección propia no lo sacó a
+	/// tiempo y la caja metida de s&amp;box tocó). Con la detección propia andando debería quedar en 0 o casi.
+	/// </summary>
+	public int SafetyNetContacts { get; private set; }
 
 	// ------------------------------------------------------------------ sin conductor (multijugador 04)
 	/// <summary>
@@ -364,6 +539,7 @@ public sealed class MWVehicle : Component
 		_rb.LinearDamping = parked ? _sboxLinearDamping : 0f;
 		_rb.AngularDamping = parked ? _sboxAngularDamping : 0f;
 		if ( !parked && _rb.Sleeping ) _rb.Sleeping = false;
+		ApplyColliderShapes( !parked );
 	}
 
 	/// <summary>
@@ -373,6 +549,7 @@ public sealed class MWVehicle : Component
 	void ResumeSimulation()
 	{
 		_resumeFromSbox = false;
+		ClearPendingForces();
 		Suspension.Reset();
 		float speed = MWV3.Dot( Body.LinearVel, Body.Matrix.Forward );
 		Context.Speed = speed;
@@ -428,6 +605,7 @@ public sealed class MWVehicle : Component
 		_interp = 1f;
 		_synced = true;
 		_hasLastSetVel = false;
+		_world?.ResetFrom( Body.Matrix );
 	}
 
 	/// <summary>Pose y velocidades de MW interpoladas en el instante real (entre el paso anterior y el actual).</summary>
@@ -606,6 +784,7 @@ public sealed class MWVehicle : Component
 		ReadBodyFromSbox();
 		Body.LinearVel = MWV3.Zero;
 		Body.AngularVel = MWV3.Zero;
+		ClearPendingForces();
 
 		float sum = 0f;
 		int hits = 0;
@@ -690,6 +869,23 @@ public sealed class MWVehicle : Component
 	/// <summary>Último choque detectado (depuración).</summary>
 	public MWCollisionInfo LastCollision { get; private set; }
 
+	/// <summary>Depuración (tarea 14): anota cada contacto en <see cref="ContactLog"/> (lo lee tools/sbox/test_collisions.cs).</summary>
+	public bool RecordContacts { get; set; }
+	/// <summary>Contactos anotados con <see cref="RecordContacts"/> (una línea por contacto, ejes MW, m/s).</summary>
+	public List<string> ContactLog { get; private set; } = new List<string>();
+
+	/// <summary>Nota libre en <see cref="ContactLog"/> (depuración).</summary>
+	public void LogNote( string text )
+	{
+		if ( RecordContacts ) ContactLog.Add( $"t={_simTime:0.000} {text}" );
+	}
+
+	void LogContact( string kind, Vector3 before, Vector3 sbox, Vector3 after, Vector3 normal )
+	{
+		if ( !RecordContacts ) return;
+		ContactLog.Add( $"t={_simTime:0.000} {kind} n=({normal.x:0.00},{normal.y:0.00},{normal.z:0.00}) antes=({before.x:0.00},{before.y:0.00},{before.z:0.00}) sbox=({sbox.x:0.00},{sbox.y:0.00},{sbox.z:0.00}) despues=({after.x:0.00},{after.y:0.00},{after.z:0.00})" );
+	}
+
 	/// <summary>
 	/// Oyentes de choques (Sim::Collision::AddListener → ECollision): MWSuspensionRacer y los componentes que se registran
 	/// (efectos, sonido). Se llaman en el cliente que simula (el del conductor), dentro del paso fijo; sin conductor no
@@ -698,6 +894,9 @@ public sealed class MWVehicle : Component
 	public List<Action<MWCollisionInfo>> CollisionListeners { get; private set; } = new List<Action<MWCollisionInfo>>();
 
 	/// <summary>
+	/// Desde la tarea 14 las paredes y el suelo estáticos los detecta y resuelve MWWorldCollider dentro de cada paso; esto
+	/// queda para los objetos dinámicos (props, otros autos, jugadores: respuesta de s&amp;box) y como red de seguridad contra
+	/// lo estático (<see cref="SafetyNetContacts"/>: la caja metida de s&amp;box tocó algo que la detección propia no sacó).
 	/// APROXIMACIÓN (.csx): los scripts no tienen Collision / ICollisionListener. El contacto se detecta porque s&box
 	/// cambió la velocidad que le dimos al Rigidbody (no hay gravedad de s&box: solo puede venir de un contacto).
 	/// Con contacto, la pose de MW pasa a ser la de s&box (ya separada, como el empuje por penetración de OnWCollide /
@@ -735,6 +934,7 @@ public sealed class MWVehicle : Component
 
 			if ( contact.Found && !contact.Dynamic )
 			{
+				SafetyNetContacts++;
 				Body.LinearVel = beforeLin;
 				Body.AngularVel = beforeAng;
 				if ( contact.Normal.y >= GroundNormalMinUp )
@@ -765,11 +965,13 @@ public sealed class MWVehicle : Component
 				info.Force = dvm * Spec.Mass;
 				info.ArmA = Body.Matrix.InvRotate( p - Body.Matrix.Position );
 				info.OtherIsCar = contact.IsCar;
+				if ( contact.Found ) Body.AngularVel = beforeAng + ObjectAngularResponse( contact, MWSpace.ToMW( dv ) );
 				info.OtherSurface = contact.IsCar ? "carbody" : (info.Type == MWCollisionInfo.GROUND ? "asphalt" : "concrete");
 				if ( info.Type == MWCollisionInfo.GROUND ) Body.InGroundContact = true;
 				report = true;
 			}
 
+			LogContact( contact.Found ? (contact.Dynamic ? "sbox-dinamico" : "sbox-estatico") : "sbox-sin-contacto", beforeLin, beforeLin + MWSpace.ToMW( dv ), Body.LinearVel, contact.Normal );
 			if ( report )
 			{
 				LastCollision = info;
@@ -782,6 +984,34 @@ public sealed class MWVehicle : Component
 		_prevAngularVel = Body.AngularVel;
 		return true;
 	}
+
+	/// <summary>
+	/// Giro que deja un choque con un objeto dinámico (tarea 14). La respuesta lineal es la de s&amp;box (React de dos cuerpos
+	/// no portado), pero el giro se calcula como Dynamics::Collision::Moment con lo que pone RBVehicle::ModifyCollision
+	/// (RigidBody): impulso J = masa·Δv de s&amp;box aplicado en el punto de contacto, inercia × OBJ_MOMENT_SCALE (x cabeceo,
+	/// y guiñada, z rolido: en el BMW 4, 15, 3) y, si es otro auto y los dos tienen más de 2 ruedas en el suelo, el CG a la
+	/// altura del contacto + Tweak_PlayerCogModifire (−0,125 m): un choque entre autos casi no los hace cabecear ni rolar.
+	/// APROXIMACIÓN: s&amp;box resuelve el contacto con su propia inercia; aquí se descarta su giro y se usa el del juego
+	/// para el mismo impulso (sin la fricción del React propio).
+	/// </summary>
+	Vector3 ObjectAngularResponse( MWContactResult contact, Vector3 dvMW )
+	{
+		var J = dvMW * Spec.Mass;
+		var cg = Body.WorldCOG;
+		if ( contact.IsCar && IsPlayer && Suspension.NumWheelsOnGround > 2 && contact.OtherWheelsOnGround > 2 )
+			cg = new Vector3( cg.x, contact.Point.y + PlayerCogModifier, cg.z );
+		var torque = Body.Matrix.InvRotate( MWV3.Cross( contact.Point - cg, J ) );
+		var s = Spec.RigidBody.ObjMomentScale;
+		var I = Body.InertiaTensor;
+		float Ix = I.x * (s != null && s.Length > 0 && s[0] > 0f ? s[0] : 1f);
+		float Iy = I.y * (s != null && s.Length > 1 && s[1] > 0f ? s[1] : 1f);
+		float Iz = I.z * (s != null && s.Length > 2 && s[2] > 0f ? s[2] : 1f);
+		var local = new Vector3( Ix > MWU.Epsilon ? torque.x / Ix : 0f, Iy > MWU.Epsilon ? torque.y / Iy : 0f, Iz > MWU.Epsilon ? torque.z / Iz : 0f );
+		return Body.Matrix.Rotate( local );
+	}
+
+	/// <summary>Tweak_PlayerCogModifire (RBVehicle.cpp): altura del CG respecto al contacto en choques entre autos.</summary>
+	public const float PlayerCogModifier = -0.125f;
 
 	/// <summary>
 	/// Punto y normal del contacto (MW): barre la caja del auto desde la pose actual hacia donde la empujó s&box (−Δv),
@@ -818,7 +1048,9 @@ public sealed class MWVehicle : Component
 
 		if ( other != null )
 		{
-			res.IsCar = other.Components.GetInAncestorsOrSelf<MWVehicle>() != null;
+			var ov = other.Components.GetInAncestorsOrSelf<MWVehicle>();
+			res.IsCar = ov != null;
+			if ( ov != null && ov.Suspension != null ) res.OtherWheelsOnGround = ov.Suspension.NumWheelsOnGround;
 			// (.csx: PhysicsBodyType no está disponible; se mira el Rigidbody del objeto golpeado)
 			var orb = other.Components.GetInAncestorsOrSelf<Rigidbody>();
 			res.Dynamic = orb != null && orb.MotionEnabled;
@@ -903,6 +1135,7 @@ public sealed class MWContactResult
 	public bool Found;
 	public bool Dynamic;  // el otro es un cuerpo dinámico de s&box
 	public bool IsCar;    // el otro es un auto (MWVehicle)
+	public int OtherWheelsOnGround = 4; // ruedas en el suelo del otro auto (si es auto)
 	public Vector3 Normal;
 	public Vector3 Point;
 }

@@ -19,11 +19,15 @@ sys.path.insert(0, HERE)
 import bchunk  # noqa: E402
 import geometry  # noqa: E402
 import read_pc_consts  # noqa: E402
+import make_decals  # noqa: E402
 import tpk  # noqa: E402
 import vlt_extract as v  # noqa: E402
 
 GAME = os.path.join(HERE, "..", "nfsmw original compiled")
 M2IN = 39.3701
+
+
+from collision_geom import collision_geometry  # noqa: E402
 
 
 def bsh(s):
@@ -45,6 +49,10 @@ def texture_aliases(car):
         bsh(k + "HEADLIGHT_GLASS_OFF"): bsh(k + "HEADLIGHT_GLASS_ON"),
         bsh("BRAKELIGHT_LEFT"): bsh(k + "BRAKELIGHT_OFF"),
         bsh("BRAKELIGHT_RIGHT"): bsh(k + "BRAKELIGHT_OFF"),
+        # tuneo 06: el alerón de serie de varios autos lleva la luz de freno central (CarRender.cpp ~2176: usa la misma
+        # ReplaceBrakelightHash que izquierda y derecha). APROXIMACIÓN: siempre apagada (la textura de freno encendido
+        # solo se cambia en la parte "brakelights" de izquierda y derecha, ver MWCarLights.BrakeOn).
+        bsh("BRAKELIGHT_CENTRE"): bsh(k + "BRAKELIGHT_OFF"),
     }
 
 
@@ -195,6 +203,8 @@ def solid_groups(s, matname, mirror=False):
         tri = s.indices[g.index_start:g.index_start + g.num_tris * 3]
         for t in range(0, len(tri) - 2, 3):
             face = tri[t:t + 3]
+            if any(vi >= len(s.verts) or not (abs(s.verts[vi][0][0]) + abs(s.verts[vi][0][1]) + abs(s.verts[vi][0][2]) < 1e4) for vi in face):
+                continue   # tuneo 06: algunos sólidos del juego traen un índice = nº de vértices o un vértice basura (911TURBO_KIT02_DECAL_LEFT_QUARTER_*): se salta el triángulo
             if mirror:
                 face = (face[0], face[2], face[1])
             for vi in face:
@@ -212,7 +222,9 @@ def solid_groups(s, matname, mirror=False):
 MARKER_NAMES = ["LEFT_HEADLIGHT", "RIGHT_HEADLIGHT", "CENTRE_HEADLIGHT", "LEFT_BRAKELIGHT", "RIGHT_BRAKELIGHT",
                 "CENTRE_BRAKELIGHT", "LEFT_REVERSE", "RIGHT_REVERSE", "EXHAUST", "LEFT_EXHAUST", "RIGHT_EXHAUST",
                 "ENGINE", "COPLIGHTRED", "COPLIGHTBLUE", "COPLIGHTWHITE", "COPLIGHTBRIGHTRED", "COPLIGHTBRIGHTBLUE",
-                "COPLIGHTORANGE"]
+                "COPLIGHTORANGE",
+                # tuneo 05: donde van alerón y toma de techo universales (sólido BASE, CarRender.cpp ~1880)
+                "SPOILER", "SPOILER2", "ROOF_SCOOP"]
 
 
 def markers(solids, CAR):
@@ -227,8 +239,25 @@ def markers(solids, CAR):
 
 
 def main():
-    assets, car = sys.argv[1], sys.argv[2]
-    paint = sys.argv[3] if len(sys.argv) > 3 else "B9BCC2"
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    assets, car = args[0], args[1]
+    # tuneo 02: el color de serie sale de tools/carparts.py (ranura Paint) y MWCarModel lo aplica al aparecer sobre una copia local
+    # del material; el .vmat de la carrocería queda en blanco (antes: gris fijo B9BCC2)
+    paint = args[2] if len(args) > 2 else "FFFFFF"
+    # tuneo 06: con las piezas propias del auto (kits, capós, alerón de serie; tools/make_car_parts.py); --sin-piezas = como antes
+    # --sin-compartidas = sin alerones universales, tomas de techo ni llantas de marca (carpetas CARS/SPOILER*, ROOF, WHEELS)
+    export(assets, car, paint, parts="--sin-piezas" not in sys.argv, shared="--sin-compartidas" not in sys.argv)
+
+
+def export(assets, car, paint="FFFFFF", split=None, extra=None, parts=False, shared=True):
+    """Exporta el modelo de un auto. Tuneo 06: parts=True saca las piezas propias del auto (tools/make_car_parts.py: kits de
+    carrocería, capós, alerón) como partes aparte del .mwm y escribe data/parts/parts_<auto>.json (sin piezas que elegir, lo
+    borra). Tuneo 05 (tools/make_test_parts.py, piezas de prueba a mano; con split/extra no se usa parts):
+    split = [(parte, [sólidos completos, p. ej. "911TURBO_KIT00_BODY_A"])]: esos sólidos salen de "body" y van como partes
+    propias del .mwm (piezas de una ranura de MWCarModel). extra = [(parte, "CARS/SPOILER_PORSCHES", sólido)]: un sólido de
+    otra carpeta de CARS (piezas compartidas), con las texturas de esa carpeta."""
+    split = split or []
+    extra = extra or []
     CAR = car.upper()
     outdir = os.path.join(assets, "mw", "cars", car)
     texdir = os.path.join(outdir, "tex")
@@ -237,17 +266,41 @@ def main():
     os.makedirs(matdir, exist_ok=True)
     rel = "mw/cars/%s/" % car
 
+    solids = {s.name: s for s in geometry.read(os.path.join(GAME, "CARS", CAR, "GEOMETRY.BIN"))}
+    names = v.Names()
+    vault = v.Vault(os.path.join(GAME, "GLOBAL", "attributes.bin"), names)
+    ecar = vault.resolved(v.hash32("ecar"), v.hash32(car))
+    body_extra = []
+    parts_data = None
+    if parts and not split and not extra:
+        import make_car_parts
+        pl = make_car_parts.plan(car, ecar, {n: x for n, x in solids.items() if n.endswith("_A")}, shared)
+        split, extra, body_extra, parts_data = pl["split"], pl["extra"], pl["body_extra"], pl["data"]
+    # tuneo 07: modelos de calcomanía del auto (ventanas, puertas y paneles por kit) como partes aparte del .mwm
+    decal_split, decal_data = make_decals.plan(car, set(solids))
+    split = list(split) + decal_split
+    # (después del plan de piezas: las llantas, alerones y techos compartidos traen texturas de sus carpetas)
     # texturas disponibles: del auto, compartidas de autos, globales
     textures = {}
-    for f in ["CARS/%s/TEXTURES.BIN" % CAR, "CARS/TEXTURES.BIN", "GLOBAL/GLOBALB.BUN", "GLOBAL/InGameA.bun"]:
+    extra_dirs = sorted(set(d for _, d, _ in extra))
+    for f in ["CARS/%s/TEXTURES.BIN" % CAR] + ["%s/TEXTURES.BIN" % d for d in extra_dirs] +              ["CARS/TEXTURES.BIN", "GLOBAL/GLOBALB.BUN", "GLOBAL/InGameA.bun"]:
         for t in tpk.read(os.path.join(GAME, f)):
             textures.setdefault(t.hash, t)
     aliases = texture_aliases(car)
     skin = bsh(CAR + "_SKIN1")
+    # tuneo 05: alerones y tomas de techo compartidos usan SPOILER_SKIN1 / ROOF_SKIN, que el juego cambia por la piel del auto
+    # (MasterReplacementTextureTable REPLACETEX_SPOILER/ROOF_SCOOP, CarRender.cpp ~1202 y ~2011). APROXIMACIÓN: la versión de
+    # carbono (_CF) usa otra textura en el juego; aquí, la pintura.
+    aliases.setdefault(bsh("SPOILER_SKIN1"), skin)
+    aliases.setdefault(bsh("ROOF_SKIN"), skin)
+    # tuneo 06: el grupo grande de las tomas de techo que no son de carbono (253 de 269 triángulos en ROOF_STYLE01_A) usa la textura 0xDDA11455,
+    # que no está en ningún archivo ni se encontró su nombre; en las _CF esa misma ranura es CARBONFIBRE. APROXIMACIÓN: = pintura del auto.
+    aliases.setdefault(0xDDA11455, skin)
 
-    solids = {s.name: s for s in geometry.read(os.path.join(GAME, "CARS", CAR, "GEOMETRY.BIN"))}
     exported = {}
     modes = {}
+    missing = {}  # solido -> hashes de textura que no están en ningún TEXTURES.BIN (el grupo no se exporta)
+    cur_solid = [""]
 
     lights = read_light_materials()
     default_light = next((v for v in lights.values() if v[0] == "DEFAULT"), ["DEFAULT", 1.0, 1.0])
@@ -265,8 +318,19 @@ def main():
                 modes[name] = "opaque"
                 exported[name] = rel + "mat/paint.vmat"
             return exported[name]
+        if h in make_decals.DUMMIES:
+            # tuneo 07: hueco de un modelo de calcomanía; vacío = DEFAULTALPHA (no se ve). MWCarDecals le cambia la textura.
+            name = make_decals.DUMMIES[h]
+            if name not in exported:
+                tpk.write_png(os.path.join(texdir, "decal_empty.png"), 4, 4, bytes([0, 0, 0, 0]) * 16)
+                tpk.write_png(os.path.join(texdir, "decal_empty_alpha.png"), 4, 4, bytes([0, 0, 0, 255]) * 16)
+                vmat(os.path.join(matdir, name + ".vmat"), rel + "tex/decal_empty.png", "translucent", rel + "tex/decal_empty_alpha.png")
+                modes[name] = "calcomanía"
+                exported[name] = rel + "mat/" + name + ".vmat"
+            return exported[name]
         t = textures.get(h)
         if t is None:
+            missing.setdefault(cur_solid[0], set()).add(h)
             return None
         name = t.name.lower() + ("_%08x" % t.hash if t.name.endswith("_BRAKE") or t.name.endswith("_HEADL") else "")
         # el alfa del material de luz solo importa si la textura usa alfa (alpha test o mezcla)
@@ -288,11 +352,14 @@ def main():
                         # un prefijo que el auto no tiene se ignora. KIT00_SPOILER es opcional (pieza instalable): no va.
                         "KIT00_HOOD", "KIT00_LEFT_SIDE_MIRROR", "KIT00_RIGHT_SIDE_MIRROR"])
     # el conductor de MW (KIT00_DRIVER) no se exporta: en Sandbox va sentado el personaje del jugador (tarea 16)
+    split_solids = set(n for _, names in split for n in names)
+    body_parts = [b for b in body_parts if b.name not in split_solids] + [solids[n] for n in body_extra if n in solids]
     brake_parts = lod_a(["KIT00_LEFT_BRAKELIGHT", "KIT00_RIGHT_BRAKELIGHT"])
 
     def merged(solid_list, mirror=False):
         acc = {}
         for s in solid_list:
+            cur_solid[0] = s.name
             for m, vs, ix in solid_groups(s, material, mirror):
                 verts, idx = acc.setdefault(m, ([], []))
                 base = len(verts)
@@ -316,6 +383,28 @@ def main():
         ("brake_rear_left", merged([rear_brake], mirror=True)),
         ("brake_rear_right", merged([rear_brake])),
     ]
+    for name, solid_names in split:
+        parts.append((name, merged([solids[n] for n in solid_names if n in solids])))
+    other_dirs = {}   # carpeta compartida -> sólidos (se lee una vez: las llantas son 164 sólidos de la misma carpeta)
+    for name, d, solid_name in extra:
+        if d not in other_dirs:
+            other_dirs[d] = {x.name: x for x in geometry.read(os.path.join(GAME, *d.split("/"), "GEOMETRY.BIN"))}
+        parts.append((name, merged([other_dirs[d][solid_name]])))
+    # tuneo 06: lista de piezas del auto (ranuras de MWCarParts); un auto sin nada que elegir no lleva el archivo
+    parts_path = os.path.join(assets, "data", "parts", "parts_%s.json" % car)
+    if parts_data is not None:
+        os.makedirs(os.path.dirname(parts_path), exist_ok=True)
+        with open(parts_path, "w", encoding="utf-8") as f:
+            json.dump(parts_data, f, indent=2)
+    elif parts and os.path.exists(parts_path):
+        os.remove(parts_path)
+    decals_path = os.path.join(assets, "data", "decals", "decals_%s.json" % car)
+    if decal_data is not None:
+        os.makedirs(os.path.dirname(decals_path), exist_ok=True)
+        with open(decals_path, "w", encoding="utf-8") as f:
+            json.dump(decal_data, f, indent=1)
+    elif os.path.exists(decals_path):
+        os.remove(decals_path)
     write_mwm(os.path.join(outdir, car + ".mwm"), parts)
 
     # luz de freno encendida
@@ -326,9 +415,7 @@ def main():
         on_mat = export_texture(on, texdir, matdir, rel, "brakelight_on")
         modes["brakelight_on"] = material_mode(on)
 
-    names = v.Names()
-    vault = v.Vault(os.path.join(GAME, "GLOBAL", "attributes.bin"), names)
-    ecar = vault.resolved(v.hash32("ecar"), v.hash32(car))
+    model_name = vault.resolved(v.hash32("pvehicle"), v.hash32(car)).get("MODEL") or CAR
     body = solids[CAR + "_KIT00_BODY_A"]
     (mnx, mny, mnz), (mxx, mxy, mxz) = body.bbox
     info = {
@@ -343,6 +430,8 @@ def main():
         # CarRenderInfo::CreateCarLightFlares / GetEmitterPositions. Matrix = bMatrix4 (filas v0..v3, v3 = posición;
         # ejes del modelo). Luces: LEFT/RIGHT_HEADLIGHT, _BRAKELIGHT, _REVERSE; escapes: EXHAUST, LEFT/RIGHT_EXHAUST.
         "Markers": markers(solids, CAR),
+        # tarea 14: geometría de choque del juego (CollisionGeometry::Lookup(pvehicle.MODEL), tools/collision_geom.py)
+        "Collision": collision_geometry(model_name),
     }
     with open(os.path.join(outdir, car + ".json"), "w", encoding="utf-8") as f:
         json.dump(info, f, indent=2)
@@ -350,6 +439,14 @@ def main():
     tris = sum(len(ix) // 3 for _, gs in parts for _, _, ix in gs)
     print("modelo:", car, "| partes", [p for p, _ in parts], "| triángulos", tris, "| materiales", sorted(exported))
     print("modos:", ", ".join("%s=%s" % kv for kv in sorted(modes.items())))
+    if parts_data:
+        print("piezas:", ", ".join("%s %d" % (sl["Name"], len(sl["Parts"])) for sl in parts_data["Slots"]))
+    # solo las piezas de tuneo: las ventanas y los vidrios de luces de siempre usan texturas que el juego reemplaza al dibujar
+    part_solids = set(n for _, names in split for n in names) | set(body_extra) | set(x[2] for x in extra)
+    for sname, hs in sorted(missing.items()):
+        if sname not in part_solids:
+            continue
+        print("AVISO: %s: sin textura %s (grupo no exportado)" % (sname, ", ".join("%08X" % h for h in sorted(hs))))
     print("caja del modelo:", info["BoundsMin"], info["BoundsMax"])
 
 

@@ -73,8 +73,14 @@ BITACORA: actualizar la sección de choques (detección y respuesta), el pendien
 Decirle al usuario qué probar en el juego real (solo y con 2 jugadores).
 
 ## Estado
-- [ ] Mediciones antes del cambio
-- [ ] Investigación del motor y enfoque elegido (BITACORA)
-- [ ] Implementado en la base
-- [ ] Pendiente 10 resuelto o anotado
-- [ ] Probado (solo, sin conductor, multijugador) y prueba para el usuario
+- [x] Mediciones antes del cambio (2026-12-07, `tools/sbox/test_collisions.cs`; valores en BITACORA, "Choques: una sola respuesta")
+- [x] Investigación del motor y enfoque elegido (BITACORA): **C, mixto**: lo estático lo detecta y resuelve MW
+  (`MWWorldCollision.csx`, barridos de las primitivas VsWorld + `DoInstanceCollision2d` con la malla de suelo), lo
+  dinámico lo resuelve s&box con colisionadores metidos 3 cm dentro de las cajas VsObjects.
+- [x] Implementado en la base (`MWVehicle.csx`, `MWWorldCollision.csx` nuevo, `MWCarModel.csx`/`MWCarSpec.csx` (datos),
+  `tools/collision_geom.py` nuevo, `make_car_model.py`, `make_carspec.py`; datos del BMW regenerados y empaquetados).
+  Los autos aparte (`nfsmw_<auto>/`) heredan el código de la base y, sin regenerar, usan la caja por defecto; con
+  `make_car_project.py --all --regen` tendrían la geometría del juego (hay que republicarlos). No se regeneraron.
+- [x] Pendiente 10 resuelto (choque cuerpo-suelo del juego; la caja de s&box ya no toca el suelo)
+- [ ] Probado: solo y sin conductor, sí (por script en el editor); **multijugador sin probar** (prueba para el usuario
+  en la respuesta y en BITACORA, pendiente 23). Falta comparar con el juego.

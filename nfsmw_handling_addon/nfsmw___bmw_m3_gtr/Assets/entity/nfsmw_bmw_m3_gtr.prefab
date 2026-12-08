@@ -33,7 +33,10 @@
         "BodyMotion": "mw_addon/cars/bmwm3gtre46/bodymotion.csx",
         "Camera": "mw_addon/cars/bmwm3gtre46/camera.csx",
         "Sound": "mw_addon/cars/bmwm3gtre46/sound.csx",
-        "SoundModules": "mw_addon/cars/bmwm3gtre46/soundmodules.csx"
+        "SoundModules": "mw_addon/cars/bmwm3gtre46/soundmodules.csx",
+        "Paint": "mw_addon/cars/bmwm3gtre46/paint.csx",
+        "Vinyls": "mw_addon/cars/bmwm3gtre46/vinyls.csx",
+        "Decals": "mw_addon/cars/bmwm3gtre46/decals.csx"
       },
       {
         "__type": "Sandbox.BoxCollider",
@@ -279,12 +282,15 @@
           "mw_addon/cars/bmwm3gtre46/camera.csx",
           "mw_addon/cars/bmwm3gtre46/carfx.csx",
           "mw_addon/cars/bmwm3gtre46/collisionfx.csx",
+          "mw_addon/cars/bmwm3gtre46/decals.csx",
           "mw_addon/cars/bmwm3gtre46/handling.csx",
           "mw_addon/cars/bmwm3gtre46/mwmesh.csx",
           "mw_addon/cars/bmwm3gtre46/mwmodel.csx",
+          "mw_addon/cars/bmwm3gtre46/paint.csx",
           "mw_addon/cars/bmwm3gtre46/sound.csx",
           "mw_addon/cars/bmwm3gtre46/soundmodules.csx",
-          "mw_addon/cars/bmwm3gtre46/tirefx.csx"
+          "mw_addon/cars/bmwm3gtre46/tirefx.csx",
+          "mw_addon/cars/bmwm3gtre46/vinyls.csx"
         ],
         "Materials": [
           "mw/cars/bmwm3gtre46/mat/bmwm3gtre46_badging.vmat",
@@ -298,6 +304,14 @@
           "mw/cars/bmwm3gtre46/mat/carbonfibre.vmat",
           "mw/cars/bmwm3gtre46/mat/carbottom.vmat",
           "mw/cars/bmwm3gtre46/mat/doorline__diablohp.vmat",
+          "mw/cars/bmwm3gtre46/mat/dummy_decal1.vmat",
+          "mw/cars/bmwm3gtre46/mat/dummy_decal2.vmat",
+          "mw/cars/bmwm3gtre46/mat/dummy_decal3.vmat",
+          "mw/cars/bmwm3gtre46/mat/dummy_decal4.vmat",
+          "mw/cars/bmwm3gtre46/mat/dummy_decal5.vmat",
+          "mw/cars/bmwm3gtre46/mat/dummy_decal6.vmat",
+          "mw/cars/bmwm3gtre46/mat/dummy_number_left.vmat",
+          "mw/cars/bmwm3gtre46/mat/dummy_number_right.vmat",
           "mw/cars/bmwm3gtre46/mat/licenseplate.vmat",
           "mw/cars/bmwm3gtre46/mat/paint.vmat",
           "mw/cars/bmwm3gtre46/mat/rotor4.vmat",
@@ -308,6 +322,30 @@
         ],
         "Textures": [],
         "Sounds": []
+      },
+      {
+        "__type": "MWCarPaint",
+        "__guid": "b6ff1e4d-3019-4b75-bfc2-df40af820080",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWCarTuning",
+        "__guid": "5f569a82-a1ed-429b-9070-d37825143c12",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWCarVinyl",
+        "__guid": "bf65e411-96cc-4414-bc1b-4ad3217be43b",
+        "__enabled": true,
+        "Flags": 0
+      },
+      {
+        "__type": "MWCarDecals",
+        "__guid": "6bfd999b-fa55-476b-9e16-910d9e3dbed7",
+        "__enabled": true,
+        "Flags": 0
       }
     ],
     "Children": [

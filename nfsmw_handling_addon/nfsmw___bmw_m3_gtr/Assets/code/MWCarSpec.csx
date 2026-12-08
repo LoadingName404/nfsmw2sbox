@@ -25,6 +25,11 @@ public sealed class MWCarSpec
 	public MWNosSpec Nos { get; set; } = new MWNosSpec();
 	/// <summary>rigidbodyspecs: respuesta a choques (tarea 05).</summary>
 	public MWRigidBodySpec RigidBody { get; set; } = new MWRigidBodySpec();
+	/// <summary>
+	/// Tuneo 04: mejoras de rendimiento por paquete (máximo y arreglo de piezas de pvehicle; las mezcla MWUpgrades.Apply).
+	/// Opcional: un auto sin ella (p. ej. uno propio de new_car.py) no tiene mejoras.
+	/// </summary>
+	public MWUpgradesSpec Upgrades { get; set; }
 
 	/// <summary>
 	/// Lee y valida las estadísticas (tarea 07). Si falta algo que la física necesita (una sección, un arreglo, un valor
@@ -327,4 +332,6 @@ public sealed class MWRigidBodySpec
 	public float[] ObjElasticity { get; set; } = new float[] { 0f, 0f, 0.05f };
 	public float[] ObjMomentScale { get; set; } = new float[] { 4f, 15f, 3f, 0f };
 	public float SleepVelocity { get; set; } = 1f;
+	/// <summary>COLLISION_BOX_PAD: se suma a las cajas de la geometría de choque (RigidBody::AddCollisionBox, tarea 14).</summary>
+	public float[] CollisionBoxPad { get; set; } = new float[] { 0f, 0f, 0f };
 }

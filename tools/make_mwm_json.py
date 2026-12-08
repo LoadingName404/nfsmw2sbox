@@ -4,7 +4,7 @@ Los scripts .csx no pueden leer binarios (no hay BinaryReader, MemoryStream, Bit
 FileSystem.Mounted.ReadJson. Mismo contenido que el .mwm: partes -> grupos (material, vértices, índices).
 Por vértice: pos(3) normal(3) uv(2) en "V" (floats planos) y el color RGBA en "C" (uint32, como en el .mwm).
 
-Uso: python -I tools/make_mwm_json.py [auto]   (por defecto bmwm3gtre46)
+Uso: python -I tools/make_mwm_json.py [auto] [--assets <Assets>]   (por defecto bmwm3gtre46 y el addon base)
 Salida: nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets/mw_addon/<auto>.mwm.json
 """
 import json
@@ -57,16 +57,27 @@ def read_mwm(path):
     return {"Parts": parts}
 
 
-def main():
-    car = sys.argv[1] if len(sys.argv) > 1 else "bmwm3gtre46"
-    src = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets", "mw", "cars", car, car + ".mwm")
-    dst_dir = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets", "mw_addon")
+def convert(assets, car):
+    """<assets>/mw/cars/<auto>/<auto>.mwm -> <assets>/mw_addon/<auto>.mwm.json. Devuelve la ruta de salida."""
+    src = os.path.join(assets, "mw", "cars", car, car + ".mwm")
+    dst_dir = os.path.join(assets, "mw_addon")
     os.makedirs(dst_dir, exist_ok=True)
     dst = os.path.join(dst_dir, car + ".mwm.json")
     data = read_mwm(src)
     with open(dst, "w", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))
     print("->", os.path.relpath(dst, ROOT), os.path.getsize(dst), "bytes,", len(data["Parts"]), "partes")
+    return dst
+
+
+def main():
+    args = sys.argv[1:]
+    assets = os.path.join(ROOT, "nfsmw_handling_addon", "nfsmw___bmw_m3_gtr", "Assets")
+    if "--assets" in args:  # tuneo 06: otra carpeta Assets (pruebas de tamaño)
+        i = args.index("--assets")
+        assets = os.path.abspath(args[i + 1])
+        del args[i:i + 2]
+    convert(assets, args[0] if args else "bmwm3gtre46")
 
 
 if __name__ == "__main__":

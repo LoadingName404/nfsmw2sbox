@@ -35,6 +35,7 @@ public sealed class MWExhaustFx : Component
 	MWCarFxData _data;
 	MWBodyMotion _motion;
 	List<MWExhaustPipe> _pipes = new List<MWExhaustPipe>();
+	int _markersVersion;
 	Dictionary<string, MWParticleRenderer> _renderers = new Dictionary<string, MWParticleRenderer>();
 	Vector3 _lastPos;
 	bool _hasLastPos;
@@ -52,8 +53,14 @@ public sealed class MWExhaustFx : Component
 		string fx = MWCarDefinition.SlotOf( this, "CarFx" );
 		if ( fx == null ) { Enabled = false; return; }
 		_data = MWCarFxData.Load( fx );
-		var markers = CarModel != null ? CarModel.Markers : new List<MWMarker>();
+		BuildPipes( CarModel != null ? CarModel.Markers : new List<MWMarker>() );
+		_markersVersion = CarModel != null ? CarModel.MarkersVersion : 0;
+	}
 
+	/// <summary>Un escape por marcador EXHAUST/LEFT_EXHAUST/RIGHT_EXHAUST (tuneo 05: se rehace si el kit trae otros escapes).</summary>
+	void BuildPipes( List<MWMarker> markers )
+	{
+		_pipes.Clear();
 		// CARFXPOS_EXHAUST: {STRINGHASH_EXHAUST, STRINGHASH_LEFT_EXHAUST, STRINGHASH_RIGHT_EXHAUST}
 		string group = _data.Car != null ? _data.Car.NOSEffect : null;
 		foreach ( var m in markers )
@@ -118,6 +125,11 @@ public sealed class MWExhaustFx : Component
 	protected override void OnUpdate()
 	{
 		if ( _data is null ) return;
+		if ( CarModel != null && CarModel.MarkersVersion != _markersVersion )
+		{
+			_markersVersion = CarModel.MarkersVersion;
+			BuildPipes( CarModel.Markers );
+		}
 
 		// ---- Pkt_Car_Service.mNos y CF_BLOWOFF && mShifting != 0, en cada cliente. Multijugador 06: el nitro y la
 		// marcha llegan a los demás por MWNetState.ApplyTo (NosOn, Gear) y MWBodyMotion saca mShifting del cambio de

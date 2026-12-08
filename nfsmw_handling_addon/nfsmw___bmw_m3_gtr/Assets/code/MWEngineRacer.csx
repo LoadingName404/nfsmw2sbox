@@ -57,6 +57,24 @@ public sealed class MWEngineRacer
 		NOSCapacity = _spec.Nos.NosCapacity > 0f ? 1f : 0f;
 	}
 
+	/// <summary>
+	/// Tuneo 04: cambia las estadísticas (mejoras de rendimiento) sin reiniciar el estado. En MW las mejoras se ponen en el
+	/// garaje y el auto se crea de nuevo; los comportamientos leen los atributos en vivo (BehaviorSpecsPtr) y lo que se
+	/// calcula al crear (EngineRacer::CalcShiftPoints: puntos de cambio, par máximo, mMaxHP) se recalcula aquí.
+	/// APROXIMACIÓN: el cambio en marcha (MW no deja tunear manejando). La carga de nitro (fracción 0..1) se conserva; si
+	/// el auto no tenía nitro y ahora sí, arranca llena (como un auto nuevo: mNOSCapacity = 1).
+	/// </summary>
+	public void SetSpec( MWCarSpec spec )
+	{
+		bool hadNos = _spec.Nos.NosCapacity > 0f;
+		_spec = spec;
+		CalcShiftPoints();
+		_hasMaxHP = false;
+		if ( _spec.Nos.NosCapacity <= 0f ) NOSCapacity = 0f;
+		else if ( !hadNos ) NOSCapacity = 1f;
+		if ( CurrentGear > TopGear ) CurrentGear = TopGear; // menos marchas (6 autos tienen una más en la caja de tope)
+	}
+
 	MWEngineSpec EngineInfo => _spec.Engine;
 	MWTransmissionSpec TranyInfo => _spec.Transmission;
 
@@ -468,7 +486,7 @@ public sealed class MWEngineRacer
 		if ( (speedMph < Tweak_MinSpeedForNosMPH && !IsNOSEngaged) || (speedMph < Tweak_MinSpeedForNosMPH * 0.5f && IsNOSEngaged) )
 			engaged = false;
 
-		float discharge = MWPhysicsInfo.NosCapacity( nos );
+		float discharge = MWPhysicsInfo.NosCapacity( nos, _vehicle.Tunings );
 		float torqueScale = 1f;
 		if ( discharge > 0f )
 		{
@@ -476,7 +494,7 @@ public sealed class MWEngineRacer
 			if ( engaged && NOSCapacity > 0f )
 			{
 				NOSCapacity -= dT / discharge;
-				torqueScale = MWPhysicsInfo.NosBoost( nos );
+				torqueScale = MWPhysicsInfo.NosBoost( nos, _vehicle.Tunings );
 				_nosEngaged = 1f;
 				NOSCapacity = MWU.Max( NOSCapacity, 0f );
 			}
@@ -517,7 +535,7 @@ public sealed class MWEngineRacer
 		float desired = MWU.Ramp( Throttle, 0f, 0.5f );
 		float rpm = MWU.RPS2RPM( _angularVelocity );
 		if ( IsGearChanging ) desired = 0f;
-		if ( type == MWInductionType.TurboCharger && rpm < MWPhysicsInfo.InductionRPM( EngineInfo, ind ) ) desired = 0f;
+		if ( type == MWInductionType.TurboCharger && rpm < MWPhysicsInfo.InductionRPM( EngineInfo, ind, _vehicle.Tunings ) ) desired = 0f;
 
 		if ( _spool > desired )
 		{
@@ -531,8 +549,8 @@ public sealed class MWEngineRacer
 		}
 
 		_spool = MWU.Clamp( _spool, 0f, 1f );
-		_inductionBoost = MWPhysicsInfo.InductionBoost( EngineInfo, ind, rpm, _spool );
-		float targetPsi = MWPhysicsInfo.InductionPsi( EngineInfo, ind, rpm, _spool );
+		_inductionBoost = MWPhysicsInfo.InductionBoost( EngineInfo, ind, rpm, _spool, _vehicle.Tunings );
+		float targetPsi = MWPhysicsInfo.InductionPsi( EngineInfo, ind, rpm, _spool, _vehicle.Tunings );
 		if ( PSI > targetPsi ) PSI = MWU.Max( PSI - dT * 20f, targetPsi );
 		else if ( PSI < targetPsi ) PSI = MWU.Min( PSI + dT * 20f, targetPsi );
 	}

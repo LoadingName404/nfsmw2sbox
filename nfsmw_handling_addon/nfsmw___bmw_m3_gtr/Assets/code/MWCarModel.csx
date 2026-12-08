@@ -63,9 +63,39 @@ public sealed class MWCarModel : Component
 	public string PrefabGeometryJson { get; private set; }
 	GameObject _brakeOnObject; // copia local de BRAKELIGHT_ON: prendida con las luces de freno
 
+	/// <summary>
+	/// Tuneo 03: copia local del material de la carrocería (paint.vmat) con la pintura de serie; MWCarPaint le cambia color y
+	/// tipo. null en el tipo Prefab (MWCarPaint busca el material en el modelo del prefab) o si el auto no tiene paint.vmat.
+	/// </summary>
+	public Material PaintMaterial { get; private set; }
+	/// <summary>Tuneo 03: el cuerpo (BodyPivot) con todas sus piezas, para que MWCarPaint busque el material en el tipo Prefab.</summary>
+	public GameObject PaintRoot => _body;
+
+	// ---- piezas visuales (tuneo 05; formato en BITACORA "Tuneo 05" y MWCarParts.csx)
+	/// <summary>Ranuras y piezas del auto (ranura Parts de la definición); null si el auto no tiene piezas.</summary>
+	public MWPartsData Parts { get; private set; }
+	/// <summary>Sube cada vez que cambia <see cref="Markers"/> (otra pieza con otras luces o escapes): MWCarLights y MWExhaustFx los releen.</summary>
+	public int MarkersVersion { get; private set; }
+	int[] _partChoice;        // pieza puesta por ranura (índice de Parts.Slots)
+	List<MWMarker> _allMarkers = new List<MWMarker>(); // todos los marcadores del modelo (MW) antes de filtrar por pieza
+	float[] _kitWheelOffset = new float[2]; // ruedas hacia afuera por el kit (m) [delante, detrás]
+	// tipo Mw: malla leída una vez y Model armado a pedido por parte del .mwm (las piezas que no se usan no se arman)
+	Dictionary<string, MWMwmPart> _mwmParts;
+	Dictionary<string, Model> _meshCache = new Dictionary<string, Model>();
+	Dictionary<string, BBox> _meshBounds = new Dictionary<string, BBox>();   // caja de cada malla armada (tuneo 06)
+	Material _paintMat;
+	List<Sandbox.GameObject> _slotObjects; // se crea en OnAwake (el inicializador choca con la propiedad GameObject). Tipo Mw: contenedor local de cada ranura bajo BodyPivot
+	int[] _builtChoice;
+	ModelRenderer[] _tires;
+	// tipo Prefab: por ranura y pieza, los objetos del prefab (originales) y sus copias locales
+	List<List<MWPrefabPartObjects>> _prefabParts;
+	List<MWPrefabMarkerSource> _prefabMarkers;
+	Vector3 _prefabOrigin;
+
 	protected override void OnAwake()
 	{
 		_wheels = new Sandbox.GameObject[4];
+		_slotObjects = new List<Sandbox.GameObject>();
 		if ( Vehicle == null ) Vehicle = Components.Get<MWVehicle>();
 		_motion = Components.Get<MWBodyMotion>();
 		_lights = Components.Get<MWCarLights>();
@@ -83,7 +113,7 @@ public sealed class MWCarModel : Component
 		if ( modelJson == null ) { Enabled = false; return; }
 		_info = Json.Deserialize<MWModelInfo>( modelJson );
 		if ( _info is null ) { Log.Error( $"[{MWBaseInfo.Name}] {Definition.Label}: no se pudo leer la ranura MwModel" ); Enabled = false; return; }
-		if ( _info.Markers != null ) Markers = _info.Markers;
+		if ( _info.Markers != null ) { _allMarkers = _info.Markers; Markers = new List<MWMarker>( _allMarkers ); }
 
 		var min = _info.BoundsMin;
 		var max = _info.BoundsMax;
@@ -102,7 +132,11 @@ public sealed class MWCarModel : Component
 	{
 		string meshJson = Definition.Slot( "MwMesh" );
 		if ( meshJson == null ) { Enabled = false; return; }
-		var parts = ReadMwm( meshJson );
+		// tuneo 02: color de serie (ranura Paint; sin ella queda el material de la carrocería como está)
+		var paint = MWPaintInfo.Parse( Definition.SlotQuiet( "Paint" ) );
+		ReadMwm( meshJson, paint );
+		// tuneo 05: piezas (opcional). Con ellas, "body" no trae las piezas de las ranuras: se ponen las de serie al final.
+		Parts = LoadParts( $"[{MWBaseInfo.Name}] {Definition.Label}" );
 
 		// Multijugador 01: el auto es un objeto de red y estos hijos se crean en ejecución en cada cliente. Sin marcarlos,
 		// el dueño los mandaba en su snapshot (copias quietas, con mallas que no viajan) y una actualización de red
@@ -115,21 +149,23 @@ public sealed class MWCarModel : Component
 
 		_body = new Sandbox.GameObject( _root, true, "BodyPivot" );
 		MakeLocal( _body );
-		AddPart( _body, "Body", parts, "body" );
-		_brakeLights = AddPart( _body, "BrakeLights", parts, "brakelights" );
+		AddPart( _body, "Body", "body" );
+		_brakeLights = AddPart( _body, "BrakeLights", "brakelights" );
 		if ( !string.IsNullOrEmpty( _info.BrakeLightOn ) ) _brakeOn = Material.Load( _info.BrakeLightOn );
 
 		string[] names = new string[] { "WheelFL", "WheelFR", "WheelRL", "WheelRR" };
+		_tires = new ModelRenderer[4];
 		for ( int i = 0; i < 4; i++ )
 		{
 			bool left = i == 0 || i == 2;
 			bool front = i < 2;
 			var w = new Sandbox.GameObject( _root, true, names[i] );
 			MakeLocal( w );
-			AddPart( w, "Tire", parts, left ? "tire_left" : "tire_right" );
-			AddPart( w, "Brake", parts, (front ? "brake_front_" : "brake_rear_") + (left ? "left" : "right") );
+			_tires[i] = AddPart( w, "Tire", left ? "tire_left" : "tire_right" );
+			AddPart( w, "Brake", (front ? "brake_front_" : "brake_rear_") + (left ? "left" : "right") );
 			_wheels[i] = w;
 		}
+		if ( Parts != null ) ApplyParts( StockChoice() );
 		UpdateWheels( 0f );
 	}
 
@@ -141,10 +177,10 @@ public sealed class MWCarModel : Component
 		go.NetworkMode = NetworkMode.Never;
 	}
 
-	ModelRenderer AddPart( GameObject parent, string name, Dictionary<string, Model> parts, string part )
+	ModelRenderer AddPart( GameObject parent, string name, string part )
 	{
-		if ( !parts.ContainsKey( part ) ) return null;
-		var model = parts[part];
+		var model = MeshModel( part );
+		if ( model == null ) return null;
 		var go = new Sandbox.GameObject( parent, true, name );
 		MakeLocal( go );
 		var mr = go.Components.Create<ModelRenderer>();
@@ -188,11 +224,47 @@ public sealed class MWCarModel : Component
 			names.Add( wheelNames[i] );
 		}
 		foreach ( var n in markerNames ) names.Add( n );
+
+		// tuneo 05: objetos de cada pieza (Objects de la ranura Parts). Los de las piezas que no son de serie no cuentan para
+		// las cajas (la caja de la física es la del auto de serie) y sus marcadores valen solo con la pieza puesta.
+		Parts = LoadParts( label );
+		_prefabParts = new List<List<MWPrefabPartObjects>>();
+		var partExclude = new List<Sandbox.GameObject>();
+		var partOriginals = new List<Sandbox.GameObject>();
+		if ( Parts != null )
+		{
+			foreach ( var slot in Parts.Slots )
+			{
+				var opts = new List<MWPrefabPartObjects>();
+				for ( int o = 0; o < slot.Parts.Count; o++ )
+				{
+					var po = new MWPrefabPartObjects();
+					var opt = slot.Parts[o];
+					if ( opt.Objects != null )
+						foreach ( var on in opt.Objects )
+						{
+							int before = po.Originals.Count;
+							MWPrefabModel.FindAll( car, on, po.Originals );
+							if ( po.Originals.Count == before ) Log.Warning( $"{label}: la pieza {slot.Name}/{opt.Name} nombra el objeto '{on}', que no está en el prefab." );
+						}
+					foreach ( var g in po.Originals )
+					{
+						partOriginals.Add( g );
+						if ( o != slot.Stock ) partExclude.Add( g );
+					}
+					opts.Add( po );
+				}
+				_prefabParts.Add( opts );
+			}
+		}
+
 		foreach ( var n in names )
 		{
 			var all = new List<Sandbox.GameObject>();
 			MWPrefabModel.FindAll( car, n, all );
-			if ( all.Count > 1 ) repeated.Add( n );
+			int count = 0;
+			foreach ( var g in all ) if ( !UnderAny( g, partOriginals ) ) count++; // repetidos en piezas distintas valen
+			if ( count > 1 ) repeated.Add( n );
 		}
 		if ( repeated.Count > 0 )
 			Log.Warning( $"{label}: hay más de un hijo llamado {string.Join( ", ", repeated )}; se usa el primero." );
@@ -204,13 +276,14 @@ public sealed class MWCarModel : Component
 		// 2. cajas en reposo (ejes de la raíz, pulgadas); la de Body sin las ruedas si cuelgan de ella
 		var exclude = new List<Sandbox.GameObject>();
 		foreach ( var w in srcWheels ) if ( w != null ) exclude.Add( w );
+		exclude.AddRange( partExclude );
 		var union = new MWPartBounds();
 		if ( body != null ) union.Union( MWPrefabModel.Bounds( car, body, exclude ) );
 		var wheelBounds = new MWPartBounds[4];
 		for ( int i = 0; i < 4; i++ )
 		{
 			if ( srcWheels[i] == null ) continue;
-			wheelBounds[i] = MWPrefabModel.Bounds( car, srcWheels[i], null );
+			wheelBounds[i] = MWPrefabModel.Bounds( car, srcWheels[i], partExclude );
 			if ( !wheelBounds[i].Any ) Log.Error( $"{label}: la rueda {wheelNames[i]} no tiene ningún ModelRenderer con modelo: no se dibuja." );
 			union.Union( wheelBounds[i] );
 		}
@@ -274,17 +347,52 @@ public sealed class MWCarModel : Component
 		}
 		PrefabWheelsComplete = complete;
 
-		// 7. marcadores (en cualquier nivel; normalmente hijos de Body)
+		// 6b. tuneo 05: copias locales de los objetos de pieza. Los que están dentro de Body o de una rueda ya se copiaron con
+		// ella; los de afuera se copian a BodyPivot (como BRAKELIGHT_ON) y el original se apaga.
+		if ( _prefabParts.Count > 0 )
+		{
+			var copied = new List<Sandbox.GameObject>();
+			if ( body != null ) copied.Add( body );
+			if ( brakeOn != null ) copied.Add( brakeOn );
+			foreach ( var w in srcWheels ) if ( w != null ) copied.Add( w );
+			foreach ( var opts in _prefabParts )
+				foreach ( var po in opts )
+				{
+					var outside = new List<Sandbox.GameObject>();
+					foreach ( var g in po.Originals ) if ( !UnderAny( g, copied ) && !UnderAny( g, outside ) ) outside.Add( g );
+					foreach ( var g in outside ) { ClonePart( g, _body, origin ); g.Enabled = false; }
+				}
+			// copias = los objetos con esos nombres en el árbol local (dentro de las copias de Body/ruedas o recién clonados)
+			for ( int s = 0; s < _prefabParts.Count; s++ )
+				for ( int o = 0; o < _prefabParts[s].Count; o++ )
+				{
+					var opt = Parts.Slots[s].Parts[o];
+					if ( opt.Objects == null ) continue;
+					foreach ( var on in opt.Objects ) MWPrefabModel.FindAll( _root, on, _prefabParts[s][o].Copies );
+				}
+		}
+
+		// 7. marcadores (en cualquier nivel; normalmente hijos de Body): de cada nombre vale el primero que no cuelgue de una
+		// pieza que no está puesta (RebuildMarkers)
 		bool lights = false, pipes = false;
+		_prefabMarkers = new List<MWPrefabMarkerSource>();
 		foreach ( var n in markerNames )
 		{
-			var m = MWPrefabModel.Find( car, n );
-			if ( m == null ) continue;
-			var t = MWPrefabModel.RootLocal( car, m );
-			Markers.Add( MWPrefabModel.Marker( n, new Transform( t.Position - origin, t.Rotation, t.Scale ) ) );
-			if ( n.Contains( "EXHAUST" ) ) pipes = true; else lights = true;
+			var found = new List<Sandbox.GameObject>();
+			MWPrefabModel.FindAll( car, n, found );
+			foreach ( var m in found )
+			{
+				if ( MWPrefabModel.IsUnder( m, _root ) ) continue; // las copias locales no: los marcadores salen de los originales
+				var src = new MWPrefabMarkerSource();
+				src.Name = n;
+				src.Object = m;
+				_prefabMarkers.Add( src );
+				if ( n.Contains( "EXHAUST" ) ) pipes = true; else lights = true;
+			}
 		}
-		_info.Markers = Markers;
+		_prefabOrigin = origin;
+		if ( Parts != null ) ApplyParts( StockChoice() );
+		else RebuildMarkers();
 		if ( !lights ) Log.Warning( $"{label}: el prefab no tiene marcadores de luces (LEFT_HEADLIGHT, LEFT_BRAKELIGHT...): el auto no tiene flares." );
 		if ( !pipes ) Log.Warning( $"{label}: el prefab no tiene marcadores de escape (EXHAUST, LEFT_EXHAUST, RIGHT_EXHAUST): sin llamas del escape." );
 
@@ -390,31 +498,66 @@ public sealed class MWCarModel : Component
 	}
 
 	/// <summary>
-	/// Lee el modelo y crea un Model por parte (una malla por material). En .csx no se pueden leer binarios: se usa
-	/// la versión JSON del .mwm (tools/make_mwm_json.py) en mw_addon/&lt;archivo&gt;.mwm.json.
+	/// Lee el modelo (en .csx no se pueden leer binarios: la versión JSON del .mwm, tools/make_mwm_json.py) y prepara la copia
+	/// local del material de carrocería. Los Model se arman a pedido (<see cref="MeshModel"/>): con piezas (tuneo 05) el
+	/// .mwm trae todos los kits y capós, y solo se arman los que se ponen.
 	/// </summary>
-	static Dictionary<string, Model> ReadMwm( string json )
+	void ReadMwm( string json, MWPaintInfo paint )
 	{
-		var result = new Dictionary<string, Model>();
 		var data = Json.Deserialize<MWMwmFile>( json );
 		if ( data == null || data.Parts == null ) throw new Exception( "no se pudo leer la ranura MwMesh" );
-
+		_mwmParts = new Dictionary<string, MWMwmPart>();
 		foreach ( var part in data.Parts )
 		{
-			var builder = Model.Builder.WithName( part.Name );
+			_mwmParts[part.Name] = part;
+			foreach ( var grp in part.Groups )
+			{
+				if ( _paintMat != null || !grp.Material.EndsWith( "/paint.vmat" ) ) continue;
+				// copia local del material de carrocería (una por auto, la comparten todas las piezas): color de serie y, después, el de MWCarPaint
+				_paintMat = Material.Load( grp.Material ).CreateCopy( "mwpaint_" + ( paint != null ? paint.Part : "car" ) );
+				if ( paint != null )
+				{
+					_paintMat.Set( "g_vColorTint", new Vector4( paint.Tint[0], paint.Tint[1], paint.Tint[2], 0f ) );
+					_paintMat.Set( "g_flMetalness", paint.Metalness );
+				}
+				PaintMaterial = _paintMat;
+			}
+		}
+	}
+
+	/// <summary>Tuneo 07: Model de una malla del MwMesh (null si no existe) para lo que arma otro componente (MWCarDecals).</summary>
+	public Model PartModel( string name ) { return MeshModel( name ); }
+
+	/// <summary>Model de una parte del .mwm (una malla por material), armado la primera vez que se pide; null si no existe.</summary>
+	Model MeshModel( string name )
+	{
+		if ( name == null || _mwmParts == null ) return null;
+		if ( _meshCache.ContainsKey( name ) ) return _meshCache[name];
+		// tuneo 06: "<malla>~L" = la misma malla reflejada en Y (la llanta izquierda se arma desde la derecha en vez de guardarse dos
+		// veces: así cada llanta pesa la mitad en los .csx; mismo reflejo que make_car_model.solid_groups(mirror=True))
+		bool mirror = name.EndsWith( "~L" );
+		string srcName = mirror ? name.Substring( 0, name.Length - 2 ) : name;
+		if ( !_mwmParts.ContainsKey( srcName ) ) return null;
+		var part = _mwmParts[srcName];
+		{
+			var builder = Model.Builder.WithName( mirror ? part.Name + "_mirror" : part.Name );
+			var allMin = Vector3.One * float.MaxValue;
+			var allMax = Vector3.One * float.MinValue;
 			foreach ( var grp in part.Groups )
 			{
 				var mat = Material.Load( grp.Material );
+				if ( grp.Material.EndsWith( "/paint.vmat" ) && _paintMat != null ) mat = _paintMat;
 				int nv = grp.C.Length;
 				int ni = grp.I.Length;
 				var v = grp.V;
 				var verts = new Vertex[nv];
-				var bbox = new BBox( Vector3.One * float.MaxValue, Vector3.One * float.MinValue );
+				var gMin = Vector3.One * float.MaxValue;
+				var gMax = Vector3.One * float.MinValue;
 				for ( int i = 0; i < nv; i++ )
 				{
 					int o = i * 8;
-					var pos = new Vector3( v[o], v[o + 1], v[o + 2] );
-					var nrm = new Vector3( v[o + 3], v[o + 4], v[o + 5] );
+					var pos = new Vector3( v[o], mirror ? -v[o + 1] : v[o + 1], v[o + 2] );
+					var nrm = new Vector3( v[o + 3], mirror ? -v[o + 4] : v[o + 4], v[o + 5] );
 					uint c = grp.C[i];
 					// tangente cualquiera perpendicular a la normal (el .mwm no trae): con (0,0,0) el sombreado da NaN y
 					// la malla sale negra en algunas escenas (tarea 15, dentro de Sandbox)
@@ -423,18 +566,313 @@ public sealed class MWCarModel : Component
 					{
 						Color = new Color32( (byte)(c & 255u), (byte)((c >> 8) & 255u), (byte)((c >> 16) & 255u), (byte)(c >> 24) )
 					};
-					bbox = bbox.AddPoint( pos );
+					gMin = new Vector3( MathF.Min( gMin.x, pos.x ), MathF.Min( gMin.y, pos.y ), MathF.Min( gMin.z, pos.z ) ); // (BBox.AddPoint no cambió nada en .csx: la caja quedaba en ±float.MaxValue)
+					gMax = new Vector3( MathF.Max( gMax.x, pos.x ), MathF.Max( gMax.y, pos.y ), MathF.Max( gMax.z, pos.z ) );
 				}
 
 				var mesh = new Mesh( mat );
 				mesh.CreateVertexBuffer<Vertex>( nv, new List<Vertex>( verts ) ); // en .csx solo acepta List
-				mesh.CreateIndexBuffer( ni, new List<int>( grp.I ) );
-				mesh.Bounds = bbox;
+				var indices = new List<int>( grp.I );
+				if ( mirror ) // el reflejo da vuelta el orden de los triángulos
+					for ( int t = 0; t + 2 < ni; t += 3 ) { int tmp = indices[t + 1]; indices[t + 1] = indices[t + 2]; indices[t + 2] = tmp; }
+				mesh.CreateIndexBuffer( ni, indices );
+				if ( nv > 0 ) mesh.Bounds = new BBox( gMin, gMax );
+				if ( nv > 0 )
+				{
+					allMin = new Vector3( MathF.Min( allMin.x, gMin.x ), MathF.Min( allMin.y, gMin.y ), MathF.Min( allMin.z, gMin.z ) );
+					allMax = new Vector3( MathF.Max( allMax.x, gMax.x ), MathF.Max( allMax.y, gMax.y ), MathF.Max( allMax.z, gMax.z ) );
+				}
 				builder.AddMesh( mesh );
 			}
-			result[part.Name] = builder.Create();
+			var model = builder.Create();
+			_meshCache[name] = model;
+			_meshBounds[name] = new BBox( allMin, allMax );
+			return model;
 		}
-		return result;
+	}
+
+	// ================================================================ piezas (tuneo 05)
+
+	/// <summary>
+	/// Ranura Parts (opcional). Las piezas nombran mallas del MwMesh u objetos del prefab, así que salen de donde sale el
+	/// modelo: un auto Prefab, o uno con su propio MwMesh, solo usa su propio recurso Parts (no el de BaseCar).
+	/// </summary>
+	MWPartsData LoadParts( string label )
+	{
+		bool own = Definition.HasOwn( "Parts" );
+		if ( !own && ( IsPrefabModel || Definition.HasOwn( "MwMesh" ) ) ) return null;
+		return MWPartsData.Parse( Definition.SlotQuiet( "Parts" ), label );
+	}
+
+	static bool UnderAny( GameObject go, List<Sandbox.GameObject> ancestors )
+	{
+		foreach ( var a in ancestors ) if ( a != null && MWPrefabModel.IsUnder( go, a ) ) return true;
+		return false;
+	}
+
+	/// <summary>Pieza de serie de cada ranura de <see cref="Parts"/>.</summary>
+	public int[] StockChoice()
+	{
+		var c = new int[Parts != null ? Parts.Slots.Count : 0];
+		for ( int i = 0; i < c.Length; i++ ) c[i] = Parts.Slots[i].Stock;
+		return c;
+	}
+
+	/// <summary>Pieza puesta en cada ranura (copia); null si el auto no tiene piezas.</summary>
+	public int[] PartChoice()
+	{
+		if ( _partChoice == null ) return null;
+		var c = new int[_partChoice.Length];
+		for ( int i = 0; i < c.Length; i++ ) c[i] = _partChoice[i];
+		return c;
+	}
+
+	/// <summary>Piezas puestas como texto ("Body=KIT01 Hood=STYLE05"), para depurar.</summary>
+	public string PartsSummary()
+	{
+		if ( Parts == null || _partChoice == null ) return "";
+		var list = new List<string>();
+		for ( int i = 0; i < Parts.Slots.Count; i++ )
+		{
+			var s = Parts.Slots[i];
+			list.Add( s.Name + "=" + ( s.Parts.Count > 0 ? s.Parts[_partChoice[i]].Name : "-" ) );
+		}
+		return string.Join( " ", list );
+	}
+
+	/// <summary>
+	/// Hay una pieza que no es la de serie (ni "nada") en una ranura Aero: CustomTuningScreen::IsTuningAvailable (PC 00593f20)
+	/// habilita la aerodinámica si el alerón (44) o el kit (23) elegidos existen y no son los de serie.
+	/// </summary>
+	public bool HasAeroParts()
+	{
+		if ( Parts == null || _partChoice == null ) return false;
+		for ( int i = 0; i < Parts.Slots.Count; i++ )
+		{
+			var s = Parts.Slots[i];
+			if ( !s.Aero || s.Parts.Count == 0 || _partChoice[i] == s.Stock ) continue;
+			if ( !s.Parts[_partChoice[i]].IsEmpty() ) return true;
+		}
+		return false;
+	}
+
+	/// <summary>
+	/// Pone una pieza por ranura (índices de Parts.Slots[i].Parts; fuera de rango = la de serie) en la carrocería local de
+	/// este cliente y rehace los marcadores. Lo llama MWCarParts en cada cliente al ver valores nuevos; MWCarModel pone las de
+	/// serie al armar el modelo (un auto sin MWCarParts queda de serie). Solo cambia lo visual, como en MW.
+	/// </summary>
+	public void ApplyParts( int[] choice )
+	{
+		if ( Parts == null || choice == null || _root == null || !_root.IsValid() ) return;
+		int n = Parts.Slots.Count;
+		var c = new int[n];
+		for ( int i = 0; i < n; i++ )
+		{
+			var s = Parts.Slots[i];
+			int v = i < choice.Length ? choice[i] : s.Stock;
+			c[i] = v >= 0 && v < s.Parts.Count ? v : s.Stock;
+		}
+		_partChoice = c;
+		if ( _builtChoice == null )
+		{
+			_builtChoice = new int[n];
+			for ( int i = 0; i < n; i++ ) { _builtChoice[i] = -1; _slotObjects.Add( null ); }
+		}
+
+		_kitWheelOffset = new float[2];
+		for ( int i = 0; i < n; i++ )
+		{
+			var s = Parts.Slots[i];
+			if ( s.Parts.Count == 0 ) continue;
+			var opt = s.Parts[c[i]];
+			if ( opt.WheelOffset != null && opt.WheelOffset.Length >= 2 )
+			{
+				_kitWheelOffset[0] += opt.WheelOffset[0];
+				_kitWheelOffset[1] += opt.WheelOffset[1];
+			}
+			if ( _builtChoice[i] == c[i] ) continue;
+			_builtChoice[i] = c[i];
+			if ( IsPrefabModel ) ApplyPrefabSlot( i );
+			else if ( s.Name == "Wheels" ) ApplyMwWheels( s, opt );
+			else ApplyMwSlot( i, s, opt );
+		}
+		RebuildMarkers();
+	}
+
+	/// <summary>Tipo Mw: rehace el contenedor local de la ranura con las mallas de la pieza (en el origen y en su marcador).</summary>
+	void ApplyMwSlot( int index, MWPartSlot slot, MWPartOption opt )
+	{
+		var old = _slotObjects[index];
+		if ( old != null && old.IsValid() ) { old.Enabled = false; old.Destroy(); }
+		var holder = new Sandbox.GameObject( _body, true, "Part_" + slot.Name );
+		MakeLocal( holder );
+		_slotObjects[index] = holder;
+		string label = $"[{MWBaseInfo.Name}] {Definition.Label}";
+		if ( opt.Meshes != null )
+			foreach ( var m in opt.Meshes )
+				if ( AddPart( holder, m, m ) == null ) Log.Warning( $"{label}: la pieza {slot.Name}/{opt.Name} nombra la malla '{m}', que no está en MwMesh." );
+		if ( opt.MarkerMeshes != null && opt.MarkerMeshes.Count > 0 )
+		{
+			// CarRenderInfo::Render (CarRender.cpp ~3258-3317): en el marcador del sólido BASE (SPOILER2 si la pieza tiene
+			// USEMARKER2 y el auto lo tiene, si no SPOILER; ROOF_SCOOP); sin marcador, en el origen del modelo.
+			var at = new Sandbox.GameObject( holder, true, "AtMarker" );
+			MakeLocal( at );
+			var mk = PlacementMarker( opt.Marker );
+			if ( mk != null ) at.LocalTransform = MarkerTransform( mk );
+			foreach ( var m in opt.MarkerMeshes )
+				if ( AddPart( at, m, m ) == null ) Log.Warning( $"{label}: la pieza {slot.Name}/{opt.Name} nombra la malla '{m}', que no está en MwMesh." );
+		}
+	}
+
+	/// <summary>Primer marcador del modelo con uno de esos nombres (prefiere el del sólido BASE, como el juego); null si no hay.</summary>
+	MWMarker PlacementMarker( List<string> names )
+	{
+		if ( names == null ) return null;
+		foreach ( var n in names )
+		{
+			MWMarker any = null;
+			foreach ( var m in _allMarkers )
+			{
+				if ( m.Name != n ) continue;
+				if ( m.Solid != null && m.Solid.Contains( "_BASE_" ) ) return m;
+				if ( any == null ) any = m;
+			}
+			if ( any != null ) return any;
+		}
+		return null;
+	}
+
+	/// <summary>Matriz de marcador de MW (filas v0..v3, ejes del modelo, metros) → transformación local en pulgadas.</summary>
+	static Transform MarkerTransform( MWMarker m )
+	{
+		var v0 = m.Row( 0 );
+		var v1 = m.Row( 1 );
+		var v2 = m.Row( 2 );
+		float sx = MathF.Max( v0.Length, 1e-6f ), sy = MathF.Max( v1.Length, 1e-6f ), sz = MathF.Max( v2.Length, 1e-6f );
+		// un punto p de la pieza va a p.x·v0 + p.y·v1 + p.z·v2 + v3 (eMulMatrix con vectores fila): v0 = adelante, v2 = arriba
+		var rot = Rotation.LookAt( v0 / sx, v2 / sz );
+		return new Transform( m.Row( 3 ) * MWSpace.MetersToInches, rot, new Vector3( sx, sy, sz ) );
+	}
+
+	/// <summary>
+	/// Tipo Mw, ranura Wheels: cambia el modelo de las cuatro llantas. Una pieza sin mallas = las ruedas del modelo, sin escala.
+	/// Con mallas: radio escalado al de render de cada rueda (ecar.TireOffsets.w, como WheelRadiusScales en
+	/// CarRenderInfo::UpdateWheelYRenderOffset) y ancho al de la rueda de serie del modelo.
+	/// APROXIMACIÓN: MW escala el ancho de TODAS las ruedas (también las de serie) a TireSkidWidth × TireSkidWidthKitScale y
+	/// las corre medio ancho (WheelPivotTranslationAmount); el port dibuja las de serie sin escalar, así que la llanta nueva toma
+	/// el ancho de la de serie y se escala desde el origen de su malla (la cara de afuera).
+	/// </summary>
+	void ApplyMwWheels( MWPartSlot slot, MWPartOption opt )
+	{
+		if ( _tires == null ) return;
+		bool stock = opt.Meshes == null || opt.Meshes.Count == 0;
+		for ( int i = 0; i < 4; i++ )
+		{
+			var tire = _tires[i];
+			if ( tire == null || !tire.IsValid() ) continue;
+			bool left = i == 0 || i == 2;
+			var stockModel = MeshModel( left ? "tire_left" : "tire_right" );
+			Model model = null;
+			string name = null;
+			if ( !stock )
+			{
+				var list = i >= 2 && opt.RearMeshes != null && opt.RearMeshes.Count > 0 ? opt.RearMeshes : opt.Meshes;
+				name = list.Count >= 2 ? list[left ? 0 : 1] : list[0];
+				model = MeshModel( name );
+				if ( model == null ) Log.Warning( $"[{MWBaseInfo.Name}] {Definition.Label}: la llanta {opt.Name} nombra la malla '{name}', que no está en MwMesh." );
+			}
+			if ( model == null )
+			{
+				tire.Model = stockModel;
+				tire.GameObject.LocalScale = Vector3.One;
+				continue;
+			}
+			tire.Model = model;
+			var off = _info.TireOffsets[RenderIndex[i]];
+			float radius = MathF.Max( off[3], 0.1f ) * MWSpace.MetersToInches; // pulgadas, como la malla
+			// Model.Bounds de un Model.Builder da ±float.MaxValue (no sirve): la caja de cada malla se guarda al armarla (_meshBounds)
+			var mb = _meshBounds.ContainsKey( name ) ? _meshBounds[name] : new BBox( Vector3.Zero, Vector3.Zero );
+			string stockName = left ? "tire_left" : "tire_right";
+			float modelRadius = MathF.Abs( mb.Maxs.x - mb.Mins.x ) * 0.5f;
+			float modelWidth = MathF.Abs( mb.Maxs.y - mb.Mins.y );
+			float stockWidth = _meshBounds.ContainsKey( stockName ) ? MathF.Abs( _meshBounds[stockName].Maxs.y - _meshBounds[stockName].Mins.y ) : modelWidth;
+			float rs = modelRadius > 0f ? radius / modelRadius : 1f;
+			float ws = modelWidth > 0f ? stockWidth / modelWidth : 1f;
+			tire.GameObject.LocalScale = new Vector3( rs, ws, rs );
+		}
+	}
+
+	/// <summary>Tipo Prefab: prende las copias locales de la pieza elegida de la ranura y apaga las de las otras.</summary>
+	void ApplyPrefabSlot( int index )
+	{
+		if ( _prefabParts == null ) return;
+		var opts = _prefabParts[index];
+		int chosen = _partChoice[index];
+		for ( int o = 0; o < opts.Count; o++ )
+			if ( o != chosen ) foreach ( var g in opts[o].Copies ) if ( g.IsValid() && g.Enabled ) g.Enabled = false;
+		if ( chosen < opts.Count )
+			foreach ( var g in opts[chosen].Copies ) if ( g.IsValid() && !g.Enabled ) g.Enabled = true;
+	}
+
+	/// <summary>
+	/// Marcadores con las piezas puestas (CarRenderInfo::CreateCarLightFlares / GetEmitterPositions recorren los modelos de las
+	/// ranuras instaladas): un marcador de un sólido de pieza (Solids, tipo Mw) o que cuelga de un objeto de pieza (tipo Prefab)
+	/// cuenta solo con esa pieza puesta. Ej.: los escapes de cada kit del 911.
+	/// </summary>
+	void RebuildMarkers()
+	{
+		var list = new List<MWMarker>();
+		if ( IsPrefabModel )
+		{
+			if ( _prefabMarkers == null ) return;
+			var taken = new List<string>();
+			foreach ( var src in _prefabMarkers )
+			{
+				if ( taken.Contains( src.Name ) || !PrefabObjectActive( src.Object ) ) continue;
+				taken.Add( src.Name ); // como antes: el primero de cada nombre
+				var t = MWPrefabModel.RootLocal( GameObject, src.Object );
+				list.Add( MWPrefabModel.Marker( src.Name, new Transform( t.Position - _prefabOrigin, t.Rotation, t.Scale ) ) );
+			}
+		}
+		else
+		{
+			var owned = new List<string>();
+			var active = new List<string>();
+			for ( int i = 0; i < Parts.Slots.Count; i++ )
+			{
+				var s = Parts.Slots[i];
+				for ( int o = 0; o < s.Parts.Count; o++ )
+				{
+					var solids = s.Parts[o].Solids;
+					if ( solids == null ) continue;
+					foreach ( var sol in solids )
+					{
+						if ( !owned.Contains( sol ) ) owned.Add( sol );
+						if ( o == _partChoice[i] && !active.Contains( sol ) ) active.Add( sol );
+					}
+				}
+			}
+			foreach ( var m in _allMarkers )
+				if ( m.Solid == null || !owned.Contains( m.Solid ) || active.Contains( m.Solid ) ) list.Add( m );
+		}
+		Markers = list;
+		MarkersVersion++;
+	}
+
+	/// <summary>Tipo Prefab: el objeto original no cuelga de una pieza que no esté puesta.</summary>
+	bool PrefabObjectActive( GameObject go )
+	{
+		if ( _prefabParts == null || _partChoice == null ) return true;
+		for ( int s = 0; s < _prefabParts.Count; s++ )
+		{
+			var opts = _prefabParts[s];
+			for ( int o = 0; o < opts.Count; o++ )
+			{
+				if ( o == _partChoice[s] ) continue;
+				foreach ( var orig in opts[o].Originals ) if ( MWPrefabModel.IsUnder( go, orig ) ) return false;
+			}
+		}
+		return true;
 	}
 
 	protected override void OnUpdate()
@@ -485,7 +923,11 @@ public sealed class MWCarModel : Component
 				_roll[i] = (_roll[i] + dW) % MathF.Tau;
 			}
 
-			_wheelPos[i] = new Vector3( off[0], off[1], z );
+			// tuneo 05: el kit corre las ruedas hacia afuera (CarRenderInfo::UpdateWheelYRenderOffset, KitWheelOffsetFront/Rear)
+			float y = off[1];
+			float kit = _kitWheelOffset[i < 2 ? 0 : 1];
+			y += y >= 0f ? kit : -kit;
+			_wheelPos[i] = new Vector3( off[0], y, z );
 			_wheelRadius[i] = renderRadius;
 			w.LocalPosition = _wheelPos[i] * MWSpace.MetersToInches;
 			float steer = susp is not null && i < 2 ? -susp.GetWheelSteerDegrees( i ) : 0f;
@@ -504,6 +946,22 @@ public sealed class MWModelInfo
 	public string BrakeLightOn { get; set; }
 	/// <summary>Marcadores de las piezas del auto (tools/make_car_model.py).</summary>
 	public List<MWMarker> Markers { get; set; }
+	/// <summary>Geometría de choque del juego (tools/collision_geom.py, tarea 14; la usa MWVehicle).</summary>
+	public MWCollisionGeomData Collision { get; set; }
+}
+
+/// <summary>Tipo Prefab, tuneo 05: objetos de una pieza en el prefab (originales, no se mueven) y sus copias locales.</summary>
+public sealed class MWPrefabPartObjects
+{
+	public List<GameObject> Originals { get; set; } = new List<GameObject>();
+	public List<GameObject> Copies { get; set; } = new List<GameObject>();
+}
+
+/// <summary>Tipo Prefab, tuneo 05: un objeto marcador del prefab (original) y su nombre de MW.</summary>
+public sealed class MWPrefabMarkerSource
+{
+	public string Name { get; set; }
+	public GameObject Object { get; set; }
 }
 
 /// <summary>Modelo .mwm en JSON (tools/make_mwm_json.py).</summary>

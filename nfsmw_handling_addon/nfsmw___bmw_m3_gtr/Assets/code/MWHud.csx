@@ -75,6 +75,7 @@ public sealed class MWHud : PanelComponent
 	MWHudScriptPlayer _nosIconGroup;
 	MWHudScriptPlayer _nosIcon;
 	bool _hasTurbo;
+	int _specVersion; // MWVehicle.SpecVersion con el que se calculó _hasTurbo (tuneo 04)
 	float _maxRpm;
 	float _redlineRpm;
 	string _linesTex;
@@ -118,8 +119,18 @@ public sealed class MWHud : PanelComponent
 	/// <summary>Datos que dependen del auto (HudResourceManager::ChooseLoadableTextures con los atributos del motor).</summary>
 	bool SetupCar()
 	{
-		if ( _linesTex != null ) return true;
+		if ( _linesTex != null )
+		{
+			// tuneo 04: la mejora de turbo (inducción) puede agregar el turbo a un auto que no lo tenía
+			if ( Vehicle.IsValid() && Vehicle.Spec != null && Vehicle.SpecVersion != _specVersion )
+			{
+				_specVersion = Vehicle.SpecVersion;
+				_hasTurbo = MWPhysicsInfo.GetInductionType( Vehicle.Spec.Induction ) != MWInductionType.None;
+			}
+			return true;
+		}
 		if ( !Vehicle.IsValid() || Vehicle.Spec == null ) return false;
+		_specVersion = Vehicle.SpecVersion;
 		var eng = Vehicle.Spec.Engine;
 		_maxRpm = eng.MaxRpm;
 		_redlineRpm = eng.RedLine;
