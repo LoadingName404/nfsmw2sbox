@@ -32,6 +32,8 @@ python -I tools/make_skid_tex.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets
 python -I tools/make_camera.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bmwm3gtre46
 python -I tools/make_body_motion.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bmwm3gtre46
 python -I tools/make_hud.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets      # HUD: texturas mw/textures/hud + data/hud/hud_singlerace.json
+python -I tools/make_decals.py --common            # tuneo 07: catálogo común de calcomanías (data/decals/decals.json)
+python -I tools/make_vinyls.py bmwm3gtre46         # tuneo 07: vinilos del auto (data/vinyls/vinyls_<auto>.json; después de carparts.py)
 python -I tools/ghidra/ghidra_decomp.py build     # código de PC decompilado en re/speed_decomp/ (lento)
 # addon de Sandbox (después de lo anterior; desde 2026-12-03 todo escribe directo en el addon):
 python -I tools/make_mwm_json.py bmwm3gtre46      # modelo .mwm -> JSON (los .csx no leen binarios)
@@ -87,6 +89,8 @@ python -I tools/new_car.py --fit <handling.json> <geometria.json>   # copia la g
 | `make_camera.py` | Cámara de manejo → `Assets/data/camera/camera_<auto>.json`: `ecar` CameraInfo_* → `camerainfo` (LAG, HEIGHT, LATOFFSET, ANGLE, FOV, TILTING, SELECTABLE; índice 0 = pantalla completa) por POV; de speed.exe: tablas de ajuste por POV (tTable de entradas de 0xB0 bytes en 0x8EE040, por velocidad/71 m/s), CameraAccelerationCurve, GearChanging, ImpactH/V, lag según velocidad (0x8EE0CC), ruido (0x8EDF30/70/B0), Graph de dirección (0x8EE02C), umbrales/escalas del oyente de choques de CDActionDrive (FUN_00472460: 0x894B64/0x890DC4, 0x894820/0x8916CC, 0x8945EC/0x890EA8); `simsurface` CAMERA_NOISE. Los inmediatos (cantidad/mín/máx de tablas armadas en la pila) van en la herramienta con su dirección. |
 | `feng.py` | Paquetes FEng (`.fng`, chunk 0x30203 o 0x30210 comprimido en los `.BUN`), port de `FEPackageReader`: recursos (`RsNm`/`RsRq`), objetos (`ObjD`: tipo, hash, GUID, padre, datos estáticos `SA` = FEObjData/FEImageData/FEMultiImageData, texto, justificación, texturas de multiimagen) y scripts (`Sh`, pistas `FI` + offset `To` = u32 en PC, claves `Kd`: la 1.ª es la base, el resto deltas; colores b,g,r,a). Pose inicial = script Init. Nombres quitados: solo hash `FEHashUpper`. `python -I tools/feng.py <bun> [paquete] [regex]`. |
 | `make_hud.py` | HUD (tarea 08): texturas de `HUDS_Custom_00.bin` (TACH_FILL/TACH_NEEDLE/<rpm>_LINES/TURBO_*), `HUDTEXRACE.BIN` (Redline_Color/REDLINE_MASK, Meter_Backing2/HEATMETERMASKTOP) e `InGameA.bun` (Shift_Up_Icon, N20_Icon) → `Assets/mw/textures/hud/`; layout de `HUD_SingleRace.fng` (InGameB.bun) → `Assets/data/hud/hud_singlerace.json` (posición absoluta en 640×480 con origen al centro, ángulo, escalas, color, z, máscara y PivotRot de multiimágenes, scripts de la luz de cambio, ícono de nitro y fundido). |
+| `make_vinyls.py` | (tuneo 07) Vinilos de `CARS/<AUTO>/VINYLS.BIN` (P8 512², textura + `_MASK`) → `Assets/data/vinyls/vinyls_<auto>.json`: por vinilo grupo, número, `Remap`, paleta y una PNG RGB en base64 (R = índice de color, G = máscara 0..128); `Default` = vinilo del preset de la historia (`PresetRides`, ranuras 77 y 79–81). `--medir` da tamaños. `make_all.py` lo corre (paso "vinilos"). |
+| `make_decals.py` | (tuneo 07) Calcomanías. `--common`: las 204 (102 marcas × color/blanca) y los dígitos `NUMBER_LEFT/RIGHT_0..9` de `CARS/TEXTURES.BIN` (DXT3) → `Assets/data/decals/decals.json` (PNG RGBA base64, versiones `_RECT` y `_WIDE`). `plan(auto)` (lo llama `make_car_model.py`): modelos de calcomanía del auto por ubicación y kit → mallas `decal_<ubicación>[_kitxx]` del `.mwm` + `data/decals/decals_<auto>.json`. `--medir <auto>...`. |
 | `make_skid_tex.py` | Textura de marcas: SKID_ROAD con alfa ×2, transpuesta para `SceneLineObject` (que pone la coordenada a lo largo de la línea en V). |
 | `make_sound.py` | Copia los `.gin` (GINSU) del auto según `engineaudio`, extrae chirridos de `SKID_BIG_MB.abk`, vuelca parámetros de mezcla a `Assets/data/sound/engine_<auto>.json`. Además: `PhysicsRPM_Map` (16 floats), `Shift` (shiftpattern elegido con `ShiftSND`/UpgradeSpecs como `EAXCar::EAXCar`; stShiftPair = Int16 RPM, Int16 Time; curvas Bézier 4×4), `Sweeteners`/`Whine` (`SweetBank`), `Turbo` (turbosfx de `TurboSND`; vacío si es `default`), `Nitrous`/`Wind`/`RoadNoise` (audiosystem/mostwanted `AEMS_NOSBanks`/`AEMS_WNBanks`/`AEMS_RNBanks`) y `SurfaceRoadNoiseLoop` (simsurface → loop). Cada muestra = `{File, Rate, LoopStart, LoopEnd}` (WAV en `Assets/mw/sound/<tipo>/`). `--turbo <colección>` fuerza un turbo de prueba. |
 | `mixmap.py` | Mapas del mezclador dinámico `SOUND/MIXMAPS/MAPOUTPUT{,DRG,2CR,2DR}.mxb` → `Assets/data/sound/mixmap_<mapa>.json`: `Words` = el `.mxb` como int32 (lo que lee `MWMixMap.cs`) + `States` legible (controles, 3D, eventos, sub/maestros, presets) con nombres del `.dyn`. **El `.dyn` del juego está dañado: tiene un 0x0D antes de cada 0x0A (copia en modo texto); se quitan.** Cada registro del `.dyn` = el del `.mxb` + nombre de 32 bytes (los controles de mezcla y entradas de canal tienen 4/8 bytes extra antes del nombre); todos coinciden. IDs: tipo (0x40 SFXOBJ, 0x60 SFXCTL, 0x00 control, 0x20 canal, 0x80 3D, 0xA0 evento) \| estado<<16 \| instancia<<11 \| nº de objeto<<4 \| índice; números de objeto del auto = `DEFINE_CREATABLE(0x20xx0, …)`. |
@@ -783,7 +787,7 @@ Números de línea del decomp aproximados (`~`).
     `GetLightMaterialNameHash()` de la capa de pintura base).
 - **BMW de la base (`BMWM3GTRE46`): `GLOSS_L1_COLOR44` = RGB(143,14,21), rojo oscuro, `REGPAINTRED`.**
   - El auto de la historia es otro: el preset `M3GTRCAREERSTART` (y `E3_DEMO_BMW`) usa `METAL_L1_COLOR41` y un vinilo
-    (existe la pieza `BMW_24`).
+    (existe la pieza `BMW_24`; **corrección de la 07:** el vinilo del preset es `PSRTEST`, no `BMW_24`).
   - Decisión: se usa la pintura de serie, como pide la tarea. El preset de la historia sería una opción de la 03.
 - **Pintura de serie de los demás autos:**
   - `911TURBO` GLOSS75, `CARRERAGT` METAL22, `VIPER` GLOSS44, `RX8` GLOSS44, `IMPREZAWRX` GLOSS16, `LANCEREVO8` GLOSS03.
@@ -920,6 +924,7 @@ Lo mismo dicen `CarPartID.h` y el tipo por ranura de `SlotTypes`.
 - **Trabajo:** ≈ 20 MB por auto en PNG. Componer en ejecución a 512² pasa el tope de 10 M instrucciones de `.csx`, así
   que hay que repartirlo en varios cuadros o precomponer los colores.
 - **Calcomanías:** 224 piezas compartidas, en las ranuras 70–75 (posiciones fijas en la textura). Mismo costo, menor.
+  **Corrección de la 07:** no van en la textura, son modelos de calcomanía del auto con huecos (ver "Tuneo 07").
 - Es la 07, opcional y grande.
 
 ### 6. Editar con C (código de Sandbox, ítem 3832911306)
@@ -1016,9 +1021,9 @@ la 06 decide con el usuario un addon de piezas aparte o copiarlas por auto.
 En MW el M3 GTR de carreras nunca se ve de serie (rojo): siempre se ve ya tuneado, gris medio con vinilo azul. **El BMW de la
 base (`bmwm3gtre46`) aparece por defecto así**, no con la pintura de serie (`GLOSS_L1_COLOR44`, que queda para los demás autos).
 Dato: preset `M3GTRCAREERSTART` de `PresetRides` (y `E3_DEMO_BMW`): pintura `METAL_L1_COLOR41` (RGB 183,183,183) + vinilo
-(pieza `BMW_24`) + piezas de ese preset.
+(pieza `PSRTEST`, corregido en la 07; antes decía `BMW_24`) + piezas de ese preset.
 - **Pintura: hecha en la 03** (`carparts.py`, tabla `STORY_PRESET`: solo `BMWM3GTRE46`; el preset se lee de `PresetRides`, no está
-  escrito a mano). **Falta** el vinilo (07) y el resto de piezas del preset (05/06).
+  escrito a mano). Vinilo: **hecho en la 07** (`PSRTEST` con sus colores, ver "Tuneo 07"). **Falta** el resto de piezas del preset (05/06).
 
 ## Tuneo 03: pintura editable con C (2026-12-07)
 - **`MWCarPaint`** (`Assets/code/MWCarPaint.csx`, en la **raíz** del auto; lo agrega `make_addon_data.py` al prefab de cada auto,
@@ -1185,6 +1190,50 @@ Dato: preset `M3GTRCAREERSTART` de `PresetRides` (y `E3_DEMO_BMW`): pintura `MET
   capturas: llanta derecha, izquierda reflejada (BBS RX, sin caras al revés), alerón universal, toma de techo con pintura y de carbono. **No
   probados en Play** los otros 36 regenerados (el editor se cerró durante la comprobación). Falta el menú de C real y 2 jugadores.
 
+## Tuneo 07: vinilos y calcomanías (2026-12-08)
+**Vinilos** (`MWCarVinyl.csx`, ranura `Vinyls`, `tools/make_vinyls.py`):
+- Cómo los compone MW (`CompositeSkin32` PC 0073b010, `RemapColour` 0073afa0, `GetBlendColour` 0073ae60): `DUMMY_SKIN` se llena
+  con la pintura y encima va **una** capa (ranura 77 `VINYL_LAYER0`, piezas partid 79). Textura `<MODELO>_<TEXTURE_NAME>` y máscara
+  `..._MASK` (P8 512², la máscara usa el canal G de su paleta). Con `REMAP`, los pesos son R, G, B /255 del píxel sobre los colores de
+  las ranuras 79–81 (las 80 muestras `VINYL_L1_COLORxx`); mezcla por alfa máximo con truncado entero. Ranura de color vacía:
+  `0xFF << (j·8)` (rojo, verde, azul). Máscara ≥ 0x80 reemplaza la pintura, 0 < m < 0x80 mezcla con peso m/128, 0 deja la pintura.
+- Grupos (`p.group`): 0 Flame, 1 Tribal, 2 Stripe, 3 RaceFlag, 4 NationalFlag, 5 Body, 6 Unique, 7 Contest, 8 especiales (presets).
+  BMW: 137 vinilos (1,7 MB empaquetado); 911 135; A3 135.
+- Datos: PNG RGB (R = índice de color, G = máscara 0..128) en base64 dentro del JSON (una PNG gris con índice combinado no alcanza:
+  `PSRTEST` tiene más de 255 combinaciones). En ejecución: base64 → `Bitmap.CreateFromBytes` → `GetPixels32` → tabla colores × 129
+  → 128 filas por cuadro (≈ 1,3 M instrucciones) → `Texture.Create( 512, 512 ).WithDynamicUsage().WithMips()` + `Update( Bitmap )` →
+  `g_tColor` de la copia local del material de carrocería. `MWCarPaint.SetColorInTexture` deja el tinte solo con el difuso del
+  material de luz (la textura ya trae la pintura).
+- El BMW aparece con el vinilo de la historia (`M3GTRCAREERSTART`: `PSRTEST`, colores `VINYL_L1_COLOR01`, `COLOR03`, ranura 81 vacía).
+- Verificado en Play (host): cambiar de vinilo tarda 1–2 cuadros de ~18 ms; `FLAME01` con colores sobre pintura (20,20,20) sale
+  **idéntico** a la fórmula del juego en Python (0 diferencias de 786 432 canales); la pintura gris con y sin vinilo coincide a 0,3/255
+  (la textura se lee como sRGB, igual que el tinte); una copia del auto conserva vinilo y colores.
+- APROXIMACIÓN: los colores del vinilo son un selector libre (en MW, las 80 muestras); el menú muestra grupo y número, no el nombre;
+  no hay `[ShowIf]` en `.csx`; el brillo del vinilo no se usa.
+
+**Calcomanías** (`MWCarDecals.csx`, ranura `Decals`, dato común `decals`, `tools/make_decals.py`):
+- Cómo las pone MW (`CarRenderInfo::UpdateDecalTextures`, decomp `World/CarRender.cpp` ~2029): ranuras 70–75 = ubicaciones
+  (parabrisas, luneta, puertas, paneles traseros). La pieza de cada una es un **modelo** de calcomanía del auto
+  (`<AUTO>_[KITxx_]DECAL_<UBICACIÓN>_<SHAPE>_<SIZE>_A`; puertas y paneles cambian con el kit) con hasta 8 huecos: grupos con las
+  texturas `DUMMY_DECAL1..6`, `DUMMY_NUMBER_LEFT/RIGHT`. Hueco j de la ubicación i = ranura 83 + 8i + j, textura `<NAME>_<SHAPE>`
+  (continuación del hash); vacío = `DEFAULTALPHA`. Sin pieza de capó, ninguna calcomanía. Ventanas y paneles: 1 hueco; puertas: 6 + 2
+  dígitos. El BMW solo tiene sólidos de calcomanía de KIT00 (DBCarParts lista KIT01–06 para todos).
+- `make_car_model.py` saca esos sólidos como partes `decal_*` del `.mwm`; los grupos de cada hueco usan `mat/dummy_*.vmat`
+  (translúcido y vacío). En ejecución hay un objeto local por hueco con `MaterialOverride` = copia del dummy con la textura de la
+  calcomanía (RGBA, el alfa va en `g_tColor`). El kit se toma de la malla `kitNN_*` de la pieza Body.
+- Valores: número 1..204 del catálogo (0 = nada) por hueco + `RaceNumber` (-1..99). Catálogo: 46 ms la primera vez; cada textura 1–2 ms
+  (4 por cuadro como mucho).
+- Verificado en Play (host): 6 ubicaciones y 20 huecos con capturas (parabrisas y luneta con 5ZIGEN, puertas con 6 marcas y el 47),
+  fuera de rango se corrige en el host, número de 1 y 2 dígitos, copia del auto. Prueba: `tools/sbox/test_decals.cs`
+  (`test_vinyl.cs` para vinilos).
+- **Hallazgo:** `ModelRenderer.SetMaterial( mat, índice )` **no usa el índice**: solo pone `MaterialOverride` (IL leído en el editor).
+  Por eso las calcomanías van con un `ModelRenderer` por hueco (`MWCarModel.PartGroupCount/PartGroupMaterial/PartGroupModel`).
+  `MWCarPaint.FindTarget` (autos Prefab) usa esa llamada: en un modelo con varios materiales pintaría todo (ver dudas).
+- APROXIMACIÓN: se elige por número, no por nombre (`Summary` dice qué hay); un solo número de carrera para las dos puertas; de 0 a 9
+  solo el dígito derecho.
+- Los demás autos llevan vinilos y calcomanías al regenerarlos (`make_all.py` corre las dos herramientas; `make_car_project.py` ya se
+  lleva `data/**/*_<auto>.json`): queda para la 08.
+
 ## Dudas abiertas / pendientes
 
 (Las tareas citadas abajo son las viejas, borradas el 2026-12-06; están en el historial de git.)
@@ -1192,7 +1241,7 @@ Dato: preset `M3GTRCAREERSTART` de `PresetRides` (y `E3_DEMO_BMW`): pintura `MET
 1. **Marcas** (tarea 01, addon 2026-11-20): portadas 1:1 contra el código de PC (ver "Marcas en el addon"). Queda: confirmar con capturas del juego si el ×2 del alfa es correcto (`SkidOpacity` 1 = ×2, 0,5 = sin ×2: depende del shader de PC, no visto); la visibilidad para el orden de borrado es aproximada; las marcas se calculan por paso de física (60 Hz) y no por cuadro; el `.cs` viejo (`Code/MW`) no se actualizó.
 2. Convención PS2 (0x80 = 1.0) aplicada a colores/alfa de partículas: verificar contra el juego.
 3. Validación (fase 4): telemetría leyendo memoria de speed.exe; confirmar pLatForceMultipliers y 60 Hz.
-4. Pintura/vinilo (VINYLS.BIN), shader de pintura.
+4. Pintura/vinilo (VINYLS.BIN), shader de pintura. (Vinilos y calcomanías: hechos en la tuneo 07; ver el punto 25.)
 5. Sonido: hechos cambios, turbo, nitro, viento y rodadura (ver tarea 02). Capa AEMS del motor: **hecha en el addon** (2026-11-25, ver la sección de sonido). Pendiente: módulo FX_SKID (las entradas del chirrido ya están portadas), mezclador dinámico: **portado y validado contra el juego** (MWMixer), con estas aproximaciones: sin túneles/oclusión/zonas de reverb (`SFXCTL_Tunnel` 0..4 = 0; seco/húmedo AEMS de `g_REVERBFXMODULES[RVRB_CITYOPEN]`, sin zonas de reverb del circuito ni sus rampas), opciones de audio = `AudioSettings::Default` (propiedades en MWMixer), `g_ActiveSFXStates` = 0 (`SFXCTL_GameState`), radar = 0, POV (ahora lo escribe `MWChaseCamera`), autos remotos como autos de IA con eMM_AIRACECAR (multijugador 07, segundo mezclador), `m_fSphereRadius` del viento = 0 (en PC nadie lo escribe: vale lo que tenga la memoria; `mw_live.py` lo lee),  mapa solo de circuito (`mixmap_mapoutput.json`; drag/pantalla dividida exportados pero no se eligen solos), transiciones de superficie y piso mojado en rodadura (necesita nombre de superficie en `SimSurface`), `SFXCTL_AccelTrans`. **Módulos AEMS:** ya se pueden portar 1:1 con `aems_sim.py` + `MWAems.csx` (hechos: CAR_TRANNY, la capa AEMS del motor y, desde 2026-11-30, FX_SKID, FX_WIND, FX_NITROUS, FX_PURGE, FX_SHIFTING_01, CAR_SWTN, CAR_WHINE y FX_ROADNOISE). Falta FX_TURBO_01 (el M3 no tiene turbo); cada uno puede usar primitivas que aún no están portadas (el emulador avisa). **Addon (.csx):** GINSU por bucles fundidos (sin `SoundStream`; falta escucharlo contra el juego); el sonido de autos de otros clientes recibe RPM, marcha, acelerador y deslizamiento por `MWNetState` (2026-11-30, suavizado; superficie fija asfalto);
 6. Speedbreaker: física portada, falta tecla y cámara lenta.
 7. Superficies: todo asfalto; falta mapear materiales de s&box a `simsurface`.
@@ -1238,6 +1287,9 @@ Dato: preset `M3GTRCAREERSTART` de `PresetRides` (y `E3_DEMO_BMW`): pintura `MET
     las esconde achicando sus huesos `wheel_*` (`ProceduralBone`, escala 0,01; la copia local los conserva). `Seat`/`Eye` no se corren con `PrefabShift` (el autor tiene que centrar el prefab).
 23. Choques de s&box contra los de MW (2026-12-07, el usuario): al manejar el auto recibía dos respuestas. **Hecho en la tarea 14** (ver "Choques: una sola respuesta"). Falta: (a) que el usuario lo compare con MW (pared de frente: el salto de +1,6 m/s y 7° de cabeceo sale del punto de contacto aproximado; roce; saltos) y lo pruebe con 2 jugadores (auto contra auto con los dos manejando, auto manejado contra vacío, physgun); (b) los autos aparte (`nfsmw_<auto>/`) usan la caja por defecto hasta regenerarlos con `make_car_project.py --all --regen` (lento: corre toda la cadena) y republicarlos; (c) portar `Geometry::FindIntersection` (punto de contacto real) y `WWorldPos` (superficies) si hace falta; (d) paredes más bajas que 5 cm sobre los puntos de suelo (cordones) no las ve el barrido de paredes.
 24. Tuneo (tuneo 01, 03): sin probar (a) que el `Refresh()` completo que hace Sandbox al editar con C no le dé un tirón al conductor que no es host; (b) `[InspectorEditor]` en `.csx` (el análisis del editor no lo resolvió); (c) cómo se ve cada familia de pintura en `complex` contra MW (perlada: `APROXIMACIÓN:`); (d) ~~si se muestran los ajustes finos que MW bloquea~~ (04: se muestran y el host los vuelve a 0, sin `ShowIf` en `.csx`); (f) mejoras con 2 jugadores (cada cliente recalcula la mezcla al recibir los niveles) y comparar con MW; los autos aparte sin regenerar no tienen `MWCarTuning`; (e) piezas compartidas: decidido (cada auto su copia); (g) piezas (05): menú de C real, 2 jugadores y quien entra después (solo probada la copia del auto), llantas con mallas reales (no hay datos hasta la 06), polarizado y color de llanta sin hacer; ~~¿el 911 de serie lleva su alerón propio?~~ (sí, tuneo 06; los autos de serie con `KIT00_SPOILER_A` salen con él al regenerarlos); (h) piezas por auto (06): los 37 autos están regenerados (≈ 531 MB de mallas); falta probar en Play los que no son el 911, ver kits, alerones, techos y llantas a ojo, y republicar (el usuario decide).
+25. Tuneo 07 (vinilos y calcomanías): sin probar el menú de C real, 2 jugadores, otros autos ni otros kits (911: KIT00–04);
+    comparar con MW colores de vinilo y posición de calcomanías. `MWCarPaint.FindTarget` (auto Prefab con varios materiales) usa
+    `SetMaterial( mat, i )`, que en s&box no respeta el índice: revisar. Regenerar los 37 autos (08).
 
 ## Herramientas por auto (tarea 05, 2026-12-06)
 

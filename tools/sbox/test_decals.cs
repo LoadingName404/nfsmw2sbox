@@ -44,11 +44,7 @@ string State()
 	var model = Comp( car, "MWCarModel" );
 	var pivot = (GameObject)Get( model, "BodyPivot" );
 	var objs = pivot == null ? "" : string.Join( " ", pivot.Children.Where( c => c.Name.StartsWith( "Decal_" ) ).Select( c =>
-	{
-		var mr = c.Components.Get<ModelRenderer>();
-		var mats = mr?.Model == null ? new System.Collections.Generic.List<Material>() : mr.Model.Materials.ToList();
-		return c.Name + "[" + string.Join( ",", mats.Select( m => System.IO.Path.GetFileNameWithoutExtension( m?.Name ?? "?" ) ) ) + "]";
-	} ) );
+		c.Name + "[" + string.Join( ",", c.Children.Select( h => h.Name + ( h.Components.Get<ModelRenderer>()?.MaterialOverride != null ? "*" : "" ) ) ) + "]" ) );
 	return $"'{Get( dec, "Summary" )}' huecos={Get( dec, "SpotsShown" )} catálogo={Get( dec, "DecalCount" )} kit={Get( dec, "_builtKit" )} objs: {objs}";
 }
 

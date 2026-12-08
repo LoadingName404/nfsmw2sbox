@@ -525,7 +525,7 @@ public sealed class MWCarModel : Component
 		}
 	}
 
-	/// <summary>Tuneo 07: Model de una malla del MwMesh (null si no existe) para lo que arma otro componente (MWCarDecals).</summary>
+	/// <summary>Tuneo 07: Model de una malla del MwMesh (null si no existe) para lo que arma otro componente.</summary>
 	public Model PartModel( string name ) { return MeshModel( name ); }
 
 	/// <summary>Model de una parte del .mwm (una malla por material), armado la primera vez que se pide; null si no existe.</summary>
@@ -533,62 +533,78 @@ public sealed class MWCarModel : Component
 	{
 		if ( name == null || _mwmParts == null ) return null;
 		if ( _meshCache.ContainsKey( name ) ) return _meshCache[name];
-		// tuneo 06: "<malla>~L" = la misma malla reflejada en Y (la llanta izquierda se arma desde la derecha en vez de guardarse dos
-		// veces: así cada llanta pesa la mitad en los .csx; mismo reflejo que make_car_model.solid_groups(mirror=True))
-		bool mirror = name.EndsWith( "~L" );
-		string srcName = mirror ? name.Substring( 0, name.Length - 2 ) : name;
-		if ( !_mwmParts.ContainsKey( srcName ) ) return null;
-		var part = _mwmParts[srcName];
-		{
-			var builder = Model.Builder.WithName( mirror ? part.Name + "_mirror" : part.Name );
-			var allMin = Vector3.One * float.MaxValue;
-			var allMax = Vector3.One * float.MinValue;
-			foreach ( var grp in part.Groups )
-			{
-				var mat = Material.Load( grp.Material );
-				if ( grp.Material.EndsWith( "/paint.vmat" ) && _paintMat != null ) mat = _paintMat;
-				int nv = grp.C.Length;
-				int ni = grp.I.Length;
-				var v = grp.V;
-				var verts = new Vertex[nv];
-				var gMin = Vector3.One * float.MaxValue;
-				var gMax = Vector3.One * float.MinValue;
-				for ( int i = 0; i < nv; i++ )
-				{
-					int o = i * 8;
-					var pos = new Vector3( v[o], mirror ? -v[o + 1] : v[o + 1], v[o + 2] );
-					var nrm = new Vector3( v[o + 3], mirror ? -v[o + 4] : v[o + 4], v[o + 5] );
-					uint c = grp.C[i];
-					// tangente cualquiera perpendicular a la normal (el .mwm no trae): con (0,0,0) el sombreado da NaN y
-					// la malla sale negra en algunas escenas (tarea 15, dentro de Sandbox)
-					var tan = Vector3.Cross( nrm, MathF.Abs( nrm.z ) < 0.9f ? Vector3.Up : Vector3.Forward ).Normal;
-					verts[i] = new Vertex( pos, nrm, tan, new Vector4( v[o + 6], v[o + 7], 0f, 0f ) )
-					{
-						Color = new Color32( (byte)(c & 255u), (byte)((c >> 8) & 255u), (byte)((c >> 16) & 255u), (byte)(c >> 24) )
-					};
-					gMin = new Vector3( MathF.Min( gMin.x, pos.x ), MathF.Min( gMin.y, pos.y ), MathF.Min( gMin.z, pos.z ) ); // (BBox.AddPoint no cambió nada en .csx: la caja quedaba en ±float.MaxValue)
-					gMax = new Vector3( MathF.Max( gMax.x, pos.x ), MathF.Max( gMax.y, pos.y ), MathF.Max( gMax.z, pos.z ) );
-				}
+		if ( !_mwmParts.ContainsKey( name ) ) return null;
+		var part = _mwmParts[name];
+		var builder = Model.Builder.WithName( part.Name );
+		foreach ( var grp in part.Groups ) builder.AddMesh( GroupMesh( grp ) );
+		var model = builder.Create();
+		_meshCache[name] = model;
+		return model;
+	}
 
-				var mesh = new Mesh( mat );
-				mesh.CreateVertexBuffer<Vertex>( nv, new List<Vertex>( verts ) ); // en .csx solo acepta List
-				var indices = new List<int>( grp.I );
-				if ( mirror ) // el reflejo da vuelta el orden de los triángulos
-					for ( int t = 0; t + 2 < ni; t += 3 ) { int tmp = indices[t + 1]; indices[t + 1] = indices[t + 2]; indices[t + 2] = tmp; }
-				mesh.CreateIndexBuffer( ni, indices );
-				if ( nv > 0 ) mesh.Bounds = new BBox( gMin, gMax );
-				if ( nv > 0 )
-				{
-					allMin = new Vector3( MathF.Min( allMin.x, gMin.x ), MathF.Min( allMin.y, gMin.y ), MathF.Min( allMin.z, gMin.z ) );
-					allMax = new Vector3( MathF.Max( allMax.x, gMax.x ), MathF.Max( allMax.y, gMax.y ), MathF.Max( allMax.z, gMax.z ) );
-				}
-				builder.AddMesh( mesh );
-			}
-			var model = builder.Create();
-			_meshCache[name] = model;
-			_meshBounds[name] = new BBox( allMin, allMax );
-			return model;
+	/// <summary>
+	/// Tuneo 07: cuántos grupos (materiales) tiene una parte del MwMesh (0 si no existe). Con <see cref="PartGroupModel"/> otro
+	/// componente arma un objeto por grupo y le cambia el material con MaterialOverride: en .csx, ModelRenderer.SetMaterial(
+	/// mat, índice ) no usa el índice (solo pone MaterialOverride, visto en el IL), así que no sirve para cambiar un material
+	/// de un modelo con varios.
+	/// </summary>
+	public int PartGroupCount( string name )
+	{
+		if ( name == null || _mwmParts == null || !_mwmParts.ContainsKey( name ) ) return 0;
+		return _mwmParts[name].Groups.Count;
+	}
+
+	/// <summary>Tuneo 07: material (ruta del .vmat) del grupo de una parte del MwMesh; null si no existe.</summary>
+	public string PartGroupMaterial( string name, int group )
+	{
+		if ( group < 0 || group >= PartGroupCount( name ) ) return null;
+		return _mwmParts[name].Groups[group].Material;
+	}
+
+	/// <summary>Tuneo 07: Model con un solo grupo de una parte del MwMesh (armado la primera vez); null si no existe.</summary>
+	public Model PartGroupModel( string name, int group )
+	{
+		if ( group < 0 || group >= PartGroupCount( name ) ) return null;
+		string key = name + "#" + group;
+		if ( _meshCache.ContainsKey( key ) ) return _meshCache[key];
+		var builder = Model.Builder.WithName( key );
+		builder.AddMesh( GroupMesh( _mwmParts[name].Groups[group] ) );
+		var model = builder.Create();
+		_meshCache[key] = model;
+		return model;
+	}
+
+	/// <summary>Malla de un grupo del .mwm con su material (la carrocería usa la copia local de la pintura).</summary>
+	Mesh GroupMesh( MWMwmGroup grp )
+	{
+		var mat = Material.Load( grp.Material );
+		if ( grp.Material.EndsWith( "/paint.vmat" ) && _paintMat != null ) mat = _paintMat;
+		int nv = grp.C.Length;
+		int ni = grp.I.Length;
+		var v = grp.V;
+		var verts = new Vertex[nv];
+		var bbox = new BBox( Vector3.One * float.MaxValue, Vector3.One * float.MinValue );
+		for ( int i = 0; i < nv; i++ )
+		{
+			int o = i * 8;
+			var pos = new Vector3( v[o], v[o + 1], v[o + 2] );
+			var nrm = new Vector3( v[o + 3], v[o + 4], v[o + 5] );
+			uint c = grp.C[i];
+			// tangente cualquiera perpendicular a la normal (el .mwm no trae): con (0,0,0) el sombreado da NaN y
+			// la malla sale negra en algunas escenas (tarea 15, dentro de Sandbox)
+			var tan = Vector3.Cross( nrm, MathF.Abs( nrm.z ) < 0.9f ? Vector3.Up : Vector3.Forward ).Normal;
+			verts[i] = new Vertex( pos, nrm, tan, new Vector4( v[o + 6], v[o + 7], 0f, 0f ) )
+			{
+				Color = new Color32( (byte)(c & 255u), (byte)((c >> 8) & 255u), (byte)((c >> 16) & 255u), (byte)(c >> 24) )
+			};
+			bbox = bbox.AddPoint( pos );
 		}
+
+		var mesh = new Mesh( mat );
+		mesh.CreateVertexBuffer<Vertex>( nv, new List<Vertex>( verts ) ); // en .csx solo acepta List
+		mesh.CreateIndexBuffer( ni, new List<int>( grp.I ) );
+		mesh.Bounds = bbox;
+		return mesh;
 	}
 
 	// ================================================================ piezas (tuneo 05)

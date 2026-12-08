@@ -23,6 +23,6 @@ Lee `tareas/tuneo/README.md`.
    `python -I tools/sbox/publish_cars.py --all --publicar --cambios "..."`.
 
 ## Estado
-- [ ] Autos regenerados (fallos anotados)
-- [ ] Pruebas en seco
-- [ ] Notas de parche entregadas
+- [x] Autos regenerados (2026-12-08: 37 autos + BMW de la base, sin fallos; el único log con error, `make_all_rx8speedt.log`, es del 6-dic y ese auto no está en la lista)
+- [ ] Pruebas en seco (pendiente: `publish_cars.py --all`, ocupa la PC ~2 h; `publish_workshop.cs` ya quedó con `Publicar = false`)
+- [~] Notas de parche: las de la base ya están en `publish_workshop.cs` (`Cambios`); faltan las de los autos para `--cambios`

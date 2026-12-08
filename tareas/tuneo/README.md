@@ -54,5 +54,5 @@ El usuario lo prueba en el juego real con 2 jugadores y compara colores y piezas
 - [x] 04 rendimiento (2026-12-07; falta el menú de C real, 2 jugadores y comparar con MW)
 - [x] 05 piezas en la base (2026-12-08; falta el menú de C real, 2 jugadores, llantas reales, polarizado y color de llanta)
 - [~] 06 piezas por auto (2026-12-08: propias y compartidas hechas y los 37 autos regenerados; probado en Play solo el 911; falta menú de C real y 2 jugadores)
-- [ ] 07 vinilos (opcional)
+- [x] 07 vinilos y calcomanías (2026-12-08; probado en Play solo el BMW como host; falta menú de C real, 2 jugadores, otros autos/kits y comparar con MW)
 - [ ] 08 republicar

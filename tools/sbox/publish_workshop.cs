@@ -8,21 +8,20 @@
 bool Publicar = true;
 ulong WorkshopItemId = 3843708092;
 string Visibilidad = "Public"; // Private / FriendsOnly / Unlisted / Public (Sandbox.Storage.Visibility)
-string Cambios = @"Now a vehicle base
-- This addon is now the base for NFS Most Wanted cars, like simfphys in Garry's Mod. The BMW M3 GTR is still included
-- More MW cars are coming as separate addons that need this one: subscribe to both (the host needs both)
-- Car data, model, sound and effects are now read per car, so every car uses the same handling, sound and camera code
+string Cambios = @"Tuning (select the car and press C)
+- Paint: any colour, the 202 Most Wanted paints and paint types (gloss, metallic, pearl, chrome, matte)
+- Performance upgrades from Most Wanted (engine, transmission, induction, nitrous, tires, brakes, chassis) and the fine-tuning sliders
+- Visual parts: body kits, spoilers, hoods, roof scoops and wheels, using each car's own Most Wanted parts
+- Vinyls and decals from Most Wanted, with their colours and race numbers
+- Every change syncs to other players and is kept when you duplicate or save the car
+- The BMW M3 GTR now spawns with its Most Wanted career look (grey with the blue vinyl); the other MW car addons spawn with their stock colour
 
-Settings
-- The settings page moved to Sandbox menu > MW Vehicle Base > Settings and works for every car of the base
-- Your key bindings and manual transmission setting are kept (moved to the new settings file automatically)
+Collisions
+- Crashes against the world now use only the Most Wanted collision response with the car's real collision shapes from the game (before, s&box physics also reacted and the two fought each other)
+- Hard landings no longer make the car bounce off the ground
+- Props and other cars still collide through s&box physics
 
-For modders
-- New cars can use their own s&box model: wheels, lights and exhausts are child objects of the prefab
-- Car stats are checked when the car loads: a broken or missing value shows a clear message in the console
-
-Other
-- Internal clean-up (all classes now use the MW prefix to avoid clashes with other addons)";
+The separate MW car addons are updated too (parts, vinyls, stock colour, collision shapes): update both";
 // Imagen del ítem (PNG/JPG, se recorta a cuadrado). Ruta relativa a la carpeta del addon; vacía = la que ya tenga.
 string Miniatura = "thumb.png";
 string[] Prefabs = { "entity/nfsmw_bmw_m3_gtr.prefab", "entity/mw_base_files.prefab" }; // el del auto + el manifiesto de la base

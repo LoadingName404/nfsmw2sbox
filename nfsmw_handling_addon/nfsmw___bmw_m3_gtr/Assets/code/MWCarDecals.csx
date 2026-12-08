@@ -132,14 +132,19 @@ public sealed class MWCarDecals : Component
 	int _builtMarkers = -1;
 	string _builtKey = "";
 	List<Sandbox.GameObject> _objects; // un objeto local por ubicación (en OnAwake: el inicializador choca con la propiedad GameObject)
-	List<MWDecalLocation> _objectLocs;
+	// un ModelRenderer por hueco (un grupo del modelo de calcomanía): ver MWCarModel.PartGroupCount
+	List<ModelRenderer> _spots;
+	List<MWDecalLocation> _spotLocs;
+	List<int> _spotIndex;
 
 	static bool IsHostOrOffline() => !Networking.IsActive || Networking.IsHost;
 
 	protected override void OnAwake()
 	{
 		_objects = new List<Sandbox.GameObject>();
-		_objectLocs = new List<MWDecalLocation>();
+		_spots = new List<ModelRenderer>();
+		_spotLocs = new List<MWDecalLocation>();
+		_spotIndex = new List<int>();
 		_textures = new Dictionary<string, Texture>();
 		_materials = new Dictionary<string, Material>();
 		_failed = new List<string>();
@@ -257,10 +262,16 @@ public sealed class MWCarDecals : Component
 		foreach ( var go in _objects )
 			if ( go != null && go.IsValid() ) { go.Enabled = false; go.Destroy(); }
 		_objects.Clear();
-		_objectLocs.Clear();
+		_spots.Clear();
+		_spotLocs.Clear();
+		_spotIndex.Clear();
 	}
 
-	/// <summary>Un objeto local por ubicación bajo BodyPivot con el modelo de calcomanía del kit puesto (o el común a todos).</summary>
+	/// <summary>
+	/// Un objeto local por ubicación bajo BodyPivot con el modelo de calcomanía del kit puesto (o el común a todos), y dentro un
+	/// objeto por hueco (grupo del modelo). APROXIMACIÓN: un ModelRenderer por hueco en vez de un modelo con 8 materiales:
+	/// ModelRenderer.SetMaterial( mat, índice ) no usa el índice en s&amp;box (solo pone MaterialOverride).
+	/// </summary>
 	void BuildObjects( GameObject pivot, string kit )
 	{
 		foreach ( var loc in _car.Locations )
@@ -270,25 +281,39 @@ public sealed class MWCarDecals : Component
 			foreach ( var m in loc.Models ) if ( m.Kit == kit ) pick = m;
 			if ( pick == null ) foreach ( var m in loc.Models ) if ( string.IsNullOrEmpty( m.Kit ) ) pick = m;
 			if ( pick == null ) continue; // el kit no tiene esa ubicación (en MW tampoco hay pieza de calcomanía)
-			var model = _model.PartModel( pick.Mesh );
-			if ( model == null ) { Log.Warning( $"MWCarDecals: la malla '{pick.Mesh}' no está en MwMesh." ); continue; }
+			int groups = _model.PartGroupCount( pick.Mesh );
+			if ( groups == 0 ) { Log.Warning( $"MWCarDecals: la malla '{pick.Mesh}' no está en MwMesh." ); continue; }
 			var go = new Sandbox.GameObject( pivot, true, "Decal_" + loc.Name );
-			go.Flags |= GameObjectFlags.NotSaved;
-			go.Flags |= GameObjectFlags.NotNetworked;
-			go.NetworkMode = NetworkMode.Never;
-			var mr = go.Components.Create<ModelRenderer>();
-			mr.Model = model;
-			mr.RenderType = ModelRenderer.ShadowRenderType.Off; // una calcomanía no hace sombra
+			MakeLocal( go );
 			_objects.Add( go );
-			_objectLocs.Add( loc );
+			for ( int g = 0; g < groups; g++ )
+			{
+				int spot = SpotOf( _model.PartGroupMaterial( pick.Mesh, g ) );
+				if ( spot < 0 ) continue;
+				var sgo = new Sandbox.GameObject( go, true, "Spot" + ( spot + 1 ) );
+				MakeLocal( sgo );
+				var mr = sgo.Components.Create<ModelRenderer>();
+				mr.Model = _model.PartGroupModel( pick.Mesh, g );
+				mr.RenderType = ModelRenderer.ShadowRenderType.Off; // una calcomanía no hace sombra
+				_spots.Add( mr );
+				_spotLocs.Add( loc );
+				_spotIndex.Add( spot );
+			}
 		}
 	}
 
-	/// <summary>Hueco del modelo de calcomanía que dibuja un material (0..5 calcomanías, 6/7 dígitos izquierdo/derecho); -1 si ninguno.</summary>
-	static int SpotOf( Material m )
+	static void MakeLocal( GameObject go )
 	{
-		if ( m == null || m.Name == null ) return -1;
-		string n = m.Name.ToLower();
+		go.Flags |= GameObjectFlags.NotSaved;
+		go.Flags |= GameObjectFlags.NotNetworked;
+		go.NetworkMode = NetworkMode.Never;
+	}
+
+	/// <summary>Hueco que dibuja un material (ruta del .vmat dummy_*): 0..5 calcomanías, 6/7 dígitos izquierdo/derecho; -1 si ninguno.</summary>
+	static int SpotOf( string material )
+	{
+		if ( material == null ) return -1;
+		string n = material.ToLower();
 		if ( n.Contains( "dummy_number_left" ) ) return 6;
 		if ( n.Contains( "dummy_number_right" ) ) return 7;
 		int i = n.IndexOf( "dummy_decal" );
@@ -304,56 +329,51 @@ public sealed class MWCarDecals : Component
 		var summary = new List<string>();
 		int shown = 0;
 		bool complete = true;
-		for ( int k = 0; k < _objects.Count; k++ )
+		for ( int k = 0; k < _spots.Count; k++ )
 		{
-			var go = _objects[k];
-			var loc = _objectLocs[k];
-			if ( go == null || !go.IsValid() ) continue;
-			var mr = go.Components.Get<ModelRenderer>();
-			if ( mr == null || mr.Model == null ) continue;
+			var mr = _spots[k];
+			var loc = _spotLocs[k];
+			int spot = _spotIndex[k];
+			if ( mr == null || !mr.IsValid() || mr.Model == null ) continue;
 			var vals = Values( loc.Name );
 			bool door = loc.Name == "LeftDoor" || loc.Name == "RightDoor";
-			var mats = new List<Material>( mr.Model.Materials ); // MaterialAccessor no sirve en .csx (tuneo 03)
-			for ( int i = 0; i < mats.Count; i++ )
+			string texKey = null;
+			string label = null;
+			if ( spot < 6 )
 			{
-				int spot = SpotOf( mats[i] );
-				if ( spot < 0 ) continue;
-				string texKey = null;
-				string label = null;
-				if ( spot < 6 )
+				int v = spot < vals.Length ? vals[spot] : 0;
+				if ( v >= 1 && _catalog != null && v <= _catalog.Decals.Count )
 				{
-					int v = spot < vals.Length ? vals[spot] : 0;
-					if ( v >= 1 && _catalog != null && v <= _catalog.Decals.Count )
-					{
-						texKey = ( loc.Shape == "WIDE" ? "W" : "R" ) + v;
-						label = $"{loc.Name}{( vals.Length > 1 ? ( spot + 1 ).ToString() : "" )}={_catalog.Decals[v - 1].Name}";
-					}
+					texKey = ( loc.Shape == "WIDE" ? "W" : "R" ) + v;
+					label = $"{loc.Name}{( vals.Length > 1 ? ( spot + 1 ).ToString() : "" )}={_catalog.Decals[v - 1].Name}";
 				}
-				else if ( door && RaceNumber >= 0 && _catalog != null )
-				{
-					// dígito izquierdo = decenas (solo de 10 en adelante), derecho = unidades
-					if ( spot == 6 && RaceNumber >= 10 ) texKey = "NL" + ( RaceNumber / 10 );
-					if ( spot == 7 ) texKey = "NR" + ( RaceNumber % 10 );
-				}
-				if ( texKey == null ) { mr.SetMaterial( mats[i], i ); continue; } // vacío: el material dummy (DEFAULTALPHA)
-				string matKey = loc.Name + "|" + spot + "|" + texKey;
-				if ( !_materials.ContainsKey( matKey ) )
-				{
-					var tex = GetTexture( texKey );
-					if ( tex == null )
-					{
-						if ( _failed.Contains( texKey ) ) mr.SetMaterial( mats[i], i );
-						else complete = false;
-						continue;
-					}
-					var copy = mats[i].CreateCopy( "mwdecal_" + loc.Name + "_" + spot );
-					copy.Set( "g_tColor", tex );
-					_materials[matKey] = copy;
-				}
-				mr.SetMaterial( _materials[matKey], i );
-				shown++;
-				if ( label != null ) summary.Add( label );
 			}
+			else if ( door && RaceNumber >= 0 && _catalog != null )
+			{
+				// dígito izquierdo = decenas (solo de 10 en adelante), derecho = unidades
+				if ( spot == 6 && RaceNumber >= 10 ) texKey = "NL" + ( RaceNumber / 10 );
+				if ( spot == 7 ) texKey = "NR" + ( RaceNumber % 10 );
+			}
+			if ( texKey == null ) { mr.MaterialOverride = null; continue; } // vacío: el material dummy del modelo (DEFAULTALPHA)
+			string matKey = loc.Shape + "|" + spot + "|" + texKey;
+			if ( !_materials.ContainsKey( matKey ) )
+			{
+				var tex = GetTexture( texKey );
+				if ( tex == null )
+				{
+					if ( _failed.Contains( texKey ) ) mr.MaterialOverride = null;
+					else complete = false;
+					continue;
+				}
+				var orig = new List<Material>( mr.Model.Materials );
+				if ( orig.Count == 0 || orig[0] == null ) continue;
+				var copy = orig[0].CreateCopy( "mwdecal_" + texKey );
+				copy.Set( "g_tColor", tex );
+				_materials[matKey] = copy;
+			}
+			mr.MaterialOverride = _materials[matKey];
+			shown++;
+			if ( label != null ) summary.Add( label );
 		}
 		if ( RaceNumber >= 0 ) summary.Add( "Number=" + RaceNumber );
 		Summary = string.Join( " ", summary );

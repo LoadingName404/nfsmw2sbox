@@ -35,21 +35,15 @@ Los vinilos de MW (y calcomanías, si aplica) elegibles con C, como en el juego.
 
 > **Pedido del usuario (2026-12-07):** el BMW de la base debe aparecer por defecto con el aspecto de la historia (gris `METAL_L1_COLOR41` + vinilo azul `BMW_24`, preset `M3GTRCAREERSTART`), no con la pintura de serie. Detalle en BITACORA, "Tuneo 02", "Pendiente". Aquí toca el vinilo.
 
-## Estado (2026-12-08, a medias: se cortó por límite de uso)
+## Estado (2026-12-08)
 
-- **Vinilos: hechos y probados en Play** (`tools/make_vinyls.py`, `MWCarVinyl.csx`, `MWCarPaint.SetColorInTexture`, ranura `Vinyls`).
-  El BMW aparece con el vinilo de la historia (PSRTEST, preset M3GTRCAREERSTART). La composición coincide con la fórmula del
-  juego sin ninguna diferencia (0 de 786 432 canales). Falta: BITACORA y regenerar los otros autos.
-- **Calcomanías: hechas en parte** (`tools/make_decals.py`, mallas `decal_*` y materiales `dummy_*` en `make_car_model.py`,
-  `MWCarDecals.csx`, `MWBase64.csx`, ranura `Decals`, dato común `decals`; prueba: `tools/sbox/test_decals.cs`).
-  Funcionan los datos, el Sync, el límite de rango, la copia del auto y el parabrisas.
-  **Bug pendiente:** en un `ModelRenderer`, `SetMaterial( mat, índice )` **no usa el índice**: solo pone `MaterialOverride`
-  (visto en el IL). Por eso en cada puerta los 8 huecos muestran la última textura que se puso.
-  Arreglos posibles:
-  - probar `mr.Materials.SetOverride( i, mat )` (MaterialAccessor; en .csx puede no estar);
-  - o que `make_car_model` saque cada hueco como malla propia (`decal_<ubicación>[_kit]__dummy_decalN`) y usar un
-    `ModelRenderer` por hueco.
-  Ojo: `MWCarPaint.FindTarget` (autos Prefab) también usa `SetMaterial( mat, i )`: tiene el mismo problema.
-- Pendiente además: BITACORA (sección tuneo 07; el vinilo de la historia es PSRTEST, no BMW_24; agregar las herramientas a la
-  tabla y a "Regenerar"); anotar en 00_COMUN.md que `Convert` no existe, que `Bitmap.CreateFromBytes` sí funciona y lo de
-  `SetMaterial`; tuneo/README; regenerar los autos.
+- [x] **Vinilos:** `tools/make_vinyls.py`, `MWCarVinyl.csx`, `MWCarPaint.SetColorInTexture`, ranura `Vinyls`. Todos los vinilos de
+  cada auto, editables con C. El BMW aparece con el de la historia (`PSRTEST`, preset `M3GTRCAREERSTART`). La composición es
+  idéntica a la fórmula del juego (0 diferencias de 786 432 canales).
+- [x] **Calcomanías:** `tools/make_decals.py` (catálogo común y plan por auto), mallas `decal_*` y materiales `dummy_*` en
+  `make_car_model.py`, `MWCarDecals.csx`, `MWBase64.csx`, ranura `Decals`, dato común `decals`. Probado en Play: 6 ubicaciones,
+  20 huecos, número de carrera, rangos, copia del auto, capturas.
+- [x] BITACORA ("Tuneo 07", herramientas, Regenerar, dudas 25), `00_COMUN.md` (hallazgos de `.csx`), README de tuneo.
+- [ ] Probar en el juego real: menú de C, 2 jugadores, comparar con MW.
+- [ ] Otros autos y otros kits (911 KIT00–04): llevan todo al regenerarlos (`make_all.py`), queda para la 08.
+- [ ] `MWCarPaint.FindTarget` (auto Prefab) usa `SetMaterial( mat, i )`, que no respeta el índice: revisar (es de la 03).
