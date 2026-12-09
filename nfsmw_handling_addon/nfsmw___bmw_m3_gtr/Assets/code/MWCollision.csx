@@ -211,12 +211,12 @@ public static class MWCollision
 				float damp = MWU.Ramp( noseDot, -1f, 1f );
 				var inertia = mo.Inertia;
 				mo.Elasticity = damp * closing * 0f;
-				inertia.y *= closing * damp * 8f + 1f;
+				inertia = new Vector3( inertia.x, inertia.y * (closing * damp * 8f + 1f), inertia.z ); // Breen 1.0.12: sin mutar un campo de Vector3
 				mo.SetInertia( inertia );
 			}
 		}
 		var cog = mo.CG;
-		cog.y = 0f;
+		cog = new Vector3( cog.x, 0f, cog.z ); // Breen 1.0.12: sin mutar un campo de Vector3
 		mo.SetCG( cog );
 	}
 

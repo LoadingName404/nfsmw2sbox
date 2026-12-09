@@ -397,10 +397,10 @@ public sealed class MWSuspensionRacer
 				var f = _rb.ConvertWorldToLocal( _rb.Force );
 				var t = _rb.ConvertWorldToLocal( _rb.Torque );
 
-				v.x *= state.speed;
-				w.y *= state.speed;
-				f.x = -f.x * (1f - state.speed);
-				t.y = -t.y * (1f - state.speed);
+				v = new Vector3( v.x * (state.speed), v.y, v.z ); // Breen 1.0.12: sin mutar un campo de Vector3
+				w = new Vector3( w.x, w.y * (state.speed), w.z ); // Breen 1.0.12: sin mutar un campo de Vector3
+				f = new Vector3( (-f.x * (1f - state.speed)), f.y, f.z ); // Breen 1.0.12: sin mutar un campo de Vector3
+				t = new Vector3( t.x, (-t.y * (1f - state.speed)), t.z ); // Breen 1.0.12: sin mutar un campo de Vector3
 
 				v = state.matrix.Rotate( v );
 				w = state.matrix.Rotate( w );
@@ -514,7 +514,7 @@ public sealed class MWSuspensionRacer
 			var dragVector = state.linear_vel * -drag;
 			var dragCenter = state.cog;
 			if ( state.ground_effect >= 0.5f )
-				dragCenter.y += OffThrottleDragCenterHeight * (1f - state.gas_input);
+				dragCenter = new Vector3( dragCenter.x, dragCenter.y + (OffThrottleDragCenterHeight * (1f - state.gas_input)), dragCenter.z ); // Breen 1.0.12: sin mutar un campo de Vector3
 
 			_rb.ResolveForce( dragVector, state.matrix.RotateTranslate( dragCenter ) );
 		}
@@ -537,7 +537,7 @@ public sealed class MWSuspensionRacer
 			{
 				var aeroCenter = state.cog;
 				if ( state.ground_effect != 0f )
-					aeroCenter.z = (aeroFrontZ - aeroRearZ) * (Chassis.AeroCG * 0.01f) + aeroRearZ;
+					aeroCenter = new Vector3( aeroCenter.x, aeroCenter.y, ((aeroFrontZ - aeroRearZ) * (Chassis.AeroCG * 0.01f) + aeroRearZ) ); // Breen 1.0.12: sin mutar un campo de Vector3
 
 				var force = state.matrix.Rotate( new Vector3( 0f, -downforce, 0f ) );
 				_rb.ResolveForce( force, state.matrix.RotateTranslate( aeroCenter ) );
@@ -585,7 +585,7 @@ public sealed class MWSuspensionRacer
 			float damping = speedRamp * JumpStabilization.GetValue( avelmag );
 
 			var moment = MWV3.Scale( state.local_angular_vel, state.inertia ) * -damping;
-			moment.y = 0f;
+			moment = new Vector3( moment.x, 0f, moment.z ); // Breen 1.0.12: sin mutar un campo de Vector3
 			dampingTorque += state.matrix.Rotate( moment );
 			resolve = true;
 		}
@@ -1348,8 +1348,8 @@ public sealed class MWSuspensionRacer
 			{
 				var wheel = Tires[i];
 				var p = wheel.LocalArm;
-				p.y += wheel.Compression;
-				p.y -= rideheightSpecs[i / 2];
+				p = new Vector3( p.x, p.y + (wheel.Compression), p.z ); // Breen 1.0.12: sin mutar un campo de Vector3
+				p = new Vector3( p.x, p.y - (rideheightSpecs[i / 2]), p.z ); // Breen 1.0.12: sin mutar un campo de Vector3
 				var force = wheel.Force;
 				p = state.matrix.RotateTranslate( p );
 				wheel.Position = p;

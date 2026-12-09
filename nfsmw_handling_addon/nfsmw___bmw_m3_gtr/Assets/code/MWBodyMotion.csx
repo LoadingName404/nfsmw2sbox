@@ -202,9 +202,9 @@ public sealed class MWBodyMotion : Component
 					? Ramp( slip, Tweak_WheelHopMinBurnout, Tweak_WheelHopMaxBurnout )
 					: Ramp( -slip, Tweak_WheelHopMinBrake, Tweak_WheelHopMaxBrake );
 
-				_wheelHop.y = wheelHopPitch * hopSpeedScale;
-				_wheelHop.z = MathF.Max( _wheelHop.z, off[0][0] * MathF.Sin( wheelHopPitch * hopSpeedScale ) );
-				_wheelHop.x = wheelHopRoll * hopSpeedScale;
+				_wheelHop = new Vector3( _wheelHop.x, (wheelHopPitch * hopSpeedScale), _wheelHop.z ); // Breen 1.0.12: sin mutar un campo de Vector3
+				_wheelHop = new Vector3( _wheelHop.x, _wheelHop.y, (MathF.Max( _wheelHop.z, off[0][0] * MathF.Sin( wheelHopPitch * hopSpeedScale ) )) ); // Breen 1.0.12: sin mutar un campo de Vector3
+				_wheelHop = new Vector3( (wheelHopRoll * hopSpeedScale), _wheelHop.y, _wheelHop.z ); // Breen 1.0.12: sin mutar un campo de Vector3
 				_tireHop[PhysIndex[r]] = MathF.Sin( tireHop * hopSpeedScale ) * (off[0][0] - off[r][0]);
 			}
 		}
@@ -258,8 +258,8 @@ public sealed class MWBodyMotion : Component
 			if ( doLeft == 0 ) noiseRoll = -MathF.Abs( noiseRoll );
 		}
 
-		_roadNoise.y += noisePitch;
-		_roadNoise.x += noiseRoll;
+		_roadNoise = new Vector3( _roadNoise.x, _roadNoise.y + (noisePitch), _roadNoise.z ); // Breen 1.0.12: sin mutar un campo de Vector3
+		_roadNoise = new Vector3( _roadNoise.x + (noiseRoll), _roadNoise.y, _roadNoise.z ); // Breen 1.0.12: sin mutar un campo de Vector3
 	}
 
 	void UpdateRoadNoise( float carspeed )
@@ -284,10 +284,10 @@ public sealed class MWBodyMotion : Component
 		float siny = MathF.Sin( _roadNoise.y );
 		float sinx = MathF.Sin( _roadNoise.x );
 		var off = Data.TireOffsets;
-		_roadNoise.z = MathF.Max( off[0][0] * siny, 0f );
-		_roadNoise.z = MathF.Max( off[3][0] * siny, _roadNoise.z );
-		_roadNoise.z = MathF.Max( off[0][1] * sinx, _roadNoise.z );
-		_roadNoise.z = MathF.Max( off[1][1] * sinx, _roadNoise.z );
+		_roadNoise = new Vector3( _roadNoise.x, _roadNoise.y, (MathF.Max( off[0][0] * siny, 0f )) ); // Breen 1.0.12: sin mutar un campo de Vector3
+		_roadNoise = new Vector3( _roadNoise.x, _roadNoise.y, (MathF.Max( off[3][0] * siny, _roadNoise.z )) ); // Breen 1.0.12: sin mutar un campo de Vector3
+		_roadNoise = new Vector3( _roadNoise.x, _roadNoise.y, (MathF.Max( off[0][1] * sinx, _roadNoise.z )) ); // Breen 1.0.12: sin mutar un campo de Vector3
+		_roadNoise = new Vector3( _roadNoise.x, _roadNoise.y, (MathF.Max( off[1][1] * sinx, _roadNoise.z )) ); // Breen 1.0.12: sin mutar un campo de Vector3
 	}
 
 	void UpdateBodyAnimation( float dT, float speed )

@@ -72,6 +72,8 @@ constantes); patrones de propiedad (`is { X: 1 }`); `^1` y `..`; indexadores; co
 `this(...)`/`base(args)`; clases `abstract`; implementaciones explícitas de interfaz (`void IFoo.Bar()` → método
 público); `unchecked`; `T[] x = { ... }` (usar `new T[] { ... }`); `typeof`.
 
+**Crashea el juego entero (Breen 1.0.12, s&box 26.12.08):** cambiar un componente de un `Vector3` (`v.y += k;`, `p.x = 0f;`), sea local o campo. El nivel DirectIL de Breen (métodos muy llamados) lee mal el vector, y al lanzar el error de tipo da `AccessViolationException`: se cae el proceso, no sale en la consola, solo en el Visor de eventos de Windows (Aplicación, ".NET Runtime"). Usar `v = new Vector3( v.x, v.y + k, v.z );`. Tras cada update de s&box: `python -I tools/sbox/smoke_test.py` (abre su propio editor, aparece y maneja el BMW).
+
 **Falla al ejecutarse aunque el análisis pase:** `new( ... )` sin tipo (siempre `new Tipo( ... )`); dentro de un
 Component, `new GameObject(...)` o un inicializador `new GameObject[4]` chocan con la propiedad `GameObject` (usar
 `new Sandbox.GameObject(...)` y crear arreglos y listas `List<Sandbox.GameObject>` en `OnAwake`: un inicializador de campo da "A field initializer cannot reference this", tuneo 05); comparar enums con `<`/`>` (castear a `int`); constantes

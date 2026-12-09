@@ -395,13 +395,13 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		if ( _impactH > 0f && _impactHTime > 0f )
 		{
 			float f = _data.ImpactCurveH.Get( _impactHTime ) * _impactH * 0.25f;
-			eye.x *= 1f - f;
-			look.x *= f + 1f;
+			eye = new Vector3( eye.x * (1f - f), eye.y, eye.z ); // Breen 1.0.12: sin mutar un campo de Vector3
+			look = new Vector3( look.x * (f + 1f), look.y, look.z ); // Breen 1.0.12: sin mutar un campo de Vector3
 		}
 		if ( _impactHTime > 0f ) _impactHTime -= dT;
 		if ( _impactHTime <= 0f ) _impactH = 0f;
 		if ( _impactV > 0f && _impactVTime > 0f )
-			eye.z *= 1f - _data.ImpactCurveV.Get( _impactVTime ) * _impactV * 0.25f;
+			eye = new Vector3( eye.x, eye.y, eye.z * (1f - _data.ImpactCurveV.Get( _impactVTime ) * _impactV * 0.25f) ); // Breen 1.0.12: sin mutar un campo de Vector3
 		if ( _impactVTime > 0f ) _impactVTime -= dT;
 		if ( _impactVTime <= 0f ) _impactV = 0f;
 
@@ -412,7 +412,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 			if ( t < 1.5f )
 			{
 				float g = _data.GearCurve.Get( t );
-				eye.x += (1f - MWU.Clamp( _speed * 0.01f, 0f, 1f )) * MathF.Abs( eye.x ) * 0.2f * g;
+				eye = new Vector3( eye.x + ((1f - MWU.Clamp( _speed * 0.01f, 0f, 1f )) * MathF.Abs( eye.x ) * 0.2f * g), eye.y, eye.z ); // Breen 1.0.12: sin mutar un campo de Vector3
 			}
 			else if ( _speed > 10f && _gearChanged )
 				_gearTime = _now;
@@ -424,7 +424,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		{
 			float f = MWU.Clamp( 1.2f - (_now - _insideCarTime) * 1.25f, 0f, 1.2f );
 			if ( f > 1f ) f = 2f - f;
-			eye.z -= f * 0.9f;
+			eye = new Vector3( eye.x, eye.y, eye.z - (f * 0.9f) ); // Breen 1.0.12: sin mutar un campo de Vector3
 			dipping = f > 0f;
 		}
 
@@ -540,7 +540,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		float w = _data.DirectionWeight( _speed );          // 8 m/s → frente del auto, 13 m/s → velocidad
 		v = (v.Length > 0f ? v.Normal : Vector3.Zero) * w + _carFwd * (1f - w);
 		float air = MWU.Clamp( 1f - (_now - _lastGrounded) * 0.5f, 0f, 1f );
-		v.z = (1f - _carFwd.z * _carFwd.z) * air * v.z;
+		v = new Vector3( v.x, v.y, ((1f - _carFwd.z * _carFwd.z) * air * v.z) ); // Breen 1.0.12: sin mutar un campo de Vector3
 		_dir.SetValDesired( v );
 		if ( snap ) _dir.Snap();
 	}

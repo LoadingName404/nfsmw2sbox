@@ -245,8 +245,10 @@ public sealed class MWNetState : Component
 			t.Load = comp > 0f ? spring : 0f;
 			if ( comp > 0f ) onGround++;
 			// punto de contacto como al final de DoSprings: brazo + (compresión − altura de manejo) hacia arriba
-			var p = t.LocalArm;
-			p.y += comp - rideHeight;
+			// Breen 1.0.12 (s&box 26.12.08): `var p = t.LocalArm; p.y += ...` crasheaba el juego en el nivel DirectIL
+			// (lee un Vector3 que no es: AccessViolation). Se arma el vector nuevo sin tocar un campo de la copia local.
+			var arm = t.LocalArm;
+			var p = new Vector3( arm.x, arm.y + comp - rideHeight, arm.z );
 			t.Position = body.Matrix.RotateTranslate( p );
 		}
 		s.NumWheelsOnGround = onGround;

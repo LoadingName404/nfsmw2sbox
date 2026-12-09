@@ -105,7 +105,7 @@ public sealed class MWBody
 	{
 		Force = MWV3.Zero;
 		Torque = MWV3.Zero;
-		Force.y += Gravity * Mass;
+		Force = new Vector3( Force.x, Force.y + (Gravity * Mass), Force.z ); // Breen 1.0.12: sin mutar un campo de Vector3
 		PendingYOffset = 0f;
 	}
 
@@ -139,7 +139,7 @@ public sealed class MWBody
 	{
 		var cg0 = Matrix.Rotate( COG );
 		var pos = Matrix.Position + LinearVel * dT;
-		pos.y += PendingYOffset;
+		pos = new Vector3( pos.x, pos.y + (PendingYOffset), pos.z ); // Breen 1.0.12: sin mutar un campo de Vector3
 		PendingYOffset = 0f;
 
 		if ( AngularVel.LengthSquared != 0f )
