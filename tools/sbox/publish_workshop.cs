@@ -8,13 +8,9 @@
 bool Publicar = true;
 ulong WorkshopItemId = 3843708092;
 string Visibilidad = "Public"; // Private / FriendsOnly / Unlisted / Public (Sandbox.Storage.Visibility)
-string Cambios = @"Multiplayer, performance and visual fixes
-- Fixed players getting stuck at 68% when joining a game with many MW cars: car models and vinyls no longer travel as scripts (about 600 MB less to download)
-- Fixed FPS drops when using nitro and when crashing
-- Paint types fixed for the new renderer: gloss, metallic, pearl, chrome and matte look right again (also on car addons published before this update)
-- Brake discs and calipers now sit behind the rims instead of sticking out of the wheels
-- Turbo and supercharger sounds now follow the induction upgrade (e.g. Mustang GT supercharger)
-- All the separate MW car addons were updated too: update them to get the smaller download, the brakes and the turbo sounds";
+string Cambios = @"Smaller download
+- The addon went from about 56 MB to 12 MB: test files and unused sounds that were included by mistake are no longer uploaded
+- Nothing else changed: same cars, handling and fixes as the previous update";
 // Imagen del ítem (PNG/JPG, se recorta a cuadrado). Ruta relativa a la carpeta del addon; vacía = la que ya tenga.
 string Miniatura = "thumb.png";
 string[] Prefabs = { "entity/nfsmw_bmw_m3_gtr.prefab", "entity/mw_base_files.prefab" }; // el del auto + el manifiesto de la base
