@@ -23,6 +23,22 @@ string[] Carpetas = { "code", "mw_addon/cars", "mw_addon/common" };
 var project = Project.Current;
 if ( !Editor.ProjectPublisher.PublishesOnlyToWorkshop( project ) ) return "el proyecto abierto no es un addon";
 var pub = await Editor.ProjectPublisher.FromProject( project );
+
+// El proyecto publica todo Assets (PublishUsedAssetsOnly = false) y FromProject no aplica las reglas "Resources" del .sbproj
+// (solo las usa el asistente del editor). Los prefabs de prueba de test/ (autos Prefab con el buggy) arrastran al paquete el
+// buggy de s&box y los materiales de construcción (~37 MB), y mw/sound/ son los WAV intermedios de make_sound.py (el código
+// carga los de mw_addon/sound/): se quitan de la lista. Nada del addon los usa.
+string[] Excluir = { "test/", "mw/sound/", "vehicles/buggy/", "materials/construction/", "models/construction/", "shaders/vertex_tint." };
+{
+	var BF = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+	var manifest = pub.GetType().GetProperty( "Manifest", BF ).GetValue( pub );
+	var lista = (System.Collections.IList)manifest.GetType().GetProperty( "Assets", BF ).GetValue( manifest );
+	for ( int i = lista.Count - 1; i >= 0; i-- )
+	{
+		var nombre = ( (string)lista[i].GetType().GetProperty( "Name", BF ).GetValue( lista[i] ) ).Replace( (char)92, '/' ).TrimStart( '/' ).ToLowerInvariant();
+		if ( Excluir.Any( e => nombre.StartsWith( e ) ) ) lista.RemoveAt( i );
+	}
+}
 var assets = System.IO.Path.Combine( project.RootDirectory.FullName, "Assets" );
 string Rel( string f ) => System.IO.Path.GetRelativePath( assets, f ).Replace( (char)92, '/' ).ToLowerInvariant();
 int antes = pub.Files.Count(), extra = 0;
