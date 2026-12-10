@@ -17,7 +17,10 @@ traduciendo el decomp comunitario con los datos reales del juego. Responde siemp
 - **Código de PC decompilado** (Ghidra, con los nombres de `symbols.json`): `re/speed_decomp/`, un `.c` por función
   (`<dirección>_<nombre>.c`) e índice `re/speed_decomp/index.tsv`. Úsalo cuando el decomp de `nfsmw-main` no tenga
   una función, esté NonMatching o difiera de PC. Para una función puntual o regenerar: [tools/ghidra/README.md](tools/ghidra/README.md).
-- Git local (sin remoto): haz commits pequeños por tarea solo si el usuario lo pide; no reescribas historia.
-  `nfsmw-main/` y `nfsmw original compiled/` no se versionan ni se modifican.
+- Git con remoto público en GitHub (`origin` = github.com/LoadingName404/nfsmw2sbox, rama `main`). Commits pequeños
+  por tarea solo si el usuario lo pide, **sin la línea `Co-Authored-By`** (el usuario no quiere que GitHub muestre a
+  Claude como coautor). `push` solo si el usuario lo pide, y solo `main`. No reescribas historia. **Nunca versiones
+  datos del juego** (texturas, modelos, sonidos, datos extraídos: ver `.gitignore` y README). `nfsmw-main/` y
+  `nfsmw original compiled/` no se versionan ni se modifican.
 
 @tareas/00_COMUN.md

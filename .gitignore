@@ -23,3 +23,12 @@ re/decomp_tmp/
 # Publicación y conversión por lotes (tools/make_car_project.py, tools/sbox/publish_cars.py)
 /tools/logs/
 /tools/sbox/publish_cars_config.json
+
+# Datos sacados del juego: NO se publican (son de EA). Se regeneran desde una copia propia de NFS MW con
+# tools/make_all.py <auto> (base) y tools/make_car_project.py <auto>|--all (autos aparte). Ver README.md.
+/nfsmw_handling_addon/*/Assets/mw/
+/nfsmw_handling_addon/*/Assets/mw_addon/
+/nfsmw_handling_addon/*/Assets/data/
+/nfsmw_handling_addon/*/Assets/mwcar_*/
+/data/*.json
+/previews/**/*.wav

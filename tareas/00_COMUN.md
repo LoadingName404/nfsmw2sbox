@@ -200,9 +200,16 @@ que el código carga por ruta (si no, no se publica).
 
 ## Git
 
-El proyecto tiene Git local (sin remoto). Revisa `git status`/`git diff` para ver lo que cambió. Haz commit solo
-si el usuario lo pide, con un mensaje que diga la tarea (`tarea 02: ...`). Nunca `reset --hard`, `push` ni
-reescribir historia.
+El repositorio es **público** en GitHub (`origin` = github.com/LoadingName404/nfsmw2sbox, rama `main`). Revisa
+`git status`/`git diff` para ver lo que cambió. Haz commit solo si el usuario lo pide, con un mensaje que diga la tarea
+(`tarea 02: ...`) y **sin la línea `Co-Authored-By`**. Nunca `reset --hard` ni reescribir historia; `push` solo si el
+usuario lo pide y solo `main` (la rama local `respaldo-historia-original` tiene los datos del juego: **nunca se sube**,
+ni con `--all`).
+
+**Nada del juego se versiona:** `Assets/mw/`, `Assets/mw_addon/`, `Assets/data/` de cada addon, `data/*.json` y los WAV
+de `previews/` están en `.gitignore` y se regeneran con las herramientas. Si una herramienta nueva escribe datos del
+juego en otra carpeta, agrégala al `.gitignore` antes de hacer commit, y revisa `git status` buscando PNG, WAV o JSON
+del juego.
 
 ## Operar el editor de s&box
 
