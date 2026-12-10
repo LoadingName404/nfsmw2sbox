@@ -78,6 +78,7 @@ public sealed class MWCarModel : Component
 	public int MarkersVersion { get; private set; }
 	int[] _partChoice;        // pieza puesta por ranura (índice de Parts.Slots)
 	List<MWMarker> _allMarkers = new List<MWMarker>(); // todos los marcadores del modelo (MW) antes de filtrar por pieza
+	ModelRenderer[] _brakes; // tarea 19: freno de cada rueda (se corre según el marcador FRONT/REAR_BRAKE de la llanta)
 	float[] _kitWheelOffset = new float[2]; // ruedas hacia afuera por el kit (m) [delante, detrás]
 	// tipo Mw: malla leída una vez y Model armado a pedido por parte del .mwm (las piezas que no se usan no se arman)
 	Dictionary<string, MWMwmPart> _mwmParts;
@@ -155,6 +156,7 @@ public sealed class MWCarModel : Component
 
 		string[] names = new string[] { "WheelFL", "WheelFR", "WheelRL", "WheelRR" };
 		_tires = new ModelRenderer[4];
+		_brakes = new ModelRenderer[4];
 		for ( int i = 0; i < 4; i++ )
 		{
 			bool left = i == 0 || i == 2;
@@ -162,7 +164,7 @@ public sealed class MWCarModel : Component
 			var w = new Sandbox.GameObject( _root, true, names[i] );
 			MakeLocal( w );
 			_tires[i] = AddPart( w, "Tire", left ? "tire_left" : "tire_right" );
-			AddPart( w, "Brake", (front ? "brake_front_" : "brake_rear_") + (left ? "left" : "right") );
+			_brakes[i] = AddPart( w, "Brake", (front ? "brake_front_" : "brake_rear_") + (left ? "left" : "right") );
 			_wheels[i] = w;
 		}
 		if ( Parts != null ) ApplyParts( StockChoice() );
@@ -498,14 +500,18 @@ public sealed class MWCarModel : Component
 	}
 
 	/// <summary>
-	/// Lee el modelo (en .csx no se pueden leer binarios: la versión JSON del .mwm, tools/make_mwm_json.py) y prepara la copia
-	/// local del material de carrocería. Los Model se arman a pedido (<see cref="MeshModel"/>): con piezas (tuneo 05) el
-	/// .mwm trae todos los kits y capós, y solo se arman los que se ponen.
+	/// Lee el índice del modelo (ranura MwMesh, tools/make_mwm_json.py) y prepara la copia local del material de carrocería.
+	/// Los Model se arman a pedido (<see cref="MeshModel"/>): con piezas (tuneo 05) el .mwm trae todos los kits y capós, y solo
+	/// se arman (y se decodifican, <see cref="DecodeGroup"/>) los que se ponen.
+	/// Tarea 15: formato 2 = índice chico + datos binarios en un PNG (Data); los autos publicados antes traen el JSON con todo
+	/// (V, C, I en cada grupo) y se siguen leyendo igual.
 	/// </summary>
 	void ReadMwm( string json, MWPaintInfo paint )
 	{
 		var data = Json.Deserialize<MWMwmFile>( json );
 		if ( data == null || data.Parts == null ) throw new Exception( "no se pudo leer la ranura MwMesh" );
+		_meshDataPath = data.Data;
+		_meshPixels = null;
 		_mwmParts = new Dictionary<string, MWMwmPart>();
 		foreach ( var part in data.Parts )
 		{
@@ -533,12 +539,32 @@ public sealed class MWCarModel : Component
 	{
 		if ( name == null || _mwmParts == null ) return null;
 		if ( _meshCache.ContainsKey( name ) ) return _meshCache[name];
-		if ( !_mwmParts.ContainsKey( name ) ) return null;
-		var part = _mwmParts[name];
-		var builder = Model.Builder.WithName( part.Name );
-		foreach ( var grp in part.Groups ) builder.AddMesh( GroupMesh( grp ) );
+		// tuneo 06: "<malla>~L" = la misma malla reflejada en Y (la llanta izquierda se arma desde la derecha en vez de guardarse dos
+		// veces; mismo reflejo que make_car_model.solid_groups(mirror=True)). La tarea 15 lo devolvió: el commit del tuneo 07 lo
+		// había pisado y las llantas izquierdas no salían ("nombra la malla '..~L', que no está en MwMesh").
+		bool mirror = name.EndsWith( "~L" );
+		string srcName = mirror ? name.Substring( 0, name.Length - 2 ) : name;
+		if ( !_mwmParts.ContainsKey( srcName ) ) return null;
+		var part = _mwmParts[srcName];
+		var builder = Model.Builder.WithName( mirror ? part.Name + "_mirror" : part.Name );
+		var allMin = Vector3.One * float.MaxValue;
+		var allMax = Vector3.One * float.MinValue;
+		bool any = false;
+		foreach ( var grp in part.Groups )
+		{
+			var mesh = GroupMesh( grp, mirror );
+			if ( mesh == null ) continue;
+			if ( _groupHasVerts )
+			{
+				any = true;
+				allMin = new Vector3( MathF.Min( allMin.x, _groupMin.x ), MathF.Min( allMin.y, _groupMin.y ), MathF.Min( allMin.z, _groupMin.z ) );
+				allMax = new Vector3( MathF.Max( allMax.x, _groupMax.x ), MathF.Max( allMax.y, _groupMax.y ), MathF.Max( allMax.z, _groupMax.z ) );
+			}
+			builder.AddMesh( mesh );
+		}
 		var model = builder.Create();
 		_meshCache[name] = model;
+		_meshBounds[name] = any ? new BBox( allMin, allMax ) : new BBox( Vector3.Zero, Vector3.Zero );
 		return model;
 	}
 
@@ -568,27 +594,38 @@ public sealed class MWCarModel : Component
 		string key = name + "#" + group;
 		if ( _meshCache.ContainsKey( key ) ) return _meshCache[key];
 		var builder = Model.Builder.WithName( key );
-		builder.AddMesh( GroupMesh( _mwmParts[name].Groups[group] ) );
+		var mesh = GroupMesh( _mwmParts[name].Groups[group], false );
+		if ( mesh != null ) builder.AddMesh( mesh );
 		var model = builder.Create();
 		_meshCache[key] = model;
 		return model;
 	}
 
-	/// <summary>Malla de un grupo del .mwm con su material (la carrocería usa la copia local de la pintura).</summary>
-	Mesh GroupMesh( MWMwmGroup grp )
+	// caja del último grupo armado por GroupMesh (en .csx no hay out; BBox.AddPoint no cambiaba nada: se calcula a mano)
+	Vector3 _groupMin;
+	Vector3 _groupMax;
+	bool _groupHasVerts;
+
+	/// <summary>
+	/// Malla de un grupo del .mwm con su material (la carrocería usa la copia local de la pintura); mirror = reflejada en Y
+	/// (tuneo 06). Deja su caja en _groupMin/_groupMax. null si los datos del grupo no se pudieron leer.
+	/// </summary>
+	Mesh GroupMesh( MWMwmGroup grp, bool mirror )
 	{
+		if ( !DecodeGroup( grp ) ) return null;
 		var mat = Material.Load( grp.Material );
 		if ( grp.Material.EndsWith( "/paint.vmat" ) && _paintMat != null ) mat = _paintMat;
 		int nv = grp.C.Length;
 		int ni = grp.I.Length;
 		var v = grp.V;
 		var verts = new Vertex[nv];
-		var bbox = new BBox( Vector3.One * float.MaxValue, Vector3.One * float.MinValue );
+		var gMin = Vector3.One * float.MaxValue;
+		var gMax = Vector3.One * float.MinValue;
 		for ( int i = 0; i < nv; i++ )
 		{
 			int o = i * 8;
-			var pos = new Vector3( v[o], v[o + 1], v[o + 2] );
-			var nrm = new Vector3( v[o + 3], v[o + 4], v[o + 5] );
+			var pos = new Vector3( v[o], mirror ? -v[o + 1] : v[o + 1], v[o + 2] );
+			var nrm = new Vector3( v[o + 3], mirror ? -v[o + 4] : v[o + 4], v[o + 5] );
 			uint c = grp.C[i];
 			// tangente cualquiera perpendicular a la normal (el .mwm no trae): con (0,0,0) el sombreado da NaN y
 			// la malla sale negra en algunas escenas (tarea 15, dentro de Sandbox)
@@ -597,14 +634,105 @@ public sealed class MWCarModel : Component
 			{
 				Color = new Color32( (byte)(c & 255u), (byte)((c >> 8) & 255u), (byte)((c >> 16) & 255u), (byte)(c >> 24) )
 			};
-			bbox = bbox.AddPoint( pos );
+			gMin = new Vector3( MathF.Min( gMin.x, pos.x ), MathF.Min( gMin.y, pos.y ), MathF.Min( gMin.z, pos.z ) );
+			gMax = new Vector3( MathF.Max( gMax.x, pos.x ), MathF.Max( gMax.y, pos.y ), MathF.Max( gMax.z, pos.z ) );
 		}
 
 		var mesh = new Mesh( mat );
 		mesh.CreateVertexBuffer<Vertex>( nv, new List<Vertex>( verts ) ); // en .csx solo acepta List
-		mesh.CreateIndexBuffer( ni, new List<int>( grp.I ) );
-		mesh.Bounds = bbox;
+		var indices = new List<int>( grp.I );
+		if ( mirror ) // el reflejo da vuelta el orden de los triángulos
+			for ( int t = 0; t + 2 < ni; t += 3 ) { int tmp = indices[t + 1]; indices[t + 1] = indices[t + 2]; indices[t + 2] = tmp; }
+		mesh.CreateIndexBuffer( ni, indices );
+		_groupHasVerts = nv > 0;
+		_groupMin = gMin;
+		_groupMax = gMax;
+		if ( nv > 0 ) mesh.Bounds = new BBox( gMin, gMax );
 		return mesh;
+	}
+
+	// tarea 15: datos binarios de la malla (formato 2): PNG con los vértices e índices cuantizados (tools/make_mwm_json.py)
+	string _meshDataPath;
+	Color32[] _meshPixels;
+	bool _meshDataFailed;
+
+	/// <summary>
+	/// Tarea 15: llena V, C, I de un grupo del formato 2 leyendo sus píxeles del PNG de datos (la primera vez que se arma). Los
+	/// grupos del formato viejo ya los traen del JSON. Formato y cuantización: docstring de tools/make_mwm_json.py.
+	/// APROXIMACIÓN: posiciones, UV y normales cuantizadas a 16 bits (error medido en el 911 Turbo: 0,035 mm, UV 6e-5, normal
+	/// 2e-5); los índices y colores son exactos.
+	/// </summary>
+	bool DecodeGroup( MWMwmGroup g )
+	{
+		if ( g.V != null && g.C != null && g.I != null ) return true;
+		if ( _meshDataFailed ) return false;
+		string label = $"[{MWBaseInfo.Name}] {( Definition != null ? Definition.Label : "?" )}";
+		if ( _meshPixels == null )
+		{
+			Texture tex = string.IsNullOrEmpty( _meshDataPath ) ? null : Texture.Load( _meshDataPath );
+			if ( tex == null || tex.Width <= 1 ) { Log.Error( $"{label}: no se pudo leer los datos de la malla '{_meshDataPath}'" ); _meshDataFailed = true; return false; }
+			_meshPixels = tex.GetPixels( 0 );
+		}
+		var px = _meshPixels;
+		int nv = g.NV;
+		int ni = g.NI;
+		int stride = g.VC ? 5 : 4;
+		if ( g.Pos == null || g.Pos.Length < 6 || g.Uv == null || g.Uv.Length < 4 || g.VOff < 0 || g.IOff < 0
+			|| g.VOff + nv * stride > px.Length || g.IOff + ( ni + 1 ) / 2 > px.Length )
+		{
+			Log.Error( $"{label}: datos de malla fuera de rango ({g.Material})" );
+			_meshDataFailed = true;
+			return false;
+		}
+		float x0 = g.Pos[0], y0 = g.Pos[1], z0 = g.Pos[2], sx = g.Pos[3], sy = g.Pos[4], sz = g.Pos[5];
+		float u0 = g.Uv[0], v0 = g.Uv[1], su = g.Uv[2], sv = g.Uv[3];
+		float kn = 1f / 32767f; // (en .csx no hay const local)
+		var v = new float[nv * 8];
+		var c = new uint[nv];
+		var idx = new int[ni];
+		for ( int i = 0; i < nv; i++ )
+		{
+			int o = g.VOff + i * stride;
+			var p0 = px[o];
+			var p1 = px[o + 1];
+			var p2 = px[o + 2];
+			var p3 = px[o + 3];
+			int w = i * 8;
+			v[w] = x0 + ( p0.r | ( p0.g << 8 ) ) * sx;
+			v[w + 1] = y0 + ( p0.b | ( p0.a << 8 ) ) * sy;
+			v[w + 2] = z0 + ( p1.r | ( p1.g << 8 ) ) * sz;
+			float nx = ( ( p2.b | ( p2.a << 8 ) ) - 32768 ) * kn;
+			float ny = ( ( p3.r | ( p3.g << 8 ) ) - 32768 ) * kn;
+			float nz = ( ( p3.b | ( p3.a << 8 ) ) - 32768 ) * kn;
+			float len = MathF.Sqrt( nx * nx + ny * ny + nz * nz );
+			if ( len > 0f ) { nx /= len; ny /= len; nz /= len; }
+			v[w + 3] = nx;
+			v[w + 4] = ny;
+			v[w + 5] = nz;
+			v[w + 6] = u0 + ( p1.b | ( p1.a << 8 ) ) * su;
+			v[w + 7] = v0 + ( p2.r | ( p2.g << 8 ) ) * sv;
+			if ( g.VC )
+			{
+				var p4 = px[o + 4];
+				c[i] = (uint)p4.r | ( (uint)p4.g << 8 ) | ( (uint)p4.b << 16 ) | ( (uint)p4.a << 24 );
+			}
+			else c[i] = g.Rgba;
+		}
+		for ( int j = 0; j + 1 < ni; j += 2 )
+		{
+			var p = px[g.IOff + ( j >> 1 )];
+			idx[j] = p.r | ( p.g << 8 );
+			idx[j + 1] = p.b | ( p.a << 8 );
+		}
+		if ( ( ni & 1 ) == 1 )
+		{
+			var p = px[g.IOff + ( ni >> 1 )];
+			idx[ni - 1] = p.r | ( p.g << 8 );
+		}
+		g.V = v;
+		g.C = c;
+		g.I = idx;
+		return true;
 	}
 
 	// ================================================================ piezas (tuneo 05)
@@ -787,6 +915,11 @@ public sealed class MWCarModel : Component
 			var tire = _tires[i];
 			if ( tire == null || !tire.IsValid() ) continue;
 			bool left = i == 0 || i == 2;
+			// tarea 19: el freno de serie ya lleva horneado el marcador de la llanta de serie (make_car_model.py); con otra llanta
+			// se corre la diferencia (CarRenderInfo ~3374: marcador × escala de ancho, hacia adentro: +Y a la derecha, -Y a la izquierda)
+			float stockMark = _info.BrakeMarkerY != null && _info.BrakeMarkerY.Length >= 2 ? _info.BrakeMarkerY[i < 2 ? 0 : 1] : 0f;
+			float newMark = stockMark;
+			float brakeScale = 1f;
 			var stockModel = MeshModel( left ? "tire_left" : "tire_right" );
 			Model model = null;
 			string name = null;
@@ -801,6 +934,7 @@ public sealed class MWCarModel : Component
 			{
 				tire.Model = stockModel;
 				tire.GameObject.LocalScale = Vector3.One;
+				MoveBrake( i, left, 0f );
 				continue;
 			}
 			tire.Model = model;
@@ -815,7 +949,17 @@ public sealed class MWCarModel : Component
 			float rs = modelRadius > 0f ? radius / modelRadius : 1f;
 			float ws = modelWidth > 0f ? stockWidth / modelWidth : 1f;
 			tire.GameObject.LocalScale = new Vector3( rs, ws, rs );
+			if ( opt.BrakeMarkerY != null && opt.BrakeMarkerY.Length >= 2 ) newMark = opt.BrakeMarkerY[i < 2 ? 0 : 1];
+			MoveBrake( i, left, newMark * ws - stockMark );
 		}
+	}
+
+	/// <summary>Tarea 19: corre el freno de la rueda i hacia adentro (metros, en el eje Y del modelo; a la izquierda el signo se invierte).</summary>
+	void MoveBrake( int i, bool left, float inwardMeters )
+	{
+		if ( _brakes == null || _brakes[i] == null || !_brakes[i].IsValid() ) return;
+		float y = inwardMeters * MWSpace.MetersToInches;
+		_brakes[i].GameObject.LocalPosition = new Vector3( 0f, left ? -y : y, 0f );
 	}
 
 	/// <summary>Tipo Prefab: prende las copias locales de la pieza elegida de la ranura y apaga las de las otras.</summary>
@@ -958,6 +1102,8 @@ public sealed class MWModelInfo
 	public List<float[]> TireOffsets { get; set; }
 	public float[] BoundsMin { get; set; }
 	public float[] BoundsMax { get; set; }
+	/// <summary>Tarea 19: marcador FRONT/REAR_BRAKE (m) que ya lleva horneado el freno de serie [delante, detrás].</summary>
+	public float[] BrakeMarkerY { get; set; }
 	public string BrakeLightOff { get; set; }
 	public string BrakeLightOn { get; set; }
 	/// <summary>Marcadores de las piezas del auto (tools/make_car_model.py).</summary>
@@ -980,9 +1126,17 @@ public sealed class MWPrefabMarkerSource
 	public GameObject Object { get; set; }
 }
 
-/// <summary>Modelo .mwm en JSON (tools/make_mwm_json.py).</summary>
+/// <summary>
+/// Ranura MwMesh (tools/make_mwm_json.py). Formato 2 (tarea 15): índice con Data = PNG de datos y, en cada grupo, NV/NI/VOff/
+/// IOff/Pos/Uv/VC/Color; V, C, I se llenan al decodificar (MWCarModel.DecodeGroup). Formato viejo (autos publicados antes de
+/// la tarea 15): sin Data y con V, C, I en el JSON.
+/// </summary>
 public sealed class MWMwmFile
 {
+	public int Format { get; set; }
+	/// <summary>Formato 2: ruta del PNG con los datos binarios (null en el formato viejo).</summary>
+	public string Data { get; set; }
+	public int Width { get; set; }
 	public List<MWMwmPart> Parts { get; set; }
 }
 
@@ -1000,6 +1154,19 @@ public sealed class MWMwmGroup
 	/// <summary>Color RGBA por vértice (uint32).</summary>
 	public uint[] C { get; set; }
 	public int[] I { get; set; }
+	/// <summary>Formato 2: vértices e índices del grupo.</summary>
+	public int NV { get; set; }
+	public int NI { get; set; }
+	/// <summary>Formato 2: primer píxel de los vértices y de los índices en el PNG de datos.</summary>
+	public int VOff { get; set; }
+	public int IOff { get; set; }
+	/// <summary>Formato 2: cuantización de la posición: mínimo x, y, z y paso x, y, z.</summary>
+	public float[] Pos { get; set; }
+	/// <summary>Formato 2: cuantización de la UV: mínimo u, v y paso u, v.</summary>
+	public float[] Uv { get; set; }
+	/// <summary>Formato 2: color por vértice en el PNG (si no, Rgba para todo el grupo; no se llama Color para no tapar el tipo).</summary>
+	public bool VC { get; set; }
+	public uint Rgba { get; set; }
 }
 
 

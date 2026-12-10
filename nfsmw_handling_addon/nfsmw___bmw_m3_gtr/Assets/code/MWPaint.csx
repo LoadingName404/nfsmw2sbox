@@ -22,6 +22,11 @@ public sealed class MWPaintInfo
 	public float[] Tint { get; set; }
 	/// <summary>MetallicScale del material de luz. APROXIMACIÓN: s&amp;box no tiene el envmap ni el especular de MW.</summary>
 	public float Metalness { get; set; }
+	/// <summary>
+	/// Valor de TextureRoughness del paint.vmat del auto (tools/make_car_model.py; carparts.PAINT_VMAT_ROUGHNESS). 0 = no viene:
+	/// auto generado antes de la tarea 17, cuyo paint.vmat lleva 0,3 (ver MWCarPaint.ShaderRoughnessTexture).
+	/// </summary>
+	public float VmatRoughness { get; set; }
 
 	public static MWPaintInfo Parse( string json )
 	{

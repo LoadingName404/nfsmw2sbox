@@ -204,7 +204,7 @@ public static class MWSndMath
 	}
 
 	/// <summary>bSin con ángulo de 16 bits (0..65535 = 0..2π).</summary>
-	public static float BSin( int angle ) => MathF.Sin( (angle & 0xFFFF) * (MathF.PI * 2f / 65536f) );
+	public static float BSin( int angle ) => MathF.Sin( (angle & 0xFFFF) * (MWU.PI * 2f / 65536f) );
 
 	/// <summary>Volumen 0..32767 de AEMS a ganancia lineal.</summary>
 	public static float Vol( float v ) => Math.Clamp( v, 0f, 32767f ) / 32767f;

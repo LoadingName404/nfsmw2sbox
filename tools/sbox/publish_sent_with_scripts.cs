@@ -9,7 +9,7 @@
 //   sbox-cli --call run_csharp '{"path":".../tools/sbox/publish_sent_with_scripts.cs"}'
 // Por defecto es una PRUEBA EN SECO (lista lo que subiría y avisa si falta algo). Para publicar de verdad cambiar
 // Publicar a true. Publicar sube al paquete del .sent (org/ident de su configuración): solo el usuario decide hacerlo.
-bool Publicar = true;
+bool Publicar = false; // true SOLO si el usuario lo pide (tarea 15 lo volvió a false: había quedado en true)
 string Sent = "entity/bmw_m3_gtr.sent";
 string[] Prefabs = { "entity/nfsmw_bmw_m3_gtr.prefab", "entity/mw_base_files.prefab" }; // el del auto (lo suyo) + el manifiesto de la base (lo común)
 string[] Carpetas = { "code", "mw_addon/cars", "mw_addon/common" }; // .csx a incluir (relativas a Assets)

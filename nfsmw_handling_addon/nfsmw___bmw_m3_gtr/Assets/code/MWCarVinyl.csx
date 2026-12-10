@@ -44,6 +44,9 @@ public sealed class MWVinylEntry
 	public int NumColors { get; set; }
 	public int Size { get; set; }
 	public int[] Palette { get; set; }
+	/// <summary>Tarea 15: ruta del PNG del vinilo (viaja con el paquete del addon, no como script).</summary>
+	public string File { get; set; }
+	/// <summary>Formato viejo (autos publicados antes de la tarea 15): el PNG en base64 dentro del JSON.</summary>
 	public string Png { get; set; }
 }
 
@@ -267,12 +270,23 @@ public sealed class MWCarVinyl : Component
 		{
 			_entry = e;
 			_pixels = null;
-			if ( _b64 == null ) _b64 = new MWBase64();
-			var bytes = _b64.Decode( e.Png );
-			var bmp = Bitmap.CreateFromBytes( bytes );
-			if ( bmp == null ) { Log.Warning( $"[{MWBaseInfo.Name}] vinilo {e.Name}: no se pudo leer la imagen" ); _working = false; return; }
-			_size = bmp.Width;
-			_pixels = bmp.GetPixels32();
+			if ( !string.IsNullOrEmpty( e.File ) )
+			{
+				// tarea 15: PNG suelto; Texture.Load lo decodifica sin premultiplicar y GetPixels da los bytes tal cual (probado)
+				var tex = Texture.Load( e.File );
+				if ( tex == null || tex.Width <= 1 ) { Log.Warning( $"[{MWBaseInfo.Name}] vinilo {e.Name}: no se pudo leer {e.File}" ); _working = false; return; }
+				_size = tex.Width;
+				_pixels = tex.GetPixels( 0 );
+			}
+			else
+			{
+				if ( _b64 == null ) _b64 = new MWBase64();
+				var bytes = _b64.Decode( e.Png );
+				var bmp = Bitmap.CreateFromBytes( bytes );
+				if ( bmp == null ) { Log.Warning( $"[{MWBaseInfo.Name}] vinilo {e.Name}: no se pudo leer la imagen" ); _working = false; return; }
+				_size = bmp.Width;
+				_pixels = bmp.GetPixels32();
+			}
 		}
 		if ( _pixels == null || _pixels.Length < _size * _size ) { _working = false; return; }
 		BuildLut( e );

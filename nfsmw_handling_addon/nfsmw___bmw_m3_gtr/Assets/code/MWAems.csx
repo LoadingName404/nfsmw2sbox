@@ -531,7 +531,7 @@ public sealed class MWAemsRuntime
 		float inc = _period / period;
 		while ( n.F >= 1f ) n.F -= 1f;
 		float o;
-		if ( n.N == 0 ) o = MathF.Sin( Ftoi( n.F * 1024f ) * (MathF.PI * 2f / 1024f) ) * amp; // iSNDsin: 1024 por vuelta
+		if ( n.N == 0 ) o = MathF.Sin( Ftoi( n.F * 1024f ) * (MWU.PI * 2f / 1024f) ) * amp; // iSNDsin: 1024 por vuelta
 		else if ( n.N == 1 ) o = n.F >= 0.5f ? amp : 0f;
 		else if ( n.N == 2 ) o = n.F * amp;
 		else o = n.F < 0.5f ? n.F * 2f * amp : (1f - n.F) * 2f * amp;

@@ -75,7 +75,7 @@ def main():
     run("movimiento de carrocería", "make_body_motion.py", ASSETS, car)
     run("HUD", "make_hud.py", ASSETS)
     run("calcomanías (comunes)", "make_decals.py", "--common")
-    run("modelo a JSON", "make_mwm_json.py", car)
+    run("malla (índice + PNG, tarea 15)", "make_mwm_json.py", car)
     run("sonido de choques", "make_collision_sound.py", car)
     run("sonido del addon (GINSU, AEMS)", "make_engine_loops.py", car)
     run("color de serie", "carparts.py", car)

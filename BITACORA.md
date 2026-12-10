@@ -33,10 +33,10 @@ python -I tools/make_camera.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bm
 python -I tools/make_body_motion.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets bmwm3gtre46
 python -I tools/make_hud.py nfsmw_handling_addon/nfsmw___bmw_m3_gtr/Assets      # HUD: texturas mw/textures/hud + data/hud/hud_singlerace.json
 python -I tools/make_decals.py --common            # tuneo 07: catálogo común de calcomanías (data/decals/decals.json)
-python -I tools/make_vinyls.py bmwm3gtre46         # tuneo 07: vinilos del auto (data/vinyls/vinyls_<auto>.json; después de carparts.py)
+python -I tools/make_vinyls.py bmwm3gtre46         # tuneo 07: vinilos del auto (data/vinyls/vinyls_<auto>.json + mw_addon/cars/<auto>/vinyls/*.png; después de carparts.py)
 python -I tools/ghidra/ghidra_decomp.py build     # código de PC decompilado en re/speed_decomp/ (lento)
 # addon de Sandbox (después de lo anterior; desde 2026-12-03 todo escribe directo en el addon):
-python -I tools/make_mwm_json.py bmwm3gtre46      # modelo .mwm -> JSON (los .csx no leen binarios)
+python -I tools/make_mwm_json.py bmwm3gtre46      # modelo .mwm -> índice JSON + mw_addon/cars/<auto>/mwmesh.png (tarea 15; --check compara)
 python -I tools/make_collision_sound.py          # sonido de choques (después de make_fx.py): stitches, FX_Scrape, mw_addon/sound/collision/
 python -I tools/make_engine_loops.py              # (también exporta los módulos AEMS con aems_sim.py) sonido del addon: bucles GINSU acel./desacel., muestras CARSFX a 48 kHz, mw_addon/sound/*.json (después de make_sound.py y mixmap.py)
 python -I tools/make_addon_data.py [auto]         # JSON -> mw_addon/cars/<auto>/<ranura>.csx, mw_addon/common/*.csx, prefab del auto (MWCarDefinition + su MWAddonFiles) y manifiesto de la base entity/mw_base_files.prefab
@@ -67,7 +67,7 @@ python -I tools/new_car.py --fit <handling.json> <geometria.json>   # copia la g
 | `sbox/test_parts.cs` | (tuneo 05, `run_csharp` en Play) Aparece el 911 de prueba, el BMW y el buggy, cambia piezas con `GameManager.ChangeProperty` y lista piezas, marcadores, escapes, flares, ruedas y aero; `MODE = "shot:..."` deja una cámara para `camera_screenshot`. |
 | `carparts.py` | (tuneo 01) Lector de la base de piezas de `GLOBAL/GLOBALB.BUN`: piezas (`DBCarParts`), `CarTypeInfos`, materiales de luz y `PresetRides`; `stock_paint(auto)`. Solo (`python -I tools/carparts.py`) lista la pintura de serie de cada auto. Con `<auto>` escribe `data/paint/paint_<auto>.json` y `data/paint/paints.json` (tuneo 02; `make_all.py` lo corre). Formato en "Tuneo: investigación". |
 | `bchunk.py` | Árbol de bChunks (u32 id, u32 tamaño; bit 31 = contenedor). Nombres de `symbols/bchunks.txt`. |
-| `make_mwm_json.py` | `.mwm` → JSON para el addon (los `.csx` no leen binarios). |
+| `make_mwm_json.py` | `.mwm` → malla del addon (tarea 15): índice chico `mw_addon/<auto>.mwm.json` (ranura `MwMesh`) + datos binarios cuantizados a 16 bits en `mw_addon/cars/<auto>/mwmesh.png` (los `.csx` no leen binarios, pero sí los píxeles de un PNG). Formato en su docstring; `--check` decodifica y da el error máximo. |
 | `make_engine_loops.py` | Sonido del addon (`MWCarSound.csx`): bucles GINSU cortos (ciclos completos ≥ 45 ms desde la posición de la RPM, cruce de 0,5 ms en la unión como el salto de GINSU) cada 3 % de RPM para las grabaciones de aceleración (61) y desaceleración (46) → `mw_addon/engine/<engineaudio>/{accel,decel}_<rpm>.wav` (una carpeta por grabación GINSU; el BMW usa `tvr_cerb`; los `.meta` con GUID se conservan al regenerar); muestras de los CARSFX que se usan, remuestreadas a 48 kHz con bucle en el `.meta` → `mw_addon/sound/<tipo>/`; `sound_<auto>.json` (engine_<auto>.json con rutas nuevas + `Ginsu`) y `mixmap.json` (palabras del `.mxb`, reverb y bASin). |
 | `make_addon_data.py` | (tareas 04/05) `make_addon_data.py [auto] [--prefab ruta] [--base] [--addon <Assets> --folder <carpeta>]`. Empaqueta los JSON del auto en `mw_addon/cars/<auto>/<ranura>.csx` (ranuras sin fuente se omiten: caen a `BaseCar`/`SoundCar`) y lo común en `mw_addon/common/`; rellena `MWCarDefinition` y el `MWAddonFiles` del prefab del auto **solo con lo suyo** (datos + materiales; si el prefab no existe lo crea copiando el del BMW con GUIDs nuevos: `entity/nfsmw_<auto>.prefab`). Lo común (todos los `code/*.csx`, `mw_addon/common/`, texturas fx/HUD, `skid_road.vmat`, biblioteca de sonido y bucles GINSU) va en el manifiesto `entity/mw_base_files.prefab` (prefab sin `.sent`; se regenera siempre, `--base` = solo eso). `--addon <Assets> --folder mwcar_<org>_<auto>` = auto de un tercero: todo bajo esa carpeta del otro proyecto (`data/<ranura>.csx` + `<auto>.prefab`), sin tocar la base; **no copia modelo ni sonido propios** (usan `BaseCar`/`SoundCar`). Los publicadores `tools/sbox/publish_sent_with_scripts.cs` y `publish_workshop.cs` suman los dos manifiestos. |
 | `make_all.py` | (tarea 05) `--list` y `<auto>`: vlt_extract → make_carspec → make_car_model → make_fx → make_sound → mixmap → make_skid_tex → make_camera → make_body_motion → make_hud → make_mwm_json → make_collision_sound → make_engine_loops → make_addon_data; para en el primer error nombrando el paso. `--list` filtra `pvehicle` por nombre (sin `cop*`, `cs_*`, `traf*`, `semi*`, `trailer*` ni clases padre). `--solo-sonido` **no implementado** (lo decide el usuario). |
@@ -90,7 +90,7 @@ python -I tools/new_car.py --fit <handling.json> <geometria.json>   # copia la g
 | `make_camera.py` | Cámara de manejo → `Assets/data/camera/camera_<auto>.json`: `ecar` CameraInfo_* → `camerainfo` (LAG, HEIGHT, LATOFFSET, ANGLE, FOV, TILTING, SELECTABLE; índice 0 = pantalla completa) por POV; de speed.exe: tablas de ajuste por POV (tTable de entradas de 0xB0 bytes en 0x8EE040, por velocidad/71 m/s), CameraAccelerationCurve, GearChanging, ImpactH/V, lag según velocidad (0x8EE0CC), ruido (0x8EDF30/70/B0), Graph de dirección (0x8EE02C), umbrales/escalas del oyente de choques de CDActionDrive (FUN_00472460: 0x894B64/0x890DC4, 0x894820/0x8916CC, 0x8945EC/0x890EA8); `simsurface` CAMERA_NOISE. Los inmediatos (cantidad/mín/máx de tablas armadas en la pila) van en la herramienta con su dirección. |
 | `feng.py` | Paquetes FEng (`.fng`, chunk 0x30203 o 0x30210 comprimido en los `.BUN`), port de `FEPackageReader`: recursos (`RsNm`/`RsRq`), objetos (`ObjD`: tipo, hash, GUID, padre, datos estáticos `SA` = FEObjData/FEImageData/FEMultiImageData, texto, justificación, texturas de multiimagen) y scripts (`Sh`, pistas `FI` + offset `To` = u32 en PC, claves `Kd`: la 1.ª es la base, el resto deltas; colores b,g,r,a). Pose inicial = script Init. Nombres quitados: solo hash `FEHashUpper`. `python -I tools/feng.py <bun> [paquete] [regex]`. |
 | `make_hud.py` | HUD (tarea 08): texturas de `HUDS_Custom_00.bin` (TACH_FILL/TACH_NEEDLE/<rpm>_LINES/TURBO_*), `HUDTEXRACE.BIN` (Redline_Color/REDLINE_MASK, Meter_Backing2/HEATMETERMASKTOP) e `InGameA.bun` (Shift_Up_Icon, N20_Icon) → `Assets/mw/textures/hud/`; layout de `HUD_SingleRace.fng` (InGameB.bun) → `Assets/data/hud/hud_singlerace.json` (posición absoluta en 640×480 con origen al centro, ángulo, escalas, color, z, máscara y PivotRot de multiimágenes, scripts de la luz de cambio, ícono de nitro y fundido). |
-| `make_vinyls.py` | (tuneo 07) Vinilos de `CARS/<AUTO>/VINYLS.BIN` (P8 512², textura + `_MASK`) → `Assets/data/vinyls/vinyls_<auto>.json`: por vinilo grupo, número, `Remap`, paleta y una PNG RGB en base64 (R = índice de color, G = máscara 0..128); `Default` = vinilo del preset de la historia (`PresetRides`, ranuras 77 y 79–81). `--medir` da tamaños. `make_all.py` lo corre (paso "vinilos"). |
+| `make_vinyls.py` | (tuneo 07) Vinilos de `CARS/<AUTO>/VINYLS.BIN` (P8 512², textura + `_MASK`) → `Assets/data/vinyls/vinyls_<auto>.json`: por vinilo grupo, número, `Remap`, paleta y la ruta de su PNG RGB en `mw_addon/cars/<auto>/vinyls/<nnn>_<nombre>.png` (R = índice de color, G = máscara 0..128; hasta la tarea 15 iba en base64 dentro del JSON); `Default` = vinilo del preset de la historia (`PresetRides`, ranuras 77 y 79–81). `--medir` da tamaños. `make_all.py` lo corre (paso "vinilos"). |
 | `make_decals.py` | (tuneo 07) Calcomanías. `--common`: las 204 (102 marcas × color/blanca) y los dígitos `NUMBER_LEFT/RIGHT_0..9` de `CARS/TEXTURES.BIN` (DXT3) → `Assets/data/decals/decals.json` (PNG RGBA base64, versiones `_RECT` y `_WIDE`). `plan(auto)` (lo llama `make_car_model.py`): modelos de calcomanía del auto por ubicación y kit → mallas `decal_<ubicación>[_kitxx]` del `.mwm` + `data/decals/decals_<auto>.json`. `--medir <auto>...`. |
 | `make_skid_tex.py` | Textura de marcas: SKID_ROAD con alfa ×2, transpuesta para `SceneLineObject` (que pone la coordenada a lo largo de la línea en V). |
 | `make_sound.py` | Copia los `.gin` (GINSU) del auto según `engineaudio`, extrae chirridos de `SKID_BIG_MB.abk`, vuelca parámetros de mezcla a `Assets/data/sound/engine_<auto>.json`. Además: `PhysicsRPM_Map` (16 floats), `Shift` (shiftpattern elegido con `ShiftSND`/UpgradeSpecs como `EAXCar::EAXCar`; stShiftPair = Int16 RPM, Int16 Time; curvas Bézier 4×4), `Sweeteners`/`Whine` (`SweetBank`), `Turbo` (turbosfx de `TurboSND`; vacío si es `default`), `Nitrous`/`Wind`/`RoadNoise` (audiosystem/mostwanted `AEMS_NOSBanks`/`AEMS_WNBanks`/`AEMS_RNBanks`) y `SurfaceRoadNoiseLoop` (simsurface → loop). Cada muestra = `{File, Rate, LoopStart, LoopEnd}` (WAV en `Assets/mw/sound/<tipo>/`). `--turbo <colección>` fuerza un turbo de prueba. |
@@ -387,7 +387,7 @@ agrega, con valor por defecto). Los valores iniciales son literales (regla de `.
 | `ModelType` | enum `MWModelType { Mw, Prefab }` | `Mw` | — | `Mw`: `MWCarModel` arma la malla de `MwModel` + `MwMesh`. `Prefab`: hijos del prefab (ver "Tipo Prefab"). |
 | `Handling` | ScriptResource | — | no (cae a `BaseCar`) | Estadísticas: `CarSpec` (`data/cars/<auto>.json`) → `MWVehicle` (y por él suspensión, motor, choques). |
 | `MwModel` | ScriptResource | — | solo `Mw` (cae a `BaseCar`) | `mw/cars/<auto>/<auto>.json`: TireOffsets, caja, marcadores, material de freno → `MWCarModel`. |
-| `MwMesh` | ScriptResource | — | solo `Mw` (cae a `BaseCar`) | `<auto>.mwm.json` → `MWCarModel`. |
+| `MwMesh` | ScriptResource | — | solo `Mw` (cae a `BaseCar`) | `<auto>.mwm.json` → `MWCarModel` (tarea 15: índice; los datos van en el PNG que nombra `Data`). |
 | `CarFx` | ScriptResource | — | no | `carfx_<auto>.json`: flares, `NOSEffect`, blowoff → `MWCarLights`, `MWExhaustFx`. |
 | `TireFx` | ScriptResource | — | no | `tirefx_<auto>.json` → `MWTireEffects`. |
 | `CollisionFx` | ScriptResource | — | no | `collisionfx_<auto>.json` → `MWCollisionFx`. |
@@ -1039,12 +1039,28 @@ Dato: preset `M3GTRCAREERSTART` de `PresetRides` (y `E3_DEMO_BMW`): pintura `MET
   (`MWCarModel.PaintMaterial`, antes solo se creaba si había ranura `Paint`; ahora siempre que el modelo tenga `paint.vmat`):
   `g_vColorTint` = color × difuso medio del material de luz del tipo (`MWPaintCatalog.LightMaterialOf`: `REGPAINTRED`,
   `METPAINTSILVER`, `PEARL`, `CUSTOMPAINT_11` cromo, `CUSTOMPAINT_12` mate; del dato común `paints`), `g_flMetalness` y
-  `g_flRoughnessScaleFactor` (= rugosidad deseada / 0,3 de la textura constante del `.vmat`). **El `Vector4` del tinte lo
+  `g_flRoughnessScaleFactor` (**corregido en la tarea 17**, ver abajo; antes = rugosidad deseada / 0,3). **El `Vector4` del tinte lo
   interpreta el shader como sRGB**: medido con mate gris 0,2 y 0,8 en el capó (69 y 207 de 255, lo que da sRGB y no lineal).
 - `APROXIMACIÓN:` por tipo (metalicidad / rugosidad): brillante 0 / 0,1; metalizada 0,9 / 0,35; perlada 0,5 / 0,2 (sin el cambio de
   color con el ángulo; usa el material `PEARL` genérico aunque cada preset de perlada tiene el suyo); cromo 1 / 0,02; mate 0 / 1.
   Elegidos mirando capturas del BMW (rojo de serie en los cinco tipos: brillante y mate se parecen porque el especular es poco
   visible con la luz de Sandbox; metalizada y cromo se oscurecen y reflejan). **No** comparados con MW: eso lo hace el usuario.
+- **Tarea 17 (2026-12-09): rugosidad con Borealis.** El usuario vio los tipos cambiados (mate brillante, gloss mate, cromo mate oscuro).
+  Causa, medida en Play con `tools/sbox/test_paint.cs` (autos en fila con `g_flMetalness`/`g_flRoughnessScaleFactor` a mano): en el
+  shader `complex` actual el factor escala la **suavidad**, no la rugosidad (`rugosidad = 1 - textura × factor`; más factor = más
+  espejo; el 0,3 de `TextureRoughness` queda 0,7 por el `processor=Inverse`). El código suponía lo contrario, así que el gloss (0,1)
+  salía con rugosidad ≈ 0,77 y el mate (factor 3,3) con rugosidad ≈ 0 (brillante). **Arreglo:** `paint.vmat` lleva textura constante
+  **0,5** (la inversión la deja igual; `make_car_model.py`) y `MWCarPaint.RoughnessFactor( r ) = 2·(1 - r)` (0..2, sin saturar).
+  Los valores por tipo (`Roughness`/`Metalness`) **no cambiaron**: con la fórmula bien, gloss 0,1 sale con brillo especular claro,
+  metalizada y perlada medias, cromo espejo, mate plano. `APROXIMACIÓN:` sigue igual (MW no es PBR) y **no se comparó con capturas de
+  MW**. En el entorno gris del editor el cromo/metalizada salen oscuros (un espejo solo refleja el suelo y el cielo grises): si el
+  usuario los ve oscuros frente a MW, el ajuste es bajar `Metalness` del cromo (~0,85) o de la metalizada (~0,7). **Autos aparte:** sus
+  `paint.vmat` siguen con 0,3 (37 en `nfsmw_<auto>/`): hasta regenerarlos con `make_car_project.py` salen ~40 % más brillantes.
+  **Arreglo (2026-12-09, tras las tareas 15-19):** con la fórmula de 0,5 los autos con vmat 0,3 (el shader ve 0,7) salían casi
+  espejo en brillante, metalizada y perlada (lo vio el usuario). Ahora la ranura `Paint` lleva `VmatRoughness` (el valor del vmat,
+  `carparts.PAINT_VMAT_ROUGHNESS` = el de `make_car_model.py`) y `MWCarPaint.ShaderRoughnessTexture` da 1 - ese valor, o 0,7 si no
+  viene (autos publicados antes): factor = (1 - rugosidad) / textura. Así los autos viejos se ven bien con solo actualizar la base.
+  Ojo: un auto con vmat 0,5 y ranura `Paint` vieja (sin el dato) sale mal: regenerar los dos juntos (`make_car_project.py --regen`).
 - **Autos `Prefab`:** `MWCarPaint` busca en las copias locales del modelo (`MWCarModel.PaintRoot`) los materiales cuyo nombre
   lleve `PrefabMaterial` (por defecto `paint`; el buggy de prueba: `exterior`) y les pone una copia con `ModelRenderer.SetMaterial(
   mat, índice )`. Sin ranura `Paint` (`HasStock` falso) y mientras nadie lo edite (blanco brillante) **no toca** el material del
@@ -1235,7 +1251,103 @@ Dato: preset `M3GTRCAREERSTART` de `PresetRides` (y `E3_DEMO_BMW`): pintura `MET
 - Los demás autos llevan vinilos y calcomanías al regenerarlos (`make_all.py` corre las dos herramientas; `make_car_project.py` ya se
   lleva `data/**/*_<auto>.json`): queda para la 08.
 
+## Peso de los datos en multijugador (tarea 15, 2026-12-09)
+
+**Síntoma:** con la base + 35 autos aparte, un amigo que entra se queda en 68 % de la carga.
+
+**Causa (código del motor en `sbox-public` + log del cliente):** el host manda el texto de **todos** los `.csx` montados (menos
+`*.server.csx`) en el snapshot de la tabla de red "Scripts", como **un solo** mensaje confiable, comprimido con LZ4 y partido en
+trozos de 128 KiB. El cliente rechaza un mensaje de más de 1024 trozos ("Chunk total N exceeds 1024 limit", ≈ 128 MiB comprimidos)
+y la carga queda esperando ese snapshot para siempre. Con los 38 autos eran ≈ 609 MB de `.csx` → 1899 trozos (≈ 237 MiB). Casi
+todo eran datos metidos en `.csx` (regla de la tarea 02): `mwmesh.csx` 536 MB (mallas en JSON) y `vinyls.csx` 63 MB (PNG en
+base64). Lo que no es `.csx` (texturas, sonidos, modelos) **no** pasa por esa tabla: viaja con la descarga del paquete.
+
+**Formato elegido (malla y vinilos en PNG sueltos):**
+- **Malla (`mwmesh`, formato 2):** el índice `mw_addon/<auto>.mwm.json` (piezas, grupos, material, cuántos vértices/índices,
+  dónde empiezan y los rangos de cuantización) sigue en `mw_addon/cars/<auto>/mwmesh.csx` (~130 KB); los vértices e índices van en
+  `mw_addon/cars/<auto>/mwmesh.png` (RGBA, 2048 de ancho). Vértice = 4 píxeles (5 con color de vértice) de pares uint16: posición
+  cuantizada con la caja de **la pieza** (sin grietas entre grupos), UV con la del grupo, normal `n·32767+32768`. Índices: 2 por
+  píxel. Error máximo medido: 0,0014 in en posición. `MWCarModel.DecodeGroup` lo decodifica al pedir el grupo
+  (`Texture.Load( ruta ).GetPixels( 0 )`, bytes exactos, probado también el alfa) y sigue leyendo el formato viejo
+  (`V`/`C`/`I` en el JSON) para autos publicados antes.
+- **Vinilos:** cada PNG suelto en `mw_addon/cars/<auto>/vinyls/<nnn>_<nombre>.png`, el JSON con `File` en vez de `Png`
+  (`MWCarVinyl` acepta los dos). 137/137 vinilos del BMW comparados byte a byte con los de base64.
+- Los PNG se listan en `MWAddonFiles.Textures` del prefab (`make_addon_data.py`, `make_car_project.py`) para que se publiquen.
+- **Descartado:** `.vmdl` (habría que compilar un modelo por pieza y grupo, ~2000 por auto, y perder el armado por código de
+  kits/espejado/calcomanías; tampoco arregla solo las sombras de la tarea 20: queda igual que antes) y JSON más compacto (aun a
+  la mitad seguirían siendo ≈ 300 MB por la tabla "Scripts", y el límite lo pone la suma de **todos** los addons montados).
+
+**Tamaños (38 autos):**
+
+| | Antes | Después |
+|---|---|---|
+| Todos los `.csx` (lo que pasa por "Scripts") | ≈ 609 MB | **16,6 MB** |
+| — índices `mwmesh.csx` | 536 MB (malla entera) | 5,0 MB |
+| — `vinyls.csx` | 63 MB | 1,4 MB |
+| `mwmesh.png` (descarga del paquete) | — | 76 MB |
+| PNG de vinilos (descarga del paquete) | — | 47 MB |
+
+Un auto aparte típico (911 Turbo) pasó de 50 a 25 MB en disco. Carga del host antes (log): `game.load ... 39294ms [...
+resources=20455, scripts=4401, scene=12940]`; después no se puede medir sin publicar.
+
+**De paso:** (a) `MWCarModel` había perdido en d2762ec4 el espejado de piezas `~L` (tuneo 06) y las cajas de las mallas: vuelto a
+poner; (b) `tools/sbox/publish_sent_with_scripts.cs` estaba guardado con `Publicar = true` (commit 049d2290): vuelto a `false`.
+
+**Verificado:** BMW aparece con modelo, vinilos y calcomanías (captura); `test_parts_real` con todas las ranuras en 911turbo, a3 y
+bmwm3gtr (ruedas espejadas bien); `test_spawn_drive.cs` 40 s manejando sin errores; los 37 autos aparte y el BMW regenerados sin
+errores (`tools/logs/t15_regen_all.log`). `smoke_test.py` no se corrió tal cual (abre su propio editor y había uno abierto): se
+corrió su script de prueba en el editor abierto. Publicación de la base en seco: 579 archivos, 12 MB, con `mwmesh.png` y los 137
+PNG de vinilos.
+
+**Ojo al publicar:** la base y los autos aparte hay que **republicarlos juntos**. Un auto nuevo con la base vieja no carga la
+malla (la base vieja no sabe leer el PNG); la base nueva sí lee los autos viejos, pero mientras quede un auto viejo montado sus
+`.csx` gordos siguen pasando por "Scripts".
+
+## Caídas de FPS con nitro y choques (tarea 16, 2026-12-09)
+
+**Causa: Breen 1.0.12 (s&box 26.12.08) deja interpretado para siempre todo método que lee una `const` de OTRA clase.**
+Pasa con `MathF.PI`, `Math.PI`, `float.MaxValue`, `int.MaxValue`, una `const` nuestra de otra clase (`MWSpace.MetersToInches`,
+`MWU.PI`), una `const string` de otra clase y **cualquier valor de enum** (nuestro o del motor: `MWShiftStage.X`,
+`FindMode.InSelf`). Ese método no pasa nunca a DirectIL y corre ~20-50 veces más lento (bucle bilineal de 1058 vueltas:
+9,5 ms interpretado contra 0,2-0,5 ms en DirectIL). Sí pasan a DirectIL (tras ~20 llamadas): literales, `const` de la misma
+clase, `static readonly` (también de otra clase) y propiedades estáticas (`Vector3.Zero`). Medido con un componente de prueba
+temporal (borrado) variando una sola cosa por vez; la regla quedó en `tareas/00_COMUN.md`.
+
+**Medición** (`tools/sbox/test_fps_events.cs`, también `smoke_test.py --fps`): BMW con el jugador sentado (cámara, HUD y
+sonido locales), 5 nitros de 1,5 s y 5 choques contra una pared a 90 km/h; tiempo real de cada cuadro. Aislar: lista de
+componentes a apagar en `%TEMP%/mw_fps_off.txt`. Editor con la ventana del juego a media pantalla (8:9).
+
+| | antes | después |
+|---|---|---|
+| sin eventos (mediana / peor) | 7,2 / 29,6 ms | 6,6 / 14-16 ms |
+| nitro activo (mediana) | **28 ms** (las 5 veces) | 6,7-7,1 ms |
+| choque (cuadros > 2× mediana en 3 s) | 18-38 | 1-4 (peor 13-15 ms) |
+
+Reparto con nitro antes del arreglo (apagando uno por uno): HUD ~9 ms (la barra de nitro `MWHudMulti.Update` se recompone en CPU
+cada cuadro mientras baja, con `MathF.PI` → 9-15 ms por llamada), llamas ~7 ms (`MWParticleRenderer` con `MWSpace.*`), sonido
+~5 ms (`MWGinsuLoopBank.Update` y el intérprete AEMS `MWAems` con `MathF.PI`), luces ~1 ms. Los choques: sonido (módulos AEMS) y
+partículas por lo mismo.
+
+**Arreglo** (sin cambiar valores): `MWSpace.MetersToInches/InchesToMeters` y `MWU.Epsilon/PI/TWOPI` pasan de `const` a `static
+readonly`; `MathF.PI` → `MWU.PI` (mismo float) en MWHud, MWCollisionFx, MWCarSfx, MWAems, MWSndUtil, MWCarLights, MWChaseCamera y
+MWBodyMotion; `MWParticleRenderer.Curve` ya no crea un arreglo por llamada y `Apply` calcula las 4 bases de la curva una vez por
+partícula (mismas operaciones en float). Descartado: máscara de CSS (`mask-image` + `mask-angle`) para la barra: el arco no
+coincide y el color sale oscurecido (gamma doble en la capa de máscara); y `Bitmap` no tiene un modo de mezcla "destino × alfa".
+
+**Queda:** (a) el resto del addon sigue con enums y `const` de otras clases en métodos calientes (física, mezclador, AEMS):
+anda, pero interpretado; barrerlo es un trabajo aparte (pendiente 28). (b) Cada 1-2 min sale un pico de ~130 ms con una
+recolección de basura completa (gen2), con o sin nitro/choques: no es de esta tarea (memoria: JSON grandes, tarea 15).
+
+## Tarea 19: frenos metidos en la llanta (2026-12-09)
+
+- Causa: MW no deja el freno en el origen de la llanta: lo corre hacia adentro el Y del marcador `FRONT_BRAKE`/`REAR_BRAKE` que lleva el **modelo de la llanta** (`CarRenderInfo` ~1475 `WheelBrakeMarkerY`; en `Render` ~3374 `brake_trans_pivot.y = marcador × escala de ancho`; sin marcador trasero, el delantero). El port no lo aplicaba: el freno quedaba en la cara de afuera de la llanta y sobresalía 3-8 cm (BMW 4,6 cm, Gallardo 7,6 cm).
+- Arreglo: `make_car_model.py` hornea el marcador del tire de serie en las mallas `brake_*` (`dy` antes de reflejar) y guarda `BrakeMarkerY` en `<auto>.json`; `make_car_parts.py` pone `BrakeMarkerY` [delante, detrás] en cada llanta de tuneo; `MWCarModel.ApplyMwWheels`/`MoveBrake` corre el freno `marcador × escala de ancho − marcador de serie` (+Y a la derecha, −Y a la izquierda). Probado con `tools/sbox/test_brakes.cs` en bmwm3gtr: simétrico, hacia adentro, con 3 llantas de tuneo.
+- Fuera de alcance, pendiente: en el port el freno cuelga del pivote que gira con la rueda (pitch); en MW el freno solo sigue la dirección. Se nota en la pinza.
+- Autos aparte a regenerar para recibir el arreglo: todos (`make_all.py <auto>` o `make_car_project.py --all`); solo se regeneró bmwm3gtr.
+
 ## Dudas abiertas / pendientes
+
+- **Tarea 18 (turbo por nivel de inducción):** hecho en código y datos (`TurboLevels` en `sound_<auto>.json`, `MWCarSound.CheckTurboLevel`), falta probarlo en Play con el Mustang GT (supercargador) tras `make_car_project.py mustanggt --regen`; los autos aparte con turbo necesitan `--all --regen` para recibir `TurboLevels`.
 
 (Las tareas citadas abajo son las viejas, borradas el 2026-12-06; están en el historial de git.)
 
@@ -1292,6 +1404,15 @@ Dato: preset `M3GTRCAREERSTART` de `PresetRides` (y `E3_DEMO_BMW`): pintura `MET
     comparar con MW colores de vinilo y posición de calcomanías. `MWCarPaint.FindTarget` (auto Prefab con varios materiales) usa
     `SetMaterial( mat, i )`, que en s&box no respeta el índice: revisar. Regenerar los 37 autos (08).
 26. **Crash con s&box 26.12.08 (Breen 1.0.9 → 1.0.12), resuelto 2026-12-08:** aparecer cualquier auto cerraba el juego (`AccessViolationException` en `Breen.Value.ThrowWrongType` dentro de `MWNetState.PlaceWheels` compilado a DirectIL; visto en el Visor de eventos). Causa: `var p = t.LocalArm; p.y += ...` (cambiar un componente de un `Vector3`). Confirmado en un editor aparte: con la línea vieja se cae, con `new Vector3( ... )` no. Se reescribieron los 29 sitios con ese patrón (`MWNetState`, `MWSuspensionRacer`, `MWBodyMotion`, `MWChaseCamera`, `MWBody`, `MWCollision`) y la regla quedó en `00_COMUN.md`. Probado: aparece, 8 s quieto y 40 s manejando sin errores. Solo hay que republicar la base (los autos aparte usan su código). Es un bug de Breen: avisar a Facepunch sería útil.
+27. **Peso en multijugador (tarea 15):** hecho el cambio de formato (mallas y vinilos en PNG). Falta: (a) republicar la base y los
+    37 autos juntos y probar con un amigo que entra con todo montado (que pase del 68 %) y medir la carga; (b) `common/decals.csx`
+    sigue con PNG en base64 (1,3 MB: no molesta, se puede pasar a PNG sueltos como los vinilos); (c) la carga sigue sumando los
+    `.csx` de **todos** los addons montados: con muchos más autos o addons ajenos gordos el límite (~128 MiB comprimidos) puede
+    volver.
+28. **Breen y constantes de otras clases (tarea 16):** arreglados el nitro y los choques. Falta barrer los métodos calientes del
+    resto (enums y `const` de otras clases en `MWVehicle`, `MWSuspensionRacer`, `MWEngineRacer`, `MWMixer`, `MWAems`,
+    `MWCarSfx`…: cambiar `const` por `static readonly` o comparar enums por `int` cacheado) y medir el paso de física. Pico de
+    ~130 ms por GC gen2 cada 1-2 min (ver la sección de la tarea 16). Probar en el juego real nitro y choques con varios autos.
 
 ## Herramientas por auto (tarea 05, 2026-12-06)
 

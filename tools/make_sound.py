@@ -132,18 +132,27 @@ def main():
         shift["BankName"] = sp["BankName"]
         shift["Bank"] = export_bank(assets, sp["BankName"], "shifting")
 
-    turbo = {}
-    if pv.get("TurboSND") or force_turbo:
-        cls, coll, _ = pick_upgrade(pv["TurboSND"], 4 - pv.get("induction_upgrades", 0)) if pv.get("TurboSND") else (v.hash32("turbosfx"), 0, 0)
+    def turbo_for(level):
+        """Turbo del nivel de inducción `level` (tarea 18). EAXCar::EAXCar: pick_upgrade con
+        4 - induction_upgrades + nivel actual. {} si es turbosfx/default (CARSFX_Turbo::InitSFX lo desactiva)."""
+        if not (pv.get("TurboSND") or force_turbo):
+            return {}
+        cls, coll, _ = pick_upgrade(pv["TurboSND"], 4 - pv.get("induction_upgrades", 0) + level) if pv.get("TurboSND") else (v.hash32("turbosfx"), 0, 0)
         if force_turbo:
             cls, coll = v.hash32("turbosfx"), v.hash32(force_turbo)
-        if coll != v.hash32("default"):
-            tp = vault.resolved(cls, coll)
-            turbo = scalars(tp)
-            turbo["Collection"] = names(coll)
-            turbo["BankName"] = tp["BankName"]
-            turbo["Forced"] = bool(force_turbo)
-            turbo["Bank"] = export_bank(assets, tp["BankName"], "turbo")
+        if coll == v.hash32("default"):
+            return {}
+        tp = vault.resolved(cls, coll)
+        t = scalars(tp)
+        t["Collection"] = names(coll)
+        t["BankName"] = tp["BankName"]
+        t["Forced"] = bool(force_turbo)
+        t["Bank"] = export_bank(assets, tp["BankName"], "turbo")
+        return t
+
+    # un turbo por nivel de inducción (0..máximo del auto); "Turbo" = el de serie (nivel 0)
+    turbo_levels = [turbo_for(lv) for lv in range(pv.get("induction_upgrades", 0) + 1)]
+    turbo = turbo_levels[0]
 
     sweet = ea.get("SweetBank") or []
     sweeteners = export_bank(assets, sweet[0], "sweeteners") if len(sweet) > 0 else []
@@ -182,7 +191,7 @@ def main():
     keep["Master_Vol"] = int.from_bytes(bytes.fromhex(ea["Master_Vol"]["hex"]), "little") if isinstance(ea.get("Master_Vol"), dict) else 32767
     out = {"EngineAudio": ea_name, "GinsuAccel": files.get("Filename_GinsuAccel"), "GinsuDecel": files.get("Filename_GinsuDecel"), "Skids": skids, "Params": keep,
            "PhysicsRPM_Map": matrix(ea["PhysicsRPM_Map"]) if isinstance(ea.get("PhysicsRPM_Map"), dict) else None,
-           "Shift": shift, "Sweeteners": sweeteners, "Whine": whine, "Turbo": turbo,
+           "Shift": shift, "Sweeteners": sweeteners, "Whine": whine, "Turbo": turbo, "TurboLevels": turbo_levels,
            "Nitrous": nos, "Tranny": tranny, "AemsEngineBank": aems_bank, "AemsEngine": aems_engine,
            "SurfaceSkidType": surf_skid,
            # bancos de cada módulo AEMS (los usa tools/make_engine_loops.py para exportar los módulos)

@@ -87,8 +87,8 @@ public sealed class MWGinsuLoopBank
 		for ( int i = 0; i < n; i++ )
 		{
 			float w = 0f;
-			if ( i == lo ) w = hi == lo ? 1f : MathF.Cos( x * MathF.PI * 0.5f );
-			else if ( i == hi ) w = MathF.Sin( x * MathF.PI * 0.5f );
+			if ( i == lo ) w = hi == lo ? 1f : MathF.Cos( x * MWU.PI * 0.5f );
+			else if ( i == hi ) w = MathF.Sin( x * MWU.PI * 0.5f );
 			var v = _voices[i];
 			if ( w <= 0.001f || silent )
 			{
@@ -336,7 +336,7 @@ public sealed class MWCarSfxTurbo
 	public MWCarSfxTurbo( MWCarSound c )
 	{
 		_c = c;
-		_d = c.Data.Turbo;
+		_d = c.CurrentTurboData; // tarea 18: el turbo del nivel de inducción actual
 		_enabled = _d != null && _d.Bank != null && _d.Bank.Count > 0 && _d.ChargeTime > 0f;
 		if ( !_enabled ) return;
 		c.AddVoice( _spl ); c.AddVoice( _blowoff );
@@ -345,6 +345,15 @@ public sealed class MWCarSfxTurbo
 	}
 
 	public void UpdateParams( float t ) { }
+
+	/// <summary>Tarea 18: suelta las voces antes de rehacer el turbo con otro banco (cambió la mejora de inducción).</summary>
+	public void Dispose()
+	{
+		if ( !_enabled ) return;
+		_spl.Stop(); _blowoff.Stop();
+		_c.RemoveVoice( _spl ); _c.RemoveVoice( _blowoff );
+		_enabled = false;
+	}
 
 	public void ProcessUpdate( float t )
 	{
@@ -627,7 +636,7 @@ public sealed class MWCarSfxWind
 
 	static Vector3 Rotate( Vector3 dir, int angle )
 	{
-		float a = (angle & 0xFFFF) * (MathF.PI * 2f / 65536f);
+		float a = (angle & 0xFFFF) * (MWU.PI * 2f / 65536f);
 		float c = MathF.Cos( a ), s = MathF.Sin( a );
 		return new Vector3( c * dir.x - s * dir.y, s * dir.x + c * dir.y, 0f );
 	}

@@ -3,6 +3,8 @@
 /// s&box: tools/make_addon_data.py guarda cada JSON dentro de un .csx de solo comentario (/* ... */). Las ranuras de
 /// un auto las pide cada componente a su MWCarDefinition (que las lee de un ScriptResource propio o por ruta de la
 /// base) y lo común (mezclador, HUD, sonido de choques) lo lee la base por ruta en mw_addon/common/.
+/// Tarea 15: estos .csx viajan como scripts (el host manda el texto de todos al que se une, en un solo mensaje con tope), así
+/// que aquí van solo JSON chicos; la malla y los vinilos van en PNG sueltos (MWCarModel.DecodeGroup, MWCarVinyl).
 /// </summary>
 public static class MWData
 {

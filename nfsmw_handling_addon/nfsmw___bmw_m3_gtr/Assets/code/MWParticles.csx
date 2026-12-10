@@ -175,22 +175,23 @@ public sealed class MWParticleRenderer
 	/// <summary>Curva cúbica que pasa por las 4 claves (equivale a hermite_basis del juego).</summary>
 	float Curve( float t, float a, float b, float c, float e )
 	{
+		// tarea 16: sin arreglo temporal (antes `new float[] { a, b, c, e }` en cada llamada: 7 por partícula y cuadro)
+		return a * Basis( t, 0 ) + b * Basis( t, 1 ) + c * Basis( t, 2 ) + e * Basis( t, 3 );
+	}
+
+	/// <summary>Polinomio de Lagrange de la clave i (mismo cálculo que antes hacía el bucle de Curve).</summary>
+	float Basis( float t, int i )
+	{
 		var k = _keys;
-		float v = 0f;
-		float[] vals = new float[] { a, b, c, e };
-		for ( int i = 0; i < 4; i++ )
+		float l = 1f;
+		for ( int j = 0; j < 4; j++ )
 		{
-			float l = 1f;
-			for ( int j = 0; j < 4; j++ )
-			{
-				if ( i == j ) continue;
-				float den = k[i] - k[j];
-				if ( MathF.Abs( den ) < 1e-6f ) continue;
-				l *= (t - k[j]) / den;
-			}
-			v += vals[i] * l;
+			if ( i == j ) continue;
+			float den = k[i] - k[j];
+			if ( MathF.Abs( den ) < 1e-6f ) continue;
+			l *= (t - k[j]) / den;
 		}
-		return v;
+		return l;
 	}
 
 	/// <returns>false si la partícula debe morir por alfa.</returns>
@@ -198,15 +199,17 @@ public sealed class MWParticleRenderer
 	{
 		var d = _def;
 		float t = 1f - l.Life / d.Life;
+		// tarea 16: las 4 bases de la curva una vez por partícula (las 7 curvas usan el mismo t; mismo resultado)
+		float k0 = Basis( t, 0 ), k1 = Basis( t, 1 ), k2 = Basis( t, 2 ), k3 = Basis( t, 3 );
 
-		float half = Curve( t, d.Size[0] * 0.5f, d.Size[1] * 0.5f, d.Size[2] * 0.5f, d.Size[3] * 0.5f );
-		float rel = Curve( t, d.RelativeAngle[0], d.RelativeAngle[1], d.RelativeAngle[2], d.RelativeAngle[3] );
+		float half = d.Size[0] * 0.5f * k0 + d.Size[1] * 0.5f * k1 + d.Size[2] * 0.5f * k2 + d.Size[3] * 0.5f * k3;
+		float rel = d.RelativeAngle[0] * k0 + d.RelativeAngle[1] * k1 + d.RelativeAngle[2] * k2 + d.RelativeAngle[3] * k3;
 		float angle = l.Angle0 + l.RotSign * (rel + l.RotOffset * rel);
 
-		float r = Curve( t, d.Color1[0], d.Color2[0], d.Color3[0], d.Color4[0] );
-		float g = Curve( t, d.Color1[1], d.Color2[1], d.Color3[1], d.Color4[1] );
-		float b = Curve( t, d.Color1[2], d.Color2[2], d.Color3[2], d.Color4[2] );
-		float a = Math.Clamp( Curve( t, d.Color1[3], d.Color2[3], d.Color3[3], d.Color4[3] ), 0f, 255f );
+		float r = d.Color1[0] * k0 + d.Color2[0] * k1 + d.Color3[0] * k2 + d.Color4[0] * k3;
+		float g = d.Color1[1] * k0 + d.Color2[1] * k1 + d.Color3[1] * k2 + d.Color4[1] * k3;
+		float b = d.Color1[2] * k0 + d.Color2[2] * k1 + d.Color3[2] * k2 + d.Color4[2] * k3;
+		float a = Math.Clamp( d.Color1[3] * k0 + d.Color2[3] * k1 + d.Color3[3] * k2 + d.Color4[3] * k3, 0f, 255f );
 
 		// Los colores de partículas siguen la convención de PS2: 0x80 = 1.0 (por eso alfas de ~30/255 en los datos).
 		r *= 2f; g *= 2f; b *= 2f;

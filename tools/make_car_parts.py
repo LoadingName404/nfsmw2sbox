@@ -26,8 +26,9 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 GAME = os.path.join(ROOT, "nfsmw original compiled")
 
-# Bytes de mw_addon/<auto>.mwm.json por vértice (medido en el 911 Turbo, tuneo 06: ver BITACORA "Tuneo 06").
-JSON_BYTES_PER_VERTEX = 81
+# Bytes por vértice de la malla publicada (con índices). Tuneo 06: 81 B en el JSON de entonces; tarea 15: 12,4 B en
+# mw_addon/cars/<auto>/mwmesh.png (911 Turbo: 1 995 186 B / 160 390 vértices; el índice .csx suma ~0,9 B más).
+PNG_BYTES_PER_VERTEX = 12.4
 
 
 def read_solids(car):
@@ -159,7 +160,12 @@ def shared_plan(car, solids):
             print(f"AVISO: llanta {p.name}: sin sólido en CARS/WHEELS")
             continue
         m = add("CARS/WHEELS", sn)
-        out["wheels"].append({"Name": p.name, "Meshes": [m + "~L", m]})
+        # tarea 19: marcadores FRONT_BRAKE/REAR_BRAKE del modelo de la llanta = cuánto se mete el freno (m, CarRenderInfo ~1475,
+        # WheelBrakeMarkerY); sin trasero, el delantero. MWCarModel.ApplyMwWheels mueve los frenos con esto.
+        mk = {h: mt[13] for h, mt in shared_solids("CARS/WHEELS")[sn].markers}
+        fy = mk.get(_bhash("FRONT_BRAKE"), 0.0)
+        ry = mk.get(_bhash("REAR_BRAKE"), fy)
+        out["wheels"].append({"Name": p.name, "Meshes": [m + "~L", m], "BrakeMarkerY": [fy, ry]})
     return out
 
 
@@ -259,10 +265,10 @@ def main():
     else:
         cars = args
     total = 0
-    print(f"{'auto':14} {'ranuras':32} {'vértices':>9} {'≈ MB json':>10}")
+    print(f"{'auto':14} {'ranuras':32} {'vértices':>9} {'≈ MB png':>10}")
     for car in cars:
         slots, verts = medir(car)
-        mb = verts * JSON_BYTES_PER_VERTEX / 1e6
+        mb = verts * PNG_BYTES_PER_VERTEX / 1e6
         total += mb
         print(f"{car:14} {', '.join(slots) or '-':32} {verts:9d} {mb:10.2f}")
     print(f"{'total':14} {'':32} {'':9} {total:10.1f}")

@@ -59,9 +59,11 @@ public sealed class MWBasis
 /// </summary>
 public static class MWU
 {
-	public const float Epsilon = 0.000001f;
-	public const float PI = 3.14159265f;
-	public const float TWOPI = 6.2831853f;
+	// tarea 16: static readonly y no const (Breen 1.0.12 no compila a DirectIL un método que lea una const de otra clase).
+	// Usar MWU.PI en vez de MathF.PI por lo mismo (es el mismo float).
+	public static readonly float Epsilon = 0.000001f;
+	public static readonly float PI = 3.14159265f;
+	public static readonly float TWOPI = 6.2831853f;
 
 	public static float MPS2MPH( float mps ) => mps * 2.23699f;
 	public static float MPS2KPH( float mps ) => mps * 3.6f;

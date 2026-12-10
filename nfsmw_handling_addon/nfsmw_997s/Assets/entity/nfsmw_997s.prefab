@@ -1,6 +1,6 @@
 {
   "RootObject": {
-    "__guid": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+    "__guid": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
     "__version": 2,
     "Flags": 0,
     "Name": "Porsche 911 Carrera S (997)",
@@ -17,7 +17,7 @@
     "Components": [
       {
         "__type": "MWCarDefinition",
-        "__guid": "70cb16fc-93b2-48dc-846e-0db33df205a7",
+        "__guid": "c7e9ecc6-45ee-42d9-a629-ab59ed669ef0",
         "__enabled": true,
         "Flags": 0,
         "FormatVersion": 1,
@@ -41,7 +41,7 @@
       },
       {
         "__type": "Sandbox.BoxCollider",
-        "__guid": "3368315e-f573-4b8e-baa7-c877b46e4952",
+        "__guid": "123953af-6b23-438c-8021-eec8b02ae9e8",
         "__enabled": true,
         "Flags": 0,
         "Center": "0,0,0",
@@ -50,7 +50,7 @@
       },
       {
         "__type": "Sandbox.Rigidbody",
-        "__guid": "32608776-f860-419f-8b3b-7ac1a624f966",
+        "__guid": "f14c2d42-4bb6-4b05-a50a-e0f378606777",
         "__enabled": true,
         "Flags": 0,
         "Gravity": true,
@@ -63,7 +63,7 @@
       },
       {
         "__type": "MWVehicle",
-        "__guid": "eba3d2a2-0163-4837-bf2a-e2b06aabd20b",
+        "__guid": "ab3f00a6-d2be-4f7a-81ee-82fb3fc9b68c",
         "__enabled": true,
         "Flags": 0,
         "OnComponentDestroy": null,
@@ -75,13 +75,13 @@
       },
       {
         "__type": "MWNetState",
-        "__guid": "536cb669-babe-4eb1-b1bf-2986c42e18ce",
+        "__guid": "5d4aa50b-6dc7-4168-aea9-5a0cb78f19eb",
         "__enabled": true,
         "Flags": 0
       },
       {
         "__type": "MWTireEffects",
-        "__guid": "995579b3-5107-43e0-9afd-3e213431fd0c",
+        "__guid": "eefe356b-dcb6-4dcc-a056-746f26c70a97",
         "__enabled": true,
         "Flags": 0,
         "OnComponentDestroy": null,
@@ -92,14 +92,14 @@
         "OnComponentUpdate": null,
         "Vehicle": {
           "_type": "component",
-          "component_id": "eba3d2a2-0163-4837-bf2a-e2b06aabd20b",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "ab3f00a6-d2be-4f7a-81ee-82fb3fc9b68c",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWVehicle"
         }
       },
       {
         "__type": "MWCarModel",
-        "__guid": "573bd07d-4e0f-49fc-a5e5-9fa0ef95b8d8",
+        "__guid": "7ecfac28-2fec-4b59-b164-184eba9e80b4",
         "__enabled": true,
         "Flags": 0,
         "OnComponentDestroy": null,
@@ -110,14 +110,14 @@
         "OnComponentUpdate": null,
         "Vehicle": {
           "_type": "component",
-          "component_id": "eba3d2a2-0163-4837-bf2a-e2b06aabd20b",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "ab3f00a6-d2be-4f7a-81ee-82fb3fc9b68c",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWVehicle"
         }
       },
       {
         "__type": "MWBodyMotion",
-        "__guid": "6e00b65d-abcd-4b15-8697-2f54790b4b55",
+        "__guid": "e487e244-431f-4a7d-8d40-991f599e7e75",
         "__enabled": true,
         "Flags": 0,
         "OnComponentDestroy": null,
@@ -128,154 +128,154 @@
         "OnComponentUpdate": null,
         "Vehicle": {
           "_type": "component",
-          "component_id": "eba3d2a2-0163-4837-bf2a-e2b06aabd20b",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "ab3f00a6-d2be-4f7a-81ee-82fb3fc9b68c",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWVehicle"
         }
       },
       {
         "__type": "MWCarLights",
-        "__guid": "2966b720-e6ef-4069-9aa1-841112922232",
+        "__guid": "b82171b2-07f9-404b-abb1-0e1e6788f385",
         "__enabled": true,
         "Flags": 0,
         "Vehicle": {
           "_type": "component",
-          "component_id": "eba3d2a2-0163-4837-bf2a-e2b06aabd20b",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "ab3f00a6-d2be-4f7a-81ee-82fb3fc9b68c",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWVehicle"
         },
         "CarModel": {
           "_type": "component",
-          "component_id": "573bd07d-4e0f-49fc-a5e5-9fa0ef95b8d8",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "7ecfac28-2fec-4b59-b164-184eba9e80b4",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWCarModel"
         },
         "ChaseCamera": {
           "_type": "component",
-          "component_id": "a4465823-7044-483b-892a-74de0f740c96",
-          "go": "8674e150-6fc5-4d22-8d59-87b6c80fa66e",
+          "component_id": "965a7a12-46f4-4cc2-9c20-7494d07f1a23",
+          "go": "74c3fc17-2362-41de-abcc-0a86762be8bb",
           "component_type": "MWChaseCamera"
         }
       },
       {
         "__type": "MWExhaustFx",
-        "__guid": "0f923232-38f0-412e-aa24-b790723f60fc",
+        "__guid": "a6a64320-dc63-4a1e-a6b2-aa3b9bd5c37e",
         "__enabled": true,
         "Flags": 0,
         "Vehicle": {
           "_type": "component",
-          "component_id": "eba3d2a2-0163-4837-bf2a-e2b06aabd20b",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "ab3f00a6-d2be-4f7a-81ee-82fb3fc9b68c",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWVehicle"
         },
         "CarModel": {
           "_type": "component",
-          "component_id": "573bd07d-4e0f-49fc-a5e5-9fa0ef95b8d8",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "7ecfac28-2fec-4b59-b164-184eba9e80b4",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWCarModel"
         }
       },
       {
         "__type": "MWCollisionFx",
-        "__guid": "83ff6e34-d054-436c-979e-b1f46bef3309",
+        "__guid": "30438811-8a99-4f56-932f-2a958ff7cdbb",
         "__enabled": true,
         "Flags": 0,
         "Vehicle": {
           "_type": "component",
-          "component_id": "eba3d2a2-0163-4837-bf2a-e2b06aabd20b",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "ab3f00a6-d2be-4f7a-81ee-82fb3fc9b68c",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWVehicle"
         }
       },
       {
         "__type": "MWResetCar",
-        "__guid": "4d7067cb-d25d-4bb9-a3e5-6d4d697b419a",
+        "__guid": "fb8cd5af-3a46-470c-9038-ec026e9e88d8",
         "__enabled": true,
         "Flags": 0,
         "Vehicle": {
           "_type": "component",
-          "component_id": "eba3d2a2-0163-4837-bf2a-e2b06aabd20b",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "ab3f00a6-d2be-4f7a-81ee-82fb3fc9b68c",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWVehicle"
         }
       },
       {
         "__type": "Sandbox.BaseChair",
-        "__guid": "356db499-d1bf-4f7d-a27c-c57798489072",
+        "__guid": "de940f56-9d95-419b-9655-e9c4d605a36a",
         "__enabled": true,
         "Flags": 0,
         "SeatPosition": {
           "_type": "gameobject",
-          "go": "1169ca0d-9669-4cc7-8d68-0c7aaefa0467"
+          "go": "f05daebd-aaf5-4a46-9d88-124308e0debb"
         },
         "EyePosition": {
           "_type": "gameobject",
-          "go": "f3968498-b0bf-4506-89b7-a0a5aae7ea4d"
+          "go": "b7fedc01-9d18-4543-a7f0-c72972c4a470"
         }
       },
       {
         "__type": "MWSandboxCar",
-        "__guid": "36f2ca1e-ecc7-44bf-87f6-a28fb4cd7254",
+        "__guid": "87f3b9d8-3666-4224-a4a8-7c2fe3171ad4",
         "__enabled": true,
         "Flags": 0,
         "Vehicle": {
           "_type": "component",
-          "component_id": "eba3d2a2-0163-4837-bf2a-e2b06aabd20b",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "ab3f00a6-d2be-4f7a-81ee-82fb3fc9b68c",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWVehicle"
         },
         "Seat": {
           "_type": "component",
-          "component_id": "356db499-d1bf-4f7d-a27c-c57798489072",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "de940f56-9d95-419b-9655-e9c4d605a36a",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "BaseChair"
         },
         "ChaseCamera": {
           "_type": "component",
-          "component_id": "a4465823-7044-483b-892a-74de0f740c96",
-          "go": "8674e150-6fc5-4d22-8d59-87b6c80fa66e",
+          "component_id": "965a7a12-46f4-4cc2-9c20-7494d07f1a23",
+          "go": "74c3fc17-2362-41de-abcc-0a86762be8bb",
           "component_type": "MWChaseCamera"
         }
       },
       {
         "__type": "MWCarSound",
-        "__guid": "6c871812-ac14-4c5e-beb8-fbc89c1fc9f4",
+        "__guid": "f8f245c2-ccde-4a54-87f9-ea99ed7aa234",
         "__enabled": true,
         "Flags": 0
       },
       {
         "__type": "MWCollisionSound",
-        "__guid": "015af7a4-ed00-42d6-b60c-6d23a7c8c3a0",
+        "__guid": "b957c2f4-11c6-4d10-b6a9-54584a86ed9f",
         "__enabled": true,
         "Flags": 0,
         "Vehicle": {
           "_type": "component",
-          "component_id": "eba3d2a2-0163-4837-bf2a-e2b06aabd20b",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "ab3f00a6-d2be-4f7a-81ee-82fb3fc9b68c",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWVehicle"
         },
         "Fx": {
           "_type": "component",
-          "component_id": "83ff6e34-d054-436c-979e-b1f46bef3309",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "30438811-8a99-4f56-932f-2a958ff7cdbb",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWCollisionFx"
         },
         "CarSound": {
           "_type": "component",
-          "component_id": "6c871812-ac14-4c5e-beb8-fbc89c1fc9f4",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "f8f245c2-ccde-4a54-87f9-ea99ed7aa234",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWCarSound"
         },
         "SandboxCar": {
           "_type": "component",
-          "component_id": "36f2ca1e-ecc7-44bf-87f6-a28fb4cd7254",
-          "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+          "component_id": "87f3b9d8-3666-4224-a4a8-7c2fe3171ad4",
+          "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
           "component_type": "MWSandboxCar"
         }
       },
       {
         "__type": "MWAddonFiles",
-        "__guid": "ad6be649-93c0-4bef-b454-27861f44f814",
+        "__guid": "83660c4a-926d-4dbd-99e1-3bf07830e46d",
         "__enabled": true,
         "Flags": 0,
         "Scripts": [
@@ -371,7 +371,144 @@
           "mw/cars/997s/mat/window_front__windshield.vmat",
           "mw/cars/997s/mat/window_mask.vmat"
         ],
-        "Textures": [],
+        "Textures": [
+          "mw_addon/cars/997s/mwmesh.png",
+          "mw_addon/cars/997s/vinyls/000_flame01.png",
+          "mw_addon/cars/997s/vinyls/001_flame02.png",
+          "mw_addon/cars/997s/vinyls/002_flame03.png",
+          "mw_addon/cars/997s/vinyls/003_flame04.png",
+          "mw_addon/cars/997s/vinyls/004_flame05.png",
+          "mw_addon/cars/997s/vinyls/005_flame06.png",
+          "mw_addon/cars/997s/vinyls/006_flame07.png",
+          "mw_addon/cars/997s/vinyls/007_flame08.png",
+          "mw_addon/cars/997s/vinyls/008_flame09.png",
+          "mw_addon/cars/997s/vinyls/009_flame10.png",
+          "mw_addon/cars/997s/vinyls/010_flame11.png",
+          "mw_addon/cars/997s/vinyls/011_flame12.png",
+          "mw_addon/cars/997s/vinyls/012_stripe01.png",
+          "mw_addon/cars/997s/vinyls/013_stripe02.png",
+          "mw_addon/cars/997s/vinyls/014_stripe03.png",
+          "mw_addon/cars/997s/vinyls/015_stripe04.png",
+          "mw_addon/cars/997s/vinyls/016_stripe05.png",
+          "mw_addon/cars/997s/vinyls/017_stripe06.png",
+          "mw_addon/cars/997s/vinyls/018_stripe07.png",
+          "mw_addon/cars/997s/vinyls/019_stripe08.png",
+          "mw_addon/cars/997s/vinyls/020_stripe09.png",
+          "mw_addon/cars/997s/vinyls/021_stripe10.png",
+          "mw_addon/cars/997s/vinyls/022_stripe11.png",
+          "mw_addon/cars/997s/vinyls/023_stripe12.png",
+          "mw_addon/cars/997s/vinyls/024_stripe13.png",
+          "mw_addon/cars/997s/vinyls/025_stripe14.png",
+          "mw_addon/cars/997s/vinyls/026_stripe15.png",
+          "mw_addon/cars/997s/vinyls/027_stripe16.png",
+          "mw_addon/cars/997s/vinyls/028_tribal01.png",
+          "mw_addon/cars/997s/vinyls/029_tribal02.png",
+          "mw_addon/cars/997s/vinyls/030_tribal03.png",
+          "mw_addon/cars/997s/vinyls/031_tribal04.png",
+          "mw_addon/cars/997s/vinyls/032_tribal05.png",
+          "mw_addon/cars/997s/vinyls/033_tribal06.png",
+          "mw_addon/cars/997s/vinyls/034_tribal07.png",
+          "mw_addon/cars/997s/vinyls/035_tribal08.png",
+          "mw_addon/cars/997s/vinyls/036_tribal09.png",
+          "mw_addon/cars/997s/vinyls/037_tribal10.png",
+          "mw_addon/cars/997s/vinyls/038_tribal11.png",
+          "mw_addon/cars/997s/vinyls/039_tribal12.png",
+          "mw_addon/cars/997s/vinyls/040_tribal13.png",
+          "mw_addon/cars/997s/vinyls/041_tribal14.png",
+          "mw_addon/cars/997s/vinyls/042_raceflag01.png",
+          "mw_addon/cars/997s/vinyls/043_raceflag02.png",
+          "mw_addon/cars/997s/vinyls/044_raceflag03.png",
+          "mw_addon/cars/997s/vinyls/045_raceflag04.png",
+          "mw_addon/cars/997s/vinyls/046_raceflag05.png",
+          "mw_addon/cars/997s/vinyls/047_raceflag06.png",
+          "mw_addon/cars/997s/vinyls/048_raceflag07.png",
+          "mw_addon/cars/997s/vinyls/049_raceflag08.png",
+          "mw_addon/cars/997s/vinyls/050_raceflag09.png",
+          "mw_addon/cars/997s/vinyls/051_nf_argentina.png",
+          "mw_addon/cars/997s/vinyls/052_nf_australia.png",
+          "mw_addon/cars/997s/vinyls/053_nf_brazil.png",
+          "mw_addon/cars/997s/vinyls/054_nf_canada.png",
+          "mw_addon/cars/997s/vinyls/055_nf_china.png",
+          "mw_addon/cars/997s/vinyls/056_nf_denmark.png",
+          "mw_addon/cars/997s/vinyls/057_nf_france.png",
+          "mw_addon/cars/997s/vinyls/058_nf_finland.png",
+          "mw_addon/cars/997s/vinyls/059_nf_germany.png",
+          "mw_addon/cars/997s/vinyls/060_nf_greatbritain.png",
+          "mw_addon/cars/997s/vinyls/061_nf_greece.png",
+          "mw_addon/cars/997s/vinyls/062_nf_italy.png",
+          "mw_addon/cars/997s/vinyls/063_nf_japan.png",
+          "mw_addon/cars/997s/vinyls/064_nf_korea.png",
+          "mw_addon/cars/997s/vinyls/065_nf_mexico.png",
+          "mw_addon/cars/997s/vinyls/066_nf_netherlands.png",
+          "mw_addon/cars/997s/vinyls/067_nf_poland.png",
+          "mw_addon/cars/997s/vinyls/068_nf_portugal.png",
+          "mw_addon/cars/997s/vinyls/069_nf_spain.png",
+          "mw_addon/cars/997s/vinyls/070_nf_sweden.png",
+          "mw_addon/cars/997s/vinyls/071_nf_thailand.png",
+          "mw_addon/cars/997s/vinyls/072_nf_usa.png",
+          "mw_addon/cars/997s/vinyls/073_body01.png",
+          "mw_addon/cars/997s/vinyls/074_body02.png",
+          "mw_addon/cars/997s/vinyls/075_body03.png",
+          "mw_addon/cars/997s/vinyls/076_body04.png",
+          "mw_addon/cars/997s/vinyls/077_body05.png",
+          "mw_addon/cars/997s/vinyls/078_body06.png",
+          "mw_addon/cars/997s/vinyls/079_body07.png",
+          "mw_addon/cars/997s/vinyls/080_body08.png",
+          "mw_addon/cars/997s/vinyls/081_body09.png",
+          "mw_addon/cars/997s/vinyls/082_body10.png",
+          "mw_addon/cars/997s/vinyls/083_body11.png",
+          "mw_addon/cars/997s/vinyls/084_body12.png",
+          "mw_addon/cars/997s/vinyls/085_bodyflame01.png",
+          "mw_addon/cars/997s/vinyls/086_bodyflame02.png",
+          "mw_addon/cars/997s/vinyls/087_bodyflame03.png",
+          "mw_addon/cars/997s/vinyls/088_bodyflame04.png",
+          "mw_addon/cars/997s/vinyls/089_bodyflame05.png",
+          "mw_addon/cars/997s/vinyls/090_bodyflame06.png",
+          "mw_addon/cars/997s/vinyls/091_bodyflame07.png",
+          "mw_addon/cars/997s/vinyls/092_bodyflame08.png",
+          "mw_addon/cars/997s/vinyls/093_bodyflame10.png",
+          "mw_addon/cars/997s/vinyls/094_bodystripe01.png",
+          "mw_addon/cars/997s/vinyls/095_bodystripe02.png",
+          "mw_addon/cars/997s/vinyls/096_bodystripe03.png",
+          "mw_addon/cars/997s/vinyls/097_bodystripe04.png",
+          "mw_addon/cars/997s/vinyls/098_bodystripe05.png",
+          "mw_addon/cars/997s/vinyls/099_bodystripe06.png",
+          "mw_addon/cars/997s/vinyls/100_bodystripe07.png",
+          "mw_addon/cars/997s/vinyls/101_bodystripe08.png",
+          "mw_addon/cars/997s/vinyls/102_bodystripe09.png",
+          "mw_addon/cars/997s/vinyls/103_bodystripe10.png",
+          "mw_addon/cars/997s/vinyls/104_bodytribal01.png",
+          "mw_addon/cars/997s/vinyls/105_bodytribal02.png",
+          "mw_addon/cars/997s/vinyls/106_bodytribal03.png",
+          "mw_addon/cars/997s/vinyls/107_bodytribal04.png",
+          "mw_addon/cars/997s/vinyls/108_bodytribal05.png",
+          "mw_addon/cars/997s/vinyls/109_bodytribal06.png",
+          "mw_addon/cars/997s/vinyls/110_bodytribal07.png",
+          "mw_addon/cars/997s/vinyls/111_bodytribal08.png",
+          "mw_addon/cars/997s/vinyls/112_bodytribal09.png",
+          "mw_addon/cars/997s/vinyls/113_bodytribal10.png",
+          "mw_addon/cars/997s/vinyls/114_unique01.png",
+          "mw_addon/cars/997s/vinyls/115_unique02.png",
+          "mw_addon/cars/997s/vinyls/116_unique03.png",
+          "mw_addon/cars/997s/vinyls/117_unique04.png",
+          "mw_addon/cars/997s/vinyls/118_unique05.png",
+          "mw_addon/cars/997s/vinyls/119_unique06.png",
+          "mw_addon/cars/997s/vinyls/120_unique07.png",
+          "mw_addon/cars/997s/vinyls/121_unique08.png",
+          "mw_addon/cars/997s/vinyls/122_unique09.png",
+          "mw_addon/cars/997s/vinyls/123_unique10.png",
+          "mw_addon/cars/997s/vinyls/124_unique11.png",
+          "mw_addon/cars/997s/vinyls/125_unique12.png",
+          "mw_addon/cars/997s/vinyls/126_contest01.png",
+          "mw_addon/cars/997s/vinyls/127_contest02.png",
+          "mw_addon/cars/997s/vinyls/128_contest03.png",
+          "mw_addon/cars/997s/vinyls/129_contest04.png",
+          "mw_addon/cars/997s/vinyls/130_contest05.png",
+          "mw_addon/cars/997s/vinyls/131_carbonfiber.png",
+          "mw_addon/cars/997s/vinyls/132_ce01.png",
+          "mw_addon/cars/997s/vinyls/133_ce02.png",
+          "mw_addon/cars/997s/vinyls/134_ce03.png"
+        ],
         "Sounds": [
           "mw_addon/sound/engine_aems/car_46_eng_mb_ee_00.wav",
           "mw_addon/sound/engine_aems/car_46_eng_mb_ee_01.wav",
@@ -396,6 +533,16 @@
           "mw_addon/sound/sweeteners/swtn_car_46_mb_09.wav",
           "mw_addon/sound/sweeteners/swtn_car_46_mb_10.wav",
           "mw_addon/sound/sweeteners/swtn_car_46_mb_11.wav",
+          "mw_addon/sound/turbo/turbo_exotic_0_mb_00.wav",
+          "mw_addon/sound/turbo/turbo_exotic_0_mb_01.wav",
+          "mw_addon/sound/turbo/turbo_exotic_0_mb_02.wav",
+          "mw_addon/sound/turbo/turbo_exotic_0_mb_03.wav",
+          "mw_addon/sound/turbo/turbo_exotic_0_mb_04.wav",
+          "mw_addon/sound/turbo/turbo_exotic_1_mb_00.wav",
+          "mw_addon/sound/turbo/turbo_exotic_1_mb_01.wav",
+          "mw_addon/sound/turbo/turbo_exotic_1_mb_02.wav",
+          "mw_addon/sound/turbo/turbo_exotic_1_mb_03.wav",
+          "mw_addon/sound/turbo/turbo_exotic_1_mb_04.wav",
           "mw_addon/engine/por_996/accel_2223.wav",
           "mw_addon/engine/por_996/accel_2510.wav",
           "mw_addon/engine/por_996/accel_2758.wav",
@@ -493,44 +640,44 @@
       },
       {
         "__type": "MWCarPaint",
-        "__guid": "b4c9a07c-353e-4ef7-8215-6f0f026961c7",
+        "__guid": "67f50ce8-287f-4255-9f04-fef1c76504cd",
         "__enabled": true,
         "Flags": 0
       },
       {
         "__type": "MWCarTuning",
-        "__guid": "87be9ba4-ffc9-4bea-9106-72a72c620b5c",
+        "__guid": "cce2cdf8-d44d-4687-ba67-25243ab38cd5",
         "__enabled": true,
         "Flags": 0
       },
       {
         "__type": "MWCarVinyl",
-        "__guid": "05289d6e-5ce4-4da8-9b55-6290c8acd189",
+        "__guid": "470f9db5-a012-47d0-8d8c-443af1b0048b",
         "__enabled": true,
         "Flags": 0
       },
       {
         "__type": "MWCarDecals",
-        "__guid": "f70bce06-6c32-424d-8426-4fc6a6c7773a",
+        "__guid": "af128a74-6f1e-4701-b642-d713fd80da6c",
         "__enabled": true,
         "Flags": 0
       },
       {
         "__type": "MWCarParts",
-        "__guid": "41263368-8545-4303-bc05-4d4901bc8100",
+        "__guid": "7e6b66af-6523-4009-bcd6-ea30607eb50a",
         "__enabled": true,
         "Flags": 0
       },
       {
         "__type": "MWBaseCheck_997s",
-        "__guid": "372495c9-8f9d-42c2-83f1-e4f7aa588c44",
+        "__guid": "5b7bc644-4b0f-4e77-93fd-517b1e86f67e",
         "Flags": 0,
         "__enabled": true
       }
     ],
     "Children": [
       {
-        "__guid": "1169ca0d-9669-4cc7-8d68-0c7aaefa0467",
+        "__guid": "f05daebd-aaf5-4a46-9d88-124308e0debb",
         "__version": 2,
         "Flags": 0,
         "Name": "Seat",
@@ -548,7 +695,7 @@
         "Children": []
       },
       {
-        "__guid": "f3968498-b0bf-4506-89b7-a0a5aae7ea4d",
+        "__guid": "b7fedc01-9d18-4543-a7f0-c72972c4a470",
         "__version": 2,
         "Flags": 0,
         "Name": "Eye",
@@ -566,7 +713,7 @@
         "Children": []
       },
       {
-        "__guid": "8674e150-6fc5-4d22-8d59-87b6c80fa66e",
+        "__guid": "74c3fc17-2362-41de-abcc-0a86762be8bb",
         "__version": 2,
         "Flags": 0,
         "Name": "ChaseCamera",
@@ -583,7 +730,7 @@
         "Components": [
           {
             "__type": "MWChaseCamera",
-            "__guid": "a4465823-7044-483b-892a-74de0f740c96",
+            "__guid": "965a7a12-46f4-4cc2-9c20-7494d07f1a23",
             "__enabled": true,
             "Flags": 0,
             "OnComponentDestroy": null,
@@ -594,8 +741,8 @@
             "OnComponentUpdate": null,
             "Target": {
               "_type": "component",
-              "component_id": "eba3d2a2-0163-4837-bf2a-e2b06aabd20b",
-              "go": "bacbee81-b266-49b2-9afa-13a8fdb8e7ee",
+              "component_id": "ab3f00a6-d2be-4f7a-81ee-82fb3fc9b68c",
+              "go": "da3f85ee-3e55-4f09-bef2-34601a5e6023",
               "component_type": "MWVehicle"
             }
           }
@@ -603,7 +750,7 @@
         "Children": []
       },
       {
-        "__guid": "1765a13e-2738-418f-aa42-f8423ffadf56",
+        "__guid": "e6120126-030c-4927-8cd7-c0804b5ad6c0",
         "__version": 2,
         "Flags": 0,
         "Name": "Hud",
@@ -620,7 +767,7 @@
         "Components": [
           {
             "__type": "Sandbox.ScreenPanel",
-            "__guid": "cc10d89e-80c7-48f9-bb5e-44e26c4f9b0f",
+            "__guid": "1b1aa5a1-04aa-4ff8-9b3d-aa77ecea9c42",
             "__enabled": true,
             "Flags": 0,
             "AutoScreenScale": true,
@@ -631,7 +778,7 @@
           },
           {
             "__type": "MWHud",
-            "__guid": "b4b96ed4-4753-476a-9aab-769aaff40c84",
+            "__guid": "65049534-b23a-4b27-8693-1c3da19b1a4f",
             "__enabled": true,
             "Flags": 0
           }

@@ -220,7 +220,7 @@ public sealed class MWCarLights : Component
 		_camPos = _cam.WorldPosition;
 		_camFwd = _cam.WorldRotation.Forward;
 		float w = Screen.Width, h = Screen.Height;
-		float tanHalf = MathF.Tan( _cam.FieldOfView * MathF.PI / 360f );
+		float tanHalf = MathF.Tan( _cam.FieldOfView * MWU.PI / 360f );
 		if ( _cam.FovAxis == CameraComponent.Axis.Vertical && h > 0f ) tanHalf *= w / h;
 		_H = tanHalf != 0f ? (w * 0.5f) / tanHalf : 10f;
 	}

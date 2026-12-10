@@ -189,7 +189,7 @@ def write_mwm(path, parts):
                 f.write(struct.pack("<%dI" % len(idx), *idx))
 
 
-def solid_groups(s, matname, mirror=False):
+def solid_groups(s, matname, mirror=False, dy=0.0):
     """Agrupa triángulos por material; re-indexa vértices; pasa a pulgadas; opcionalmente refleja en Y."""
     out = {}
     for g in s.groups:
@@ -210,6 +210,7 @@ def solid_groups(s, matname, mirror=False):
             for vi in face:
                 if vi not in remap:
                     (px, py, pz), (nx, ny, nz), col, (u, vv) = s.verts[vi]
+                    py += dy   # tarea 19: corrimiento en Y (m) antes de reflejar
                     if mirror:
                         py, ny = -py, -ny
                     b, gg, r, a = col & 255, (col >> 8) & 255, (col >> 16) & 255, (col >> 24) & 255
@@ -314,7 +315,11 @@ def export(assets, car, paint="FFFFFF", split=None, extra=None, parts=False, sha
             if name not in exported:
                 r, g, b = (int(paint[i:i + 2], 16) / 255 for i in (0, 2, 4))
                 tpk.write_png(os.path.join(texdir, "white.png"), 4, 4, bytes([255, 255, 255, 255]) * 16)
-                vmat(os.path.join(matdir, "paint.vmat"), rel + "tex/white.png", metal=0.6, rough=0.3, tint=(r, g, b))
+                # tarea 17: textura de rugosidad constante 0,5 (la inversión de la compilación la deja igual). El shader complex
+                # (Borealis) calcula rugosidad = 1 - textura × g_flRoughnessScaleFactor: con 0,5, MWCarPaint pone el factor
+                # 2·(1 - rugosidad) y cubre el rango 0..2 del factor sin saturar. Si se cambia, cambiar carparts.PAINT_VMAT_ROUGHNESS (va en la
+                # ranura Paint para MWCarPaint).
+                vmat(os.path.join(matdir, "paint.vmat"), rel + "tex/white.png", metal=0.6, rough=0.5, tint=(r, g, b))
                 modes[name] = "opaque"
                 exported[name] = rel + "mat/paint.vmat"
             return exported[name]
@@ -356,11 +361,11 @@ def export(assets, car, paint="FFFFFF", split=None, extra=None, parts=False, sha
     body_parts = [b for b in body_parts if b.name not in split_solids] + [solids[n] for n in body_extra if n in solids]
     brake_parts = lod_a(["KIT00_LEFT_BRAKELIGHT", "KIT00_RIGHT_BRAKELIGHT"])
 
-    def merged(solid_list, mirror=False):
+    def merged(solid_list, mirror=False, dy=0.0):
         acc = {}
         for s in solid_list:
             cur_solid[0] = s.name
-            for m, vs, ix in solid_groups(s, material, mirror):
+            for m, vs, ix in solid_groups(s, material, mirror, dy):
                 verts, idx = acc.setdefault(m, ([], []))
                 base = len(verts)
                 verts.extend(vs)
@@ -372,16 +377,22 @@ def export(assets, car, paint="FFFFFF", split=None, extra=None, parts=False, sha
     # CarRenderInfo (CarRender.cpp ~1832): si el auto no tiene REAR_BRAKE, atrás va el modelo del freno delantero
     # (Gallardo y otros).
     rear_brake = solids.get(CAR + "_KIT00_REAR_BRAKE_A", front_brake)
+    # tarea 19: el freno no va en el origen de la llanta: CarRenderInfo (~1475-1483, ~3374) lo corre hacia adentro el Y del
+    # marcador FRONT_BRAKE / REAR_BRAKE del modelo de la llanta (WheelBrakeMarkerY; sin trasero, el delantero). Se hornea en
+    # la malla (la derecha, +Y = adentro; la izquierda se refleja después). Con llantas de tuneo, MWCarModel corre la diferencia.
+    tm = {h: mt[13] for h, mt in tire.markers}
+    brake_y = [tm.get(bsh("FRONT_BRAKE"), 0.0)]
+    brake_y.append(tm.get(bsh("REAR_BRAKE"), brake_y[0]))
     parts = [
         ("body", merged(body_parts)),
         ("brakelights", merged(brake_parts)),
         # la geometría de rueda/freno del juego es la del lado derecho (Y negativa hacia afuera); la izquierda se refleja
         ("tire_left", merged([tire], mirror=True)),
         ("tire_right", merged([tire])),
-        ("brake_front_left", merged([front_brake], mirror=True)),
-        ("brake_front_right", merged([front_brake])),
-        ("brake_rear_left", merged([rear_brake], mirror=True)),
-        ("brake_rear_right", merged([rear_brake])),
+        ("brake_front_left", merged([front_brake], mirror=True, dy=brake_y[0])),
+        ("brake_front_right", merged([front_brake], dy=brake_y[0])),
+        ("brake_rear_left", merged([rear_brake], mirror=True, dy=brake_y[1])),
+        ("brake_rear_right", merged([rear_brake], dy=brake_y[1])),
     ]
     for name, solid_names in split:
         parts.append((name, merged([solids[n] for n in solid_names if n in solids])))
@@ -426,6 +437,7 @@ def export(assets, car, paint="FFFFFF", split=None, extra=None, parts=False, sha
         "BrakeLightOff": off_mat,
         "BrakeLightOn": on_mat,
         "WheelSpokeCount": ecar.get("WheelSpokeCount", 0),
+        "BrakeMarkerY": brake_y,                     # tarea 19: lo que ya lleva horneado el freno de serie (m, [delante, detrás])
         # tarea 11: marcadores de posición (ePositionMarker) de las piezas LOD A, como los recorre
         # CarRenderInfo::CreateCarLightFlares / GetEmitterPositions. Matrix = bMatrix4 (filas v0..v3, v3 = posición;
         # ejes del modelo). Luces: LEFT/RIGHT_HEADLIGHT, _BRAKELIGHT, _REVERSE; escapes: EXHAUST, LEFT/RIGHT_EXHAUST.

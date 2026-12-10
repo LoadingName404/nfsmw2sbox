@@ -6,6 +6,9 @@ materiales, texturas y sonidos que el código carga por ruta lo son. Este script
 1. Empaqueta cada JSON de datos en un .csx de solo comentario (el JSON va entre /* y */): los de cada auto de MW en
    Assets/mw_addon/cars/<auto>/<ranura>.csx (la base los lee por ruta con MWCarDefinition.Slot) y los comunes en
    Assets/mw_addon/common/<nombre>.csx (MWData.Common).
+   OJO (tarea 15): todo .csx montado viaja como script en la tabla de red "Scripts" del host, en un solo mensaje para el que
+   se une (límite del motor ~128 MiB comprimidos sumando todos los addons). Lo que pesa (malla, vinilos) va en PNG sueltos
+   (mw_addon/cars/<auto>/mwmesh.png, .../vinyls/*.png) y aquí solo se empaqueta el índice JSON chico.
 2. Rellena el prefab del auto: MWCarDefinition (primero de la lista, con sus ranuras como recursos propios),
    quita las propiedades viejas de los componentes y escribe su MWAddonFiles con SOLO lo del auto (sus datos y
    materiales). Si el prefab no existe lo crea copiando el del BMW (GUIDs nuevos).
@@ -228,6 +231,12 @@ def write_json(path, obj):
         f.write(json.dumps(obj, indent=2) + "\n")
 
 
+def car_data_pngs(assets, car):
+    """Tarea 15: PNG de datos del auto (malla y vinilos) que el código carga por ruta: van en Textures de MWAddonFiles para que
+    el publicador los suba (y make_car_project.py los lleva al proyecto del auto con mw_addon/cars/<auto>/)."""
+    return glob_rel(assets, f"mw_addon/cars/{car}/*.png", f"mw_addon/cars/{car}/vinyls/*.png")
+
+
 def glob_rel(assets, *patterns):
     out = []
     for p in patterns:
@@ -292,12 +301,14 @@ def do_car(car, prefab_path, out_assets, folder, reseat=False):
     definition.update(slots)
     comps.insert(0, definition)
 
+    # tarea 15: los datos grandes del auto van en PNG sueltos (malla: make_mwm_json.py; vinilos: make_vinyls.py), no en .csx
     files = {"Scripts": sorted(slots.values()),
              "Materials": glob_rel(ASSETS, f"mw/cars/{car}/mat/*.vmat") if folder is None else [],
-             "Textures": [], "Sounds": []}
+             "Textures": car_data_pngs(ASSETS, car) if folder is None else [], "Sounds": []}
     get_manifest(comps).update(files)
     write_json(prefab_path, prefab)
-    print(f"prefab {os.path.relpath(prefab_path, ROOT)}: Scripts {len(files['Scripts'])}, Materials {len(files['Materials'])}")
+    print(f"prefab {os.path.relpath(prefab_path, ROOT)}: Scripts {len(files['Scripts'])}, Materials {len(files['Materials'])}, "
+          f"Textures {len(files['Textures'])}")
 
 
 def do_base():

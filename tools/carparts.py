@@ -166,6 +166,9 @@ PAINT_PARTID = 76  # ranura BASE_PAINT
 # M3 GTR de carreras nunca se ve de serie (rojo), siempre ya tuneado (gris medio METAL_L1_COLOR41 + vinilo, preset M3GTRCAREERSTART).
 # Aquí solo va la pintura; el vinilo es de la tuneo 07.
 STORY_PRESET = {"BMWM3GTRE46": "M3GTRCAREERSTART"}
+# TextureRoughness del paint.vmat que escribe make_car_model.py (tarea 17: tiene que ser el mismo número). Va en la ranura Paint
+# (VmatRoughness) para que MWCarPaint sepa qué textura trae cada auto: los publicados antes no lo traen (0,3).
+PAINT_VMAT_ROUGHNESS = 0.5
 
 
 def story_paint_part(car):
@@ -237,6 +240,7 @@ def write_data(car, assets=ASSETS):
     entry = paint_entry(part)
     lm = LM.get(attr(part, "LIGHT_MATERIAL_NAME", 0) & 0xFFFFFFFF, ("?", {}))
     entry["LightMaterialData"] = {k: _r(v) for k, v in lm[1].items()}
+    entry["VmatRoughness"] = PAINT_VMAT_ROUGHNESS
     write_json(os.path.join(assets, "data", "paint", "paint_%s.json" % car.lower()), entry)
     paints, mats = all_paints()
     write_json(os.path.join(assets, "data", "paint", "paints.json"), {"Paints": paints, "LightMaterials": mats})

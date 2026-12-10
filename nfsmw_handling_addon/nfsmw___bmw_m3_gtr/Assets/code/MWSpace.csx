@@ -9,8 +9,10 @@
 /// </summary>
 public static class MWSpace
 {
-	public const float MetersToInches = 39.3701f;
-	public const float InchesToMeters = 0.0254f;
+	// tarea 16: static readonly y no const. Breen 1.0.12 no compila a DirectIL (queda interpretado, ~20 veces más lento)
+	// ningún método que lea una const de OTRA clase (ni MathF.PI ni un valor de enum): ver 00_COMUN.md.
+	public static readonly float MetersToInches = 39.3701f;
+	public static readonly float InchesToMeters = 0.0254f;
 
 	/// <summary>Dirección / vector polar MW -> s&box (sin escala).</summary>
 	public static Vector3 DirToSbox( Vector3 v ) => new Vector3( v.z, -v.x, v.y );

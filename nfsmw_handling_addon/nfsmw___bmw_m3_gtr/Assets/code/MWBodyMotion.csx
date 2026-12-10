@@ -183,7 +183,7 @@ public sealed class MWBodyMotion : Component
 		if ( 0f < _pktExtraBodyMotion && 0f < hopScale )
 		{
 			float k = hopScale * hopScale * _pktExtraBodyMotion;
-			wheelHopRoll = k * D2R( Tweak_WheelHopRollAngle ) * MathF.Abs( MathF.Sin( _animTime + Tweak_WheelHopFrequency * MathF.PI * 0.5f ) );
+			wheelHopRoll = k * D2R( Tweak_WheelHopRollAngle ) * MathF.Abs( MathF.Sin( _animTime + Tweak_WheelHopFrequency * MWU.PI * 0.5f ) );
 			wheelHopPitch = k * D2R( Tweak_WheelHopAngle ) * MathF.Abs( MathF.Sin( _animTime * (Tweak_WheelHopFrequency * MathF.Tau) ) );
 			tireHop = k * D2R( Tweak_WheelHopTireAngle ) * MathF.Abs( MathF.Sin( (_animTime + 0.5f) * (Tweak_WheelHopFrequency * MathF.Tau) ) );
 			hopWheels = true;

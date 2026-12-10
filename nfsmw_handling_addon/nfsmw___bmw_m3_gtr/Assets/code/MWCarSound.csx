@@ -134,6 +134,7 @@ public sealed class MWCarSound : Component
 		if ( SandboxCar == null ) SandboxCar = Components.Get<MWSandboxCar>();
 		if ( ChaseCamera == null ) ChaseCamera = Components.GetInDescendants<MWChaseCamera>();
 		_net = Components.Get<MWNetState>();
+		_tuning = Components.Get<MWCarTuning>( FindMode.EverythingInSelfAndAncestors );
 		var def = MWCarDefinition.Find( this );
 		string soundJson = MWCarDefinition.SlotOf( this, "Sound" );
 		if ( soundJson == null ) { Enabled = false; return; }
@@ -219,11 +220,13 @@ public sealed class MWCarSound : Component
 			// Sin cambios, nitro, rodadura, viento ni caja (CAR_TRANNY solo en CONTEXT_PLAYER, InitializeEngine).
 			if ( AiUsingGinsu ) AemsEngine = new MWCarSfxAemsEngine( this );
 			else AiAemsEngine = new MWCarSfxAiAemsEngine( this, _aiPitchOffset );
+			_turboLevel = InductionLevelNow;
 			Turbo = new MWCarSfxTurbo( this );
 			Skids = new MWCarSfxSkids( this );
 			return;
 		}
 		Shift = new MWCarSfxShift( this );
+		_turboLevel = InductionLevelNow;
 		Turbo = new MWCarSfxTurbo( this );
 		Nitrous = new MWCarSfxNitrous( this );
 		Skids = new MWCarSfxSkids( this );
@@ -275,6 +278,34 @@ public sealed class MWCarSound : Component
 	}
 
 	MWMixMapSoundData _mixMapData;
+
+	// tarea 18: el turbo cambia con la mejora de inducción (EAXCar::EAXCar elige TurboSND con el nivel instalado)
+	MWCarTuning _tuning;
+	int _turboLevel;
+
+	int InductionLevelNow => _tuning.IsValid() ? _tuning.InductionLevel : 0;
+
+	/// <summary>turbosfx del nivel de inducción dado (Data.TurboLevels; datos viejos: solo Data.Turbo). null = sin turbo.</summary>
+	public MWTurboData TurboDataForLevel( int level )
+	{
+		var tl = Data.TurboLevels;
+		if ( tl == null || tl.Count == 0 ) return Data.Turbo;
+		return tl[Math.Clamp( level, 0, tl.Count - 1 )];
+	}
+
+	/// <summary>Los datos de turbo del nivel que tiene el auto ahora.</summary>
+	public MWTurboData CurrentTurboData => TurboDataForLevel( _turboLevel );
+
+	/// <summary>Si cambió el nivel de inducción (C en Sandbox), rehace el turbo con el banco de ese nivel. Todos los clientes.</summary>
+	void CheckTurboLevel()
+	{
+		if ( !_ready || Turbo == null ) return;
+		int lv = InductionLevelNow;
+		if ( lv == _turboLevel ) return;
+		_turboLevel = lv;
+		Turbo.Dispose();
+		Turbo = new MWCarSfxTurbo( this );
+	}
 
 	void CreateMixer()
 	{
@@ -372,7 +403,7 @@ public sealed class MWCarSound : Component
 		{
 			if ( _ready && !IsAI ) Shutdown();
 			if ( !_aiMgr.IsValid() ) _aiMgr = MWAiCarSound.Ensure( this );
-			if ( IsAI && _ready ) ApplyAudio();
+			if ( IsAI && _ready ) { CheckTurboLevel(); ApplyAudio(); }
 			return;
 		}
 		if ( IsAI ) Shutdown();
@@ -384,6 +415,7 @@ public sealed class MWCarSound : Component
 		}
 		if ( _ready && local != _initLocal ) Shutdown(); // cambió quién lo escucha como propio: arranca de nuevo
 		if ( !_ready ) Init( local );
+		CheckTurboLevel();
 
 		if ( Mixer != null && ChaseCamera.IsValid() ) Mixer.POV = ChaseCamera.CurrentPov;
 
@@ -801,6 +833,8 @@ public sealed class MWCarSoundData
 	public List<MWSndSample> Sweeteners { get; set; }
 	public List<MWSndSample> Whine { get; set; }
 	public MWTurboData Turbo { get; set; }
+	/// <summary>Tarea 18: un turbo por nivel de inducción (índice = nivel; los vacíos son turbosfx/default). Puede faltar en datos viejos.</summary>
+	public List<MWTurboData> TurboLevels { get; set; }
 	public List<List<MWSndSample>> Nitrous { get; set; }
 	public List<List<MWSndSample>> Wind { get; set; }
 	public List<MWSndSample> RoadNoise { get; set; }

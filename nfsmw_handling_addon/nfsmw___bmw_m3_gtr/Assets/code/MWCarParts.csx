@@ -225,6 +225,8 @@ public sealed class MWPartOption
 	public List<string> Solids { get; set; }
 	/// <summary>Kit: corrimiento de las ruedas hacia afuera (m) [delante, detrás] (ecar KitWheelOffsetFront/Rear × 0,001).</summary>
 	public float[] WheelOffset { get; set; }
+	/// <summary>Ranura Wheels (tarea 19): marcador FRONT/REAR_BRAKE del modelo de la llanta (m) [delante, detrás]; corre los frenos hacia adentro.</summary>
+	public float[] BrakeMarkerY { get; set; }
 	/// <summary>Auto Prefab: nombres de los hijos del prefab de esta pieza.</summary>
 	public List<string> Objects { get; set; }
 

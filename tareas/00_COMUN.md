@@ -74,6 +74,14 @@ público); `unchecked`; `T[] x = { ... }` (usar `new T[] { ... }`); `typeof`.
 
 **Crashea el juego entero (Breen 1.0.12, s&box 26.12.08):** cambiar un componente de un `Vector3` (`v.y += k;`, `p.x = 0f;`), sea local o campo. El nivel DirectIL de Breen (métodos muy llamados) lee mal el vector, y al lanzar el error de tipo da `AccessViolationException`: se cae el proceso, no sale en la consola, solo en el Visor de eventos de Windows (Aplicación, ".NET Runtime"). Usar `v = new Vector3( v.x, v.y + k, v.z );`. Tras cada update de s&box: `python -I tools/sbox/smoke_test.py` (abre su propio editor, aparece y maneja el BMW).
 
+**Lento para siempre (Breen 1.0.12, tarea 16):** un método que lee una **`const` de otra clase** no pasa nunca al nivel
+DirectIL y queda interpretado (~20-50 veces más lento; un bucle de 1000 vueltas: 9,5 ms en vez de 0,3). Cuenta `MathF.PI`,
+`Math.PI`, `float.MaxValue`, `int.MaxValue`, una `const` nuestra de otra clase, una `const string` de otra clase y **cualquier
+valor de enum** (`MWShiftStage.X`, `FindMode.InSelf`). Valen: literales, `const` de la misma clase, `static readonly` (también
+de otra clase) y propiedades estáticas. En código que corre cada cuadro o en bucles: `MWU.PI` (no `MathF.PI`), constantes
+compartidas como `static readonly` (así están `MWSpace` y `MWU`) y nada de enums dentro de bucles calientes (comparar con un
+`int` guardado). Medir: `tools/sbox/test_fps_events.cs` (`smoke_test.py --fps`).
+
 **Falla al ejecutarse aunque el análisis pase:** `new( ... )` sin tipo (siempre `new Tipo( ... )`); dentro de un
 Component, `new GameObject(...)` o un inicializador `new GameObject[4]` chocan con la propiedad `GameObject` (usar
 `new Sandbox.GameObject(...)` y crear arreglos y listas `List<Sandbox.GameObject>` en `OnAwake`: un inicializador de campo da "A field initializer cannot reference this", tuneo 05); comparar enums con `<`/`>` (castear a `int`); constantes
@@ -148,6 +156,11 @@ exceeded" y corta el método). Un bucle simple cuesta ~50 instrucciones por vuel
 `mw_addon/cars/<auto>/<ranura>.csx` y los comunes en `mw_addon/common/<nombre>.csx`. Los componentes no tienen rutas:
 piden su ranura a `MWCarDefinition.SlotOf( this, "CarFx" )` (recurso propio del auto o, si no, el archivo de `BaseCar`) y
 lo común a `MWData.Common( "hud" )`; `MWData.Strip` quita el comentario.
+**Ojo con el tamaño (tarea 15):** el host manda el texto de **todos** los `.csx` montados (de todos los addons) al que se une,
+en un solo mensaje de la tabla de red "Scripts"; pasado ~128 MiB comprimidos (1024 trozos de 128 KiB) el cliente lo descarta y
+queda trabado en la carga. Datos grandes (mallas, imágenes) **no** van en `.csx`: van en PNG sueltos (viajan con el paquete) y se
+leen con `Texture.Load( ruta ).GetPixels( 0 )` (bytes exactos, también el alfa; ver `make_mwm_json.py`/`MWCarModel.DecodeGroup`).
+El PNG hay que listarlo en `MWAddonFiles.Textures` del prefab para que se publique.
 
 **Paquetes y scripts (tarea 02, detalle en BITACORA "Base de vehículos: distribución"):** todos los `.csx` de todo lo
 montado (nuestro addon, Sandbox, otros addons) van a **un solo** `Game.Scripting` y un solo ensamblado, con clave = ruta

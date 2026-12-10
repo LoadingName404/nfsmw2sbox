@@ -5,7 +5,7 @@ física de NFS Most Wanted**, como simfphys o WAC en Garry's Mod. El BMW M3 GTR 
 (como el Duke en simfphys). Para hacer otro auto al estilo MW: tomar los componentes de la base, asignar las
 estadísticas (y el modelo) y listo.
 
-Las tareas viejas (01–18, `multijugador/`, `controles/`) se borraron el 2026-12-06; siguen en el historial de git
+Las tareas de la base (01–11), del tuneo (13, `tuneo/`) y de choques (14) se terminaron y se borraron el 2026-12-09 (están en el historial de git, commit `d0e4166f` y anteriores). Las viejas (01–18, `multijugador/`, `controles/`) se borraron el 2026-12-06; siguen en el historial de git
 (commit `1a701c6` y anteriores). Lo que les quedaba pendiente está en `BITACORA.md`, "Dudas abiertas / pendientes".
 
 Todas dependen de [00_COMUN.md](00_COMUN.md), que `CLAUDE.md` carga solo en cada chat. Para empezar una:
@@ -71,20 +71,13 @@ y lecciones: `C:\Users\wilia\proyectos\proyecto_de_prueba\RESULTADOS_QWEN.md` y 
 
 | # | Tarea | Modelo / esfuerzo | Depende de |
 |---|---|---|---|
-| [01](01_qwen_ejecutor.md) | Ejecutor de Qwen en este proyecto (`tools/qwen/`) | sonnet / medium | — |
-| [02](02_paquetes_base.md) | Investigar cómo se reparte código entre paquetes de s&box (base + autos) y decidir | opus / high | — |
-| [03](03_diseno_base.md) | Diseño de la base: definición de auto, qué es del auto y qué de la base | opus / high | 02 |
-| [04](04_definicion_auto.md) | Implementar `MWCarDefinition` y que todos los componentes lean de ahí | sonnet / high | 03 |
-| [05](05_herramientas_por_auto.md) | Herramientas por auto: `make_addon_data.py` y `make_all.py` | sonnet / medium | 03, 04 |
-| [06](06_modelo_propio.md) | Autos con modelo propio de s&box (ruedas, luces y escapes por objetos del prefab) | opus / high | 04 |
-| [07](07_estadisticas.md) | Estadísticas editables: formato documentado y herramienta para crear un auto nuevo | sonnet / medium | 04, 05 |
-| [08](08_ajustes_genericos.md) | Página de ajustes y controles comunes a todos los autos de la base | sonnet / medium | 03, paso 0 de la 04 |
-| [09](09_prefab_desde_plantilla.md) | Prefab y `.sent` de un segundo auto de MW desde la plantilla del BMW | qwen / — (supervisa sonnet) | 01, 04, 05 |
-| [10](10_segundo_auto_mw.md) | Segundo auto de MW completo (datos, sonido, modelo) y arreglar lo que falle | sonnet / high | 09 |
-| [11](11_auto_ejemplo_propio.md) | Auto de ejemplo con modelo que no es de MW, usando solo la base | sonnet / high | 06, 07 |
 | [12](12_guia_y_publicacion.md) | Guía "cómo hacer tu auto", descripción del Workshop y publicador para base + autos | sonnet / medium | 02, 10, 11 |
-| [tuneo/](tuneo/README.md) | Tarea 13: color de serie y tuneo con C (pintura, rendimiento, piezas, vinilos), subtareas 01–08 | cada subtarea dice el suyo | 04, 06 |
-| [14](14_colisiones_sbox.md) | Que la física de s&box no pelee con los choques de MW (una sola respuesta al manejar) | opus / high | — |
+| [15](15_peso_datos_multijugador.md) | **Urgente:** datos de malla/vinilos en `.csx` (~609 MB) y carga trabada al 68 % en multijugador | opus / high | — |
+| [16](16_fps_nitro_choques.md) | Caídas de FPS cada vez que se usa el nitro o se choca | opus / high | — |
+| [17](17_pintura_borealis.md) | Tipos de pintura cambiados con el renderizador Borealis (rugosidad/metalicidad) | sonnet / high | — |
+| [18](18_sonido_turbo_mejora.md) | Sonido del turbo según la mejora de inducción (M3, Mustang) | sonnet / medium | — |
+| [19](19_frenos_llantas.md) | Discos de freno y pinzas que sobresalen de la llanta | sonnet / medium | — |
+| [20](20_sombras_borealis.md) | Adaptar los autos a las sombras de Borealis (el buggy se ve bien) | sonnet / high | ver la 15 |
 
 Tareas que tocan los mismos archivos (mira `toca:`) no se corren a la vez. Todas usan el mismo editor de s&box: solo
 un chat en Play a la vez. Publicar lo hace solo el usuario.

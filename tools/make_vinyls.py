@@ -1,4 +1,5 @@
-"""Vinilos de MW de un auto (tuneo 07): CARS/<AUTO>/VINYLS.BIN + piezas VINYL de GLOBALB.BUN -> Assets/data/vinyls/vinyls_<auto>.json.
+"""Vinilos de MW de un auto (tuneo 07): CARS/<AUTO>/VINYLS.BIN + piezas VINYL de GLOBALB.BUN -> Assets/data/vinyls/vinyls_<auto>.json
+y una imagen por vinilo en Assets/mw_addon/cars/<auto>/vinyls/<nnn>_<nombre>.png (tarea 15).
 
 Lo empaqueta make_addon_data.py como la ranura Vinyls del auto (mw_addon/cars/<auto>/vinyls.csx) y lo usa MWCarVinyl.
 
@@ -9,19 +10,22 @@ Cómo compone MW (PC CompositeSkin32 0073b010, decomp World/CarSkin.cpp ~186 y ~
     con pesos R, G, B del píxel (GetBlendColour con alfa máximo); sin REMAP, el color propio del píxel;
   - máscara >= 0x80: el píxel del vinilo reemplaza; 0 < máscara < 0x80: mezcla con peso máscara/128; 0: queda la pintura.
 El resultado de cada píxel depende solo de (RGB del vinilo, máscara) y de los colores: por eso cada vinilo se guarda como una
-imagen RGB sin pérdida (PNG en base64; R = índice en la lista de colores del vinilo, G = máscara) y MWCarVinyl arma una tabla
+imagen RGB sin pérdida (PNG; R = índice en la lista de colores del vinilo, G = máscara) y MWCarVinyl arma una tabla
 colores x 129 máscaras con la cuenta del juego y la aplica a cada píxel. Toda máscara >= 0x80 se guarda como 128 (el juego la
 trata igual).
 
 Formato (JSON): { "Size": 512, "Default": { "Name", "Colors": [[r,g,b] | null x3] } | null,
   "Vinyls": [ { "Name", "Group" (0 llamas .. 7 concurso, 8 especiales), "Number" (1.. dentro del grupo), "Remap" (bool),
-                "NumColors" (NUMREMAPCOLOURS), "Palette": [r,g,b, ...] (colores del vinilo), "Png": base64 (RGB: R = índice
-                de color, G = máscara 0..128 con 128 = reemplaza, B = 0) } ] }
+                "NumColors" (NUMREMAPCOLOURS), "Palette": [r,g,b, ...] (colores del vinilo), "File": ruta del PNG (RGB: R =
+                índice de color, G = máscara 0..128 con 128 = reemplaza, B = 0) } ] }
+Tarea 15: hasta entonces la imagen iba en base64 dentro del JSON ("Png"); como los .csx de datos viajan como scripts en la
+tabla de red del host, ahora va como PNG suelto (viaja con el paquete del addon) y MWCarVinyl la lee con Texture.Load.
+MWCarVinyl sigue leyendo "Png" de los autos publicados antes.
 "Default": vinilo y colores del preset de la historia (carparts.STORY_PRESET: solo el BMW de la base, M3GTRCAREERSTART).
 
 Uso: python -I tools/make_vinyls.py <auto> [--assets <Assets>]    (--medir: solo cuenta, no escribe)
 """
-import base64
+import glob
 import json
 import os
 import struct
@@ -122,6 +126,7 @@ def build(car, measure=False):
         return None
     byh = {t.hash: t for t in tpk.read(path)}
     vinyls, missing, seen = [], [], set()
+    pngs = {}
     numbers = {}
     total = 0
     for p in sorted((p for p in c.PARTS if p.partid == VINYL_PARTID), key=lambda p: p.index):
@@ -140,31 +145,65 @@ def build(car, measure=False):
         pal, idx = encode(t, m)
         png = png_rgb8(t.width, t.height, idx)
         total += len(png)
+        rel = f"mw_addon/cars/{car.lower()}/vinyls/{len(vinyls):03d}_{p.name.lower()}.png"
+        pngs[rel] = png
         vinyls.append({"Name": p.name, "Group": group, "Number": numbers[group], "Remap": bool(c.attr(p, "REMAP", 0)),
                        "NumColors": c.attr(p, "NUMREMAPCOLOURS", 0) or 0, "Size": t.width,
-                       "Palette": [v for e in pal for v in e], "Png": base64.b64encode(png).decode("ascii")})
+                       "Palette": [v for e in pal for v in e], "File": rel})
     default = story_default(car)
     if default and not any(v["Name"] == default["Name"] for v in vinyls):
         raise SystemExit(f"{car}: el vinilo del preset ({default['Name']}) no está en VINYLS.BIN")
-    print(f"{car}: {len(vinyls)} vinilos, PNG {total / 1e6:.2f} MB (base64 {total * 4 / 3 / 1e6:.2f} MB); sin textura: "
+    print(f"{car}: {len(vinyls)} vinilos, PNG {total / 1e6:.2f} MB; sin textura: "
           f"{len(missing)}" + (f"; por defecto {default['Name']}" if default else ""))
     if measure:
         return None
-    return {"Size": 512, "Default": default, "Vinyls": vinyls}
+    return {"Size": 512, "Default": default, "Vinyls": vinyls}, pngs
+
+
+def write_bytes(path, data):
+    """Escribe si cambió; reintenta un momento si el editor de s&box tiene el PNG abierto (ver tpk.write_png)."""
+    if os.path.isfile(path):
+        with open(path, "rb") as f:
+            if f.read() == data:
+                return
+    import time
+    for intento in range(40):
+        try:
+            with open(path, "wb") as f:
+                f.write(data)
+            return
+        except PermissionError:
+            if intento == 39:
+                raise
+            time.sleep(0.25)
 
 
 def write(car, assets):
-    data = build(car)
+    built = build(car)
     out = os.path.join(assets, "data", "vinyls", f"vinyls_{car.lower()}.json")
+    folder = os.path.join(assets, "mw_addon", "cars", car.lower(), "vinyls")
+    data, pngs = built if built else (None, {})
+    # imágenes de vinilos que ya no están (y sus .meta)
+    keep = {os.path.normcase(os.path.join(assets, *r.split("/"))) for r in pngs}
+    for old in glob.glob(os.path.join(folder, "*.png")):
+        if os.path.normcase(old) not in keep:
+            os.remove(old)
+            if os.path.exists(old + ".meta"):
+                os.remove(old + ".meta")
     if data is None:
         if os.path.exists(out):
             os.remove(out)
         return
+    for r, png in pngs.items():
+        path = os.path.join(assets, *r.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        write_bytes(path, png)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))
         f.write("\n")
-    print(f"-> {os.path.relpath(out, ROOT)} ({os.path.getsize(out) / 1e6:.2f} MB)")
+    print(f"-> {os.path.relpath(out, ROOT)} ({os.path.getsize(out) / 1e6:.2f} MB) y {len(pngs)} PNG en "
+          f"{os.path.relpath(folder, ROOT)}")
 
 
 def main():

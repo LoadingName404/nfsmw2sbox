@@ -278,7 +278,7 @@ public sealed class MWCollisionFx : Component
 		float s = axis.Length;
 		float c = n.z;
 		if ( s < 1e-6f ) return c >= 0f ? Rotation.Identity : Rotation.FromAxis( Vector3.Forward, 180f );
-		return Rotation.FromAxis( axis / s, MathF.Atan2( s, c ) * (180f / MathF.PI) );
+		return Rotation.FromAxis( axis / s, MathF.Atan2( s, c ) * (180f / MWU.PI) );
 	}
 
 	/// <summary>gEmitterSystem.CreateEmitterGroup: un MWFxEmitter por emisor del grupo, con su rango de intensidad.</summary>

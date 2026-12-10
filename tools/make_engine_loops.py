@@ -296,6 +296,10 @@ def main():
     d["Wind"] = [conv_list(b, "wind") for b in d.get("Wind") or []]
     if d.get("Turbo") and d["Turbo"].get("Bank"):
         d["Turbo"]["Bank"] = conv_list(d["Turbo"]["Bank"], "turbo")
+    # tarea 18: un turbo por nivel de inducción (índice = nivel); los vacíos quedan {}
+    for tl in d.get("TurboLevels") or []:
+        if tl and tl.get("Bank"):
+            tl["Bank"] = conv_list(tl["Bank"], "turbo")
     # SKID_BIG_MB: las 5 muestras son bucles completos (MWSkidSound.Looped)
     d["Skids"] = [convert_sample(s, "skids", loop=True) for s in d.get("Skids") or []]
 

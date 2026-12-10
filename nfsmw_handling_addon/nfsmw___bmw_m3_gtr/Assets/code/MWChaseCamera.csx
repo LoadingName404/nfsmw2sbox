@@ -118,7 +118,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 
 	// bAngle (0..65535 = 0..360°)
 	static int DegToBAngle( float deg ) => ((int)(deg * 65536f) / 360) & 0xFFFF;
-	static float BAngleToRad( float b ) => b * (MathF.PI * 2f / 65536f);
+	static float BAngleToRad( float b ) => b * (MWU.PI * 2f / 65536f);
 	static float BSin( float b ) => MathF.Sin( BAngleToRad( b ) );
 	static float BCos( float b ) => MathF.Cos( BAngleToRad( b ) );
 
@@ -629,7 +629,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 	{
 		int b = ((int)(deg * 65536f) / 360) & 0xFFFF;
 		float x = BSin( b ) * BSin( fovB >> 1 ) / BSin( _data.NoiseReferenceFov >> 1 );
-		return MathF.Asin( MWU.Clamp( x, -1f, 1f ) ) * (65536f / (2f * MathF.PI));
+		return MathF.Asin( MWU.Clamp( x, -1f, 1f ) ) * (65536f / (2f * MWU.PI));
 	}
 
 	// ------------------------------------------------------------------ sacudón (tShaker)
@@ -787,7 +787,7 @@ public sealed class MWChaseCamera : Component, Local.IPlayerEvents
 		{
 			// FOV vertical que tenía el juego en 4:3
 			cam.FovAxis = CameraComponent.Axis.Vertical;
-			cam.FieldOfView = 2f * MathF.Atan( MathF.Tan( hFovDeg * MathF.PI / 360f ) * 0.75f ) * 180f / MathF.PI;
+			cam.FieldOfView = 2f * MathF.Atan( MathF.Tan( hFovDeg * MWU.PI / 360f ) * 0.75f ) * 180f / MWU.PI;
 		}
 		else
 		{

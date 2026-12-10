@@ -208,7 +208,7 @@ def decode(tex):
     return rgba
 
 
-def write_png(path, w, h, rgba):
+def write_png(path, w, h, rgba, level=6):
     raw = b"".join(b"\0" + bytes(rgba[y * w * 4:(y + 1) * w * 4]) for y in range(h))
 
     def chunk(t, data):
@@ -216,7 +216,7 @@ def write_png(path, w, h, rgba):
         return c + struct.pack(">I", zlib.crc32(t + data) & 0xFFFFFFFF)
 
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+    png += chunk(b"IDAT", zlib.compress(raw, level)) + chunk(b"IEND", b"")
     if os.path.isfile(path):
         with open(path, "rb") as f:
             if f.read() == png:

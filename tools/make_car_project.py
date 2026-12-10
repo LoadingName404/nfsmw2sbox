@@ -278,7 +278,9 @@ def build_project(car):
         if c.get("__type") == "MWAddonFiles":
             c["Scripts"] = g(f"mw_addon/cars/{car}/*.csx") + g("code/*.csx")
             c["Materials"] = g(f"mw/cars/{car}/mat/*.vmat")
-            c["Textures"] = []  # las texturas viajan compiladas con los materiales (como en la base)
+            # las texturas de los materiales viajan compiladas con ellos (como en la base); los PNG de datos (malla y vinilos,
+            # tarea 15) los carga el código por ruta y hay que listarlos
+            c["Textures"] = g(f"mw_addon/cars/{car}/*.png") + g(f"mw_addon/cars/{car}/vinyls/*.png")
             c["Sounds"] = g("mw_addon/sound/*/*.wav") + g("mw_addon/engine/**/*.wav")
         if c.get("__type") == "MWCarDefinition":
             c["DisplayName"] = name

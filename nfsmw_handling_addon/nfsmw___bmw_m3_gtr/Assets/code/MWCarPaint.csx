@@ -99,8 +99,28 @@ public sealed class MWCarPaint : Component
 		return 0.1f; // Gloss
 	}
 
-	/// <summary>Rugosidad de la textura constante de paint.vmat (TextureRoughness): g_flRoughnessScaleFactor la multiplica.</summary>
-	const float BaseRoughness = 0.3f;
+	/// <summary>
+	/// Valor que ve el shader de la textura constante de rugosidad del material (TextureRoughness de paint.vmat, la hace
+	/// make_car_model.py). Tarea 17: el shader complex de Borealis usa rugosidad = 1 - textura × g_flRoughnessScaleFactor (el
+	/// factor escala la SUAVIDAD, no la rugosidad; medido en Play: más factor = más espejo), el factor va de 0 a 2 y la compilación
+	/// invierte la textura (processor=Inverse: el shader ve 1 - valor del vmat). Los autos nuevos traen 0,5 (lo dice
+	/// MWPaintInfo.VmatRoughness); los publicados antes de la tarea 17 traen 0,3 y no lo dicen: el shader ve 0,7 y con la fórmula
+	/// de 0,5 salían casi espejo (brillante, metalizada y perlada). Un auto Prefab (sin ranura Paint): 0,5 (no se sabe).
+	/// </summary>
+	public static float ShaderRoughnessTexture( MWPaintInfo info )
+	{
+		if ( info == null ) return 0.5f;
+		if ( info.VmatRoughness <= 0f ) return 0.7f;
+		return 1f - info.VmatRoughness;
+	}
+
+	/// <summary>Valor de g_flRoughnessScaleFactor para una rugosidad deseada (0 = espejo, 1 = opaco) con la textura que ve el shader.</summary>
+	public static float RoughnessFactor( float roughness, float shaderTexture )
+	{
+		return MathF.Max( 0f, MathF.Min( 2f, ( 1f - roughness ) / MathF.Max( 0.05f, shaderTexture ) ) );
+	}
+
+	float _roughTex = 0.5f;
 
 	static bool IsHostOrOffline()
 	{
@@ -111,15 +131,16 @@ public sealed class MWCarPaint : Component
 	{
 		_model = Components.Get<MWCarModel>( FindMode.EverythingInSelf );
 		_catalog = MWPaintCatalog.Load();
-		if ( IsHostOrOffline() && !Initialized ) InitFromStock();
+		var def = MWCarDefinition.Find( this );
+		var info = def != null ? MWPaintInfo.Parse( def.SlotQuiet( "Paint" ) ) : null;
+		_roughTex = ShaderRoughnessTexture( info );
+		if ( IsHostOrOffline() && !Initialized ) InitFromStock( info );
 		_lastPreset = PaintPreset;
 	}
 
 	/// <summary>Primer valor: la pintura de serie del auto (ranura Paint); sin ella, blanco brillante.</summary>
-	void InitFromStock()
+	void InitFromStock( MWPaintInfo info )
 	{
-		var def = MWCarDefinition.Find( this );
-		var info = def != null ? MWPaintInfo.Parse( def.SlotQuiet( "Paint" ) ) : null;
 		if ( info != null && info.Rgb != null && info.Rgb.Length >= 3 )
 		{
 			PaintColor = new Color( info.Rgb[0] / 255f, info.Rgb[1] / 255f, info.Rgb[2] / 255f, 1f );
@@ -212,6 +233,6 @@ public sealed class MWCarPaint : Component
 		float b = MathF.Min( 1f, c.b * mid.z );
 		mat.Set( "g_vColorTint", new Vector4( r, g, b, 0f ) );
 		mat.Set( "g_flMetalness", Metalness( PaintType ) );
-		mat.Set( "g_flRoughnessScaleFactor", Roughness( PaintType ) / BaseRoughness );
+		mat.Set( "g_flRoughnessScaleFactor", RoughnessFactor( Roughness( PaintType ), _roughTex ) );
 	}
 }

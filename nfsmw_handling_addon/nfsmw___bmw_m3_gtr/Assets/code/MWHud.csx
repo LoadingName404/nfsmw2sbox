@@ -589,7 +589,7 @@ public sealed class MWHudMulti
 	{
 		if ( MathF.Abs( angleDeg - _angle ) < 0.25f ) return;
 		_angle = angleDeg;
-		float a = angleDeg * (MathF.PI / 180f);
+		float a = angleDeg * (MWU.PI / 180f);
 		float c = MathF.Cos( a );
 		float s = MathF.Sin( a );
 		float sxu = (float)_mw / _w;
