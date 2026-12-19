@@ -98,8 +98,16 @@ LIGHT_ALPHA_OVERRIDE = {  # hash del material -> (dirección de DiffuseMinA, dir
 LIGHT_NDOTV = 0.5
 
 
+# eLightMaterialData (eLight.hpp), 30 floats desde +0x30 del chunk
+LIGHT_FIELDS = ["DiffuseMinScale", "DiffuseMinR", "DiffuseMinG", "DiffuseMinB", "DiffuseMaxScale", "DiffuseMaxR", "DiffuseMaxG",
+                "DiffuseMaxB", "DiffuseMinA", "DiffuseMaxA", "SpecularPower", "SpecularMinScale", "SpecularMinR", "SpecularMinG",
+                "SpecularMinB", "SpecularMaxScale", "SpecularMaxR", "SpecularMaxG", "SpecularMaxB", "EnvmapPower", "EnvmapMinScale",
+                "EnvmapMinR", "EnvmapMinG", "EnvmapMinB", "EnvmapMaxScale", "EnvmapMaxR", "EnvmapMaxG", "EnvmapMaxB", "MetallicScale",
+                "SpecularHotSpot"]
+
+
 def read_light_materials():
-    """eLightMaterial de GLOBALB.BUN (chunk 0x135200, eLight.hpp): hash -> (nombre, DiffuseMinA, DiffuseMaxA)."""
+    """eLightMaterial de GLOBALB.BUN (chunk 0x135200, eLight.hpp): hash -> [nombre, DiffuseMinA, DiffuseMaxA, {campo: valor}]."""
     buf = open(os.path.join(GAME, "GLOBAL", "GLOBALB.BUN"), "rb").read()
     out = {}
     for c in bchunk.find_all(bchunk.parse(buf), 0x00135200):
@@ -108,8 +116,8 @@ def read_light_materials():
         if ver != 3:
             continue
         name = buf[o + 0x14:o + 0x30].split(b"\0")[0].decode("latin-1")
-        min_a, max_a = struct.unpack_from("<2f", buf, o + 0x30 + 0x20)
-        out[h] = [name, min_a, max_a]
+        fields = dict(zip(LIGHT_FIELDS, struct.unpack_from("<30f", buf, o + 0x30)))
+        out[h] = [name, fields["DiffuseMinA"], fields["DiffuseMaxA"], fields]
     data, sections = read_pc_consts.load_pe(os.path.join(GAME, "speed.exe"))
     for h, (amin, amax) in LIGHT_ALPHA_OVERRIDE.items():
         if h in out:
@@ -120,8 +128,58 @@ def read_light_materials():
 
 def light_alpha(lm):
     """Alfa del color difuso del vértice (oD0.w, saturado por vs_1_1) para un material de luz."""
-    _, min_a, max_a = lm
+    min_a, max_a = lm[1], lm[2]
     return min(max(min_a + LIGHT_NDOTV * (max_a - min_a) * 0.25, 0.0), 1.0)
+
+
+# ---------------------------------------------------------------- brillo y reflejo (calidad de vida 01)
+# Shader del auto de PC con envmap: efecto fx_2_0 de speed.exe en 0x5412F8 (parámetros SpecularMin/Range/Power,
+# EnvmapMin/Range/Power, envmap_sampler cúbico), técnica sin sombras vs_1_1 @ 0x54B120 + ps_2_0 @ 0x54AD1C, desensamblados con
+# D3DDisassemble. Con x = max(N·V, 0,01) y ao = saturate(2 · rojo del color de vértice):
+#   vs: oD1.rgb = (SpecularMin + x^SpecularPower · SpecularRange) · ao     color del especular
+#       oD1.a   = (EnvmapMin.x + x^EnvmapPower · EnvmapRange.x) · ao        fuerza del envmap (solo el canal x)
+#       oD0.a   = alfa del difuso (light_alpha)
+#   ps: color = difuso · textura + oD0.a · oD1.rgb · 2 · (R·V)^16           Phong con exponente FIJO 16 (R = reflejo de la luz)
+#       final = color · sombra + cubo(reflejo del ojo, sin desenfoque) · oD1.a · oD0.a · 0,5
+# FUN_006c76e0 (PC) arma las constantes: Min = escala · RGB, Range = Max − Min; el especular × TimeOfDay[+0x60] y el envmap × 1
+# (× 0,5 sin shaders); SpecularPower × [0x9018E0] y EnvmapPower × [0x9018DC], los dos 1,0 en el exe. MetallicScale y
+# SpecularHotSpot no se usan en PC.
+# Traducción a PBR (complex.vfx = core/shaders/standard.shader desde el motor 26.12.18: GGX, Schlick, reflejos de las sondas):
+#   s = fuerza del brillo especular = 2 · especular(x) · alfa del difuso
+#   r = fuerza del reflejo          = 0,5 · envmap(x)   · alfa del difuso
+#   con x = LIGHT_NDOTV y especular(x) = media RGB de Min + x^Power · Range.
+#   metalicidad: un dieléctrico PBR ya refleja F_DIELECTRIC (Schlick con F0 = 0,04 en N·V = 0,5); el reflejo de MW por encima de
+#     eso sale de F0 = lerp(0,04, albedo, metal) ≈ metal (albedo ≈ 1): metal = (r − F_DIELECTRIC) / (1 − F_DIELECTRIC).
+#   rugosidad del brillo: misma relación pico especular / difuso. Cook-Torrance de frente con GGX: pico = D·F/4 = 0,01/(π·α²) y
+#     difuso = albedo/π → s = 0,01/α² → α = 0,1/√s, rugosidad (perceptual, α = rugosidad²) = √0,1 · s^(−1/4) (1 sin brillo).
+#   rugosidad del reflejo: el envmap de MW se lee sin desenfoque (espejo), así que cuanto más reflejo, más liso: × (1 − r/F_DIELECTRIC).
+# APROXIMACIÓN: complex no varía especular ni reflejo con el ángulo de vista (se toma N·V = 0,5, como el alfa); el reflejo de MW
+# es aditivo y sin tinte y el metal PBR lo tiñe con el albedo y apaga el difuso; el lóbulo del brillo no es el Phong 16 de MW
+# (se iguala el pico, no el ancho); TimeOfDay[+0x60] (escala del especular según la hora) se toma 1; el ao del color de vértice
+# no entra (lo aplica la malla).
+F_DIELECTRIC = 0.04 + 0.96 * (1.0 - LIGHT_NDOTV) ** 5
+
+
+def light_pbr(lm):
+    """(rugosidad, metalicidad) de complex.vfx para un material de luz (ver arriba)."""
+    f = lm[3] if len(lm) > 3 else None
+    if f is None:
+        return 0.5, 0.0   # sin datos: lo que usa complex sin TextureRoughness (default_rough.tga gris 128, factor 1)
+    x = LIGHT_NDOTV
+    a = light_alpha(lm)
+
+    def curve(lo, hi, power):
+        return lo + (x ** power) * (hi - lo)
+
+    def rgb(kind, end):
+        return f[kind + end + "Scale"] * (f[kind + end + "R"] + f[kind + end + "G"] + f[kind + end + "B"]) / 3.0
+
+    s = 2.0 * curve(rgb("Specular", "Min"), rgb("Specular", "Max"), f["SpecularPower"]) * a
+    r = 0.5 * curve(f["EnvmapMinScale"] * f["EnvmapMinR"], f["EnvmapMaxScale"] * f["EnvmapMaxR"], f["EnvmapPower"]) * a
+    metal = min(max((r - F_DIELECTRIC) / (1.0 - F_DIELECTRIC), 0.0), 1.0)
+    rough = min(0.1 ** 0.5 * s ** -0.25, 1.0) if s > 1e-6 else 1.0
+    rough *= min(max(1.0 - r / F_DIELECTRIC, 0.0), 1.0)
+    return round(rough, 3), round(metal, 3)
 
 
 def write_mask(path, w, h, rgba, k=1.0):
@@ -152,19 +210,27 @@ def vmat(path, texture, mode="opaque", mask=None, metal=0.0, rough=None, tint=No
         f.write("\n".join(lines))
 
 
-def export_texture(t, texdir, matdir, rel, name, matname=None, k=1.0):
+def export_texture(t, texdir, matdir, rel, name, matname=None, k=1.0, pbr=None):
     """Escribe la PNG (y la máscara si hace falta) y el .vmat según los flags del juego. matname/k: material con
-    el alfa de un material de luz (light_alpha). Devuelve la ruta del .vmat."""
+    el alfa de un material de luz (light_alpha); pbr = (rugosidad, metalicidad) del material de luz (light_pbr; None = lo
+    que usa complex por defecto). Devuelve la ruta del .vmat."""
     matname = matname or name
     rgba = tpk.decode(t)
-    tpk.write_png(os.path.join(texdir, name + ".png"), t.width, t.height, rgba)
+    png = os.path.join(texdir, name + ".png")
+    if png not in _written_pngs:   # una textura con varios materiales de luz se escribe una vez
+        tpk.write_png(png, t.width, t.height, rgba)
+        _written_pngs.add(png)
     mode = material_mode(t)
     mask = None
     if mode != "opaque":
         write_mask(os.path.join(texdir, matname + "_alpha.png"), t.width, t.height, rgba, k)
         mask = rel + "tex/" + matname + "_alpha.png"
-    vmat(os.path.join(matdir, matname + ".vmat"), rel + "tex/" + name + ".png", mode, mask)
+    rough, metal = pbr if pbr is not None else (None, 0.0)
+    vmat(os.path.join(matdir, matname + ".vmat"), rel + "tex/" + name + ".png", mode, mask, metal=metal, rough=rough)
     return rel + "mat/" + matname + ".vmat"
+
+
+_written_pngs = set()
 
 
 def write_mwm(path, parts):
@@ -305,6 +371,9 @@ def export(assets, car, paint="FFFFFF", split=None, extra=None, parts=False, sha
 
     lights = read_light_materials()
     default_light = next((v for v in lights.values() if v[0] == "DEFAULT"), ["DEFAULT", 1.0, 1.0])
+    light_of = {}   # hash de textura -> primer material de luz con que se dibuja (para la luz de freno encendida)
+    by_look = {}    # (textura, alfa, (rugosidad, metalicidad)) -> nombre del .vmat
+    _written_pngs.clear()
 
     def material(h, light=0):
         """Material de una textura dibujada con un material de luz (hash de la tabla 0x00134013 del sólido). Un
@@ -338,13 +407,20 @@ def export(assets, car, paint="FFFFFF", split=None, extra=None, parts=False, sha
             missing.setdefault(cur_solid[0], set()).add(h)
             return None
         name = t.name.lower() + ("_%08x" % t.hash if t.name.endswith("_BRAKE") or t.name.endswith("_HEADL") else "")
-        # el alfa del material de luz solo importa si la textura usa alfa (alpha test o mezcla)
+        # el alfa del material de luz solo importa si la textura usa alfa (alpha test o mezcla); rugosidad y metalicidad
+        # (calidad de vida 01) siempre: un .vmat por textura y material de luz
         lm = lights.get(light, default_light)
+        light_of.setdefault(h, lm)
         k = light_alpha(lm) if material_mode(t) != "opaque" else 1.0
-        matname = name if k == 1.0 else name + "__" + lm[0].lower()
+        pbr = light_pbr(lm)
+        key = (name, round(k, 4), pbr)
+        if key in by_look:   # otro material de luz que da lo mismo con esta textura: el mismo .vmat
+            return exported[by_look[key]]
+        matname = name + "__" + lm[0].lower()
+        by_look[key] = matname
         if matname not in exported:
-            exported[matname] = export_texture(t, texdir, matdir, rel, name, matname, k)
-            modes[matname] = "%s (alfa x%.3f, %s)" % (material_mode(t), k, lm[0]) if k != 1.0 else material_mode(t)
+            exported[matname] = export_texture(t, texdir, matdir, rel, name, matname, k, pbr)
+            modes[matname] = "%s%s rug %.2f met %.2f" % (material_mode(t), " alfa x%.3f" % k if k != 1.0 else "", pbr[0], pbr[1])
         return exported[matname]
 
     def lod_a(prefix_list):
@@ -423,8 +499,21 @@ def export(assets, car, paint="FFFFFF", split=None, extra=None, parts=False, sha
     off_mat = material(bsh(CAR + "_KIT00_BRAKELIGHT_OFF"))
     on_mat = None
     if on:
-        on_mat = export_texture(on, texdir, matdir, rel, "brakelight_on")
-        modes["brakelight_on"] = material_mode(on)
+        # MWCarModel cambia el material de toda la parte "brakelights" por este: va con el material de luz de la apagada
+        off_lm = light_of.get(aliases.get(bsh(CAR + "_KIT00_BRAKELIGHT_OFF"), bsh(CAR + "_KIT00_BRAKELIGHT_OFF")), default_light)
+        on_name = "brakelight_on__" + off_lm[0].lower()
+        k = light_alpha(off_lm) if material_mode(on) != "opaque" else 1.0
+        on_mat = export_texture(on, texdir, matdir, rel, "brakelight_on", on_name, k, light_pbr(off_lm))
+        exported[on_name] = on_mat
+        modes[on_name] = material_mode(on)
+
+    # calidad de vida 01: los .vmat cambiaron de nombre (textura__material de luz); los viejos se publicarían igual
+    # (make_addon_data y make_car_project listan mat/*.vmat): se borran los que este modelo ya no usa
+    keep = set(os.path.basename(p) for p in exported.values())
+    for fn in os.listdir(matdir):
+        base = fn[:-len(".meta")] if fn.endswith(".meta") else fn[:-len("_c")] if fn.endswith(".vmat_c") else fn
+        if base.endswith(".vmat") and base not in keep:
+            os.remove(os.path.join(matdir, fn))
 
     model_name = vault.resolved(v.hash32("pvehicle"), v.hash32(car)).get("MODEL") or CAR
     body = solids[CAR + "_KIT00_BODY_A"]

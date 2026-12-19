@@ -78,6 +78,19 @@ y lecciones: `C:\Users\wilia\proyectos\proyecto_de_prueba\RESULTADOS_QWEN.md` y 
 | [18](18_sonido_turbo_mejora.md) | Sonido del turbo según la mejora de inducción (M3, Mustang) | sonnet / medium | — |
 | [19](19_frenos_llantas.md) | Discos de freno y pinzas que sobresalen de la llanta | sonnet / medium | — |
 | [20](20_sombras_borealis.md) | Adaptar los autos a las sombras de Borealis (el buggy se ve bien) | sonnet / high | ver la 15 |
+| [CV 01](calidad_de_vida/01_brillo_materiales.md) | Calidad de vida: brillo y reflejo de los materiales del auto (falta rugosidad) | opus / medium | — |
+| [CV 02](calidad_de_vida/02_luces_desfasadas.md) | Calidad de vida: destellos de los faros que se separan del auto a alta velocidad | sonnet / medium | — |
+| [CV 03](calidad_de_vida/03_frenos_giran.md) | Calidad de vida: los discos de freno giran con las ruedas | sonnet / medium | — |
+| [CV 04](calidad_de_vida/04_barras_tuneo.md) | Calidad de vida: barras de tuneo con el rango real de cada auto (ocultar las que solo valen 0) | opus / high | — |
+| [CV 05](calidad_de_vida/05_junkman.md) | Calidad de vida: piezas Junkman como interruptor en cada mejora | opus / medium | no a la vez que CV 04 |
+| [CV 06](calidad_de_vida/06_slr_salida.md) | Calidad de vida: salida del auto: el jugador aparece dentro del auto (en el SLR, en el centro del mapa) | sonnet / high | — |
+| [CV 07](calidad_de_vida/07_tt_capo_invisible.md) | Calidad de vida: Audi TT con el capó y piezas de tuneo invisibles | sonnet / high | — |
+| [CV 08](calidad_de_vida/08_mando.md) | Calidad de vida: manejar con mando (RT acelera, LT frena, stick dobla, cruceta cambia) | sonnet / high | — |
+| [CV 09](calidad_de_vida/09_ocultar_hud.md) | Calidad de vida: opciones para ocultar el HUD y apagar el reinicio automático en la página de controles | sonnet / medium | no a la vez que CV 08 |
+| [CV 10](calidad_de_vida/10_fuente_digitos_hud.md) | Calidad de vida: fuente de dígitos LCD en el HUD | sonnet / medium | — |
+| [CV 11](calidad_de_vida/11_menu_c_clientes.md) | Calidad de vida: en multijugador solo el host puede cambiar el auto con la tecla C | opus / high | antes que CV 04/05 |
+
+Las mejoras chicas y los reportes de jugadores van en [calidad_de_vida/](calidad_de_vida/README.md).
 
 Tareas que tocan los mismos archivos (mira `toca:`) no se corren a la vez. Todas usan el mismo editor de s&box: solo
 un chat en Play a la vez. Publicar lo hace solo el usuario.
